@@ -6324,7 +6324,7 @@ export default function SalesPage() {
 
       {showPaymentModal && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay sales-payment-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -6338,7 +6338,7 @@ export default function SalesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card sales-payment-modal"
             style={{
               width: isCompact ? '100%' : '880px',
               maxWidth: 'calc(100vw - 24px)',
@@ -6369,6 +6369,7 @@ export default function SalesPage() {
           >
             {/* HEADER */}
             <div
+              className="sales-payment-header"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -6446,6 +6447,7 @@ export default function SalesPage() {
 
             {/* MAIN CONTENT */}
             <div
+              className="sales-payment-body"
               style={{
                 display: 'grid',
 
@@ -6460,6 +6462,7 @@ export default function SalesPage() {
             >
               {/* RIGHT COLUMN - PAYMENT */}
               <div
+                className="sales-payment-column"
                 style={{
                   display: 'grid',
                   gap: '12px',
@@ -6656,6 +6659,8 @@ export default function SalesPage() {
                           return (
                             <button
                               key={option.value}
+                              className="sales-payment-method"
+                              aria-pressed={active}
                               type="button"
                               onClick={() =>
                                 updateActiveInvoice({
@@ -6722,6 +6727,7 @@ export default function SalesPage() {
 
                     {paymentOptions.map((option) => (
                       <label
+                        className="sales-split-payment-row"
                         key={option.value}
                         style={{
                           display: 'grid',
@@ -6781,6 +6787,7 @@ export default function SalesPage() {
 
               {/* LEFT COLUMN - SUMMARY */}
               <div
+                className="sales-payment-column"
                 style={{
                   display: 'grid',
                   gap: '12px',
@@ -6892,6 +6899,7 @@ export default function SalesPage() {
                   ].map((row) => (
                     <div
                       key={row.label}
+                      className="sales-payment-total-row"
                       style={{
                         display: 'flex',
 
@@ -7084,6 +7092,7 @@ export default function SalesPage() {
 
             {/* ACTIONS */}
             <div
+              className="sales-payment-actions"
               style={{
                 display: 'grid',
 
