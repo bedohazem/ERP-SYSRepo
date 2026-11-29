@@ -3691,6 +3691,7 @@ export default function SalesPage() {
       {pendingDeleteHeldSale && (
         <div
           role="alertdialog"
+          className="sales-held-delete-confirm"
           aria-live="assertive"
           style={{
             position: 'fixed',
@@ -5099,7 +5100,7 @@ export default function SalesPage() {
 
       {showHoldSaleModal && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay sales-extra-overlay"
           style={{
             position: 'fixed',
 
@@ -5119,7 +5120,7 @@ export default function SalesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card sales-extra-modal sales-hold-modal"
             style={{
               width: '460px',
 
@@ -5282,7 +5283,7 @@ export default function SalesPage() {
 
       {showHeldSalesModal && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay sales-extra-overlay"
           style={{
             position: 'fixed',
 
@@ -5302,7 +5303,7 @@ export default function SalesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card sales-extra-modal sales-held-modal"
             style={{
               width: '820px',
 
@@ -5447,6 +5448,7 @@ export default function SalesPage() {
                 {heldSales.map((held) => (
                   <div
                     key={held.id}
+                    className="sales-held-item"
                     style={{
                       display: 'grid',
 
@@ -5671,7 +5673,7 @@ export default function SalesPage() {
 
       {receiptData && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay sales-extra-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -5684,7 +5686,7 @@ export default function SalesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card sales-extra-modal sales-receipt-modal"
             style={{
               width: '760px',
               maxWidth: '100%',
@@ -5852,7 +5854,10 @@ export default function SalesPage() {
                 marginBottom: '16px',
               }}
             >
-              <div style={receiptTableHeaderStyle}>
+              <div
+                className="sales-receipt-table-header"
+                style={receiptTableHeaderStyle}
+              >
                 <div>الصنف</div>
                 <div>الكمية</div>
                 <div>السعر</div>
@@ -5860,7 +5865,11 @@ export default function SalesPage() {
               </div>
 
               {receiptData.items.map((item) => (
-                <div key={item.id} style={receiptTableRowStyle}>
+                <div
+                  key={item.id}
+                  className="sales-receipt-table-row"
+                  style={receiptTableRowStyle}
+                >
                   <div style={{ display: 'grid', gap: '4px' }}>
                     <strong>{item.product_name}</strong>
                     <span style={{ color: '#94a3b8', fontSize: '12px' }}>
@@ -5997,7 +6006,7 @@ export default function SalesPage() {
 
       {showAddCustomerModal && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay sales-extra-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -6010,7 +6019,7 @@ export default function SalesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card sales-extra-modal sales-add-customer-modal"
             style={{
               width: '420px',
               maxWidth: '100%',
@@ -6107,7 +6116,7 @@ export default function SalesPage() {
 
       {creditOverride && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay sales-extra-overlay"
           style={{
             position: 'fixed',
 
@@ -6127,7 +6136,7 @@ export default function SalesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card sales-extra-modal sales-credit-modal"
             style={{
               width: '520px',
 

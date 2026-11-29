@@ -2516,3 +2516,232 @@ html[data-theme='light'] .sales-payment-modal input {
     padding: 10px !important;
   }
 }
+
+/* Sales remaining modals responsive polish */
+
+.sales-extra-overlay {
+  padding: 12px !important;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.sales-extra-modal {
+  max-width: 100% !important;
+  max-height: calc(100vh - 24px) !important;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  padding: 20px !important;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.sales-extra-modal > *,
+.sales-extra-modal label {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sales-extra-modal input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.sales-extra-modal input:focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.16);
+}
+
+.sales-extra-modal button {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.5;
+}
+
+/* Consistent modal action buttons. */
+
+.sales-hold-modal > :last-child,
+.sales-add-customer-modal > :last-child,
+.sales-credit-modal > :last-child,
+.sales-receipt-modal > :last-child {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px !important;
+}
+
+.sales-hold-modal > :last-child > button,
+.sales-add-customer-modal > :last-child > button,
+.sales-credit-modal > :last-child > button,
+.sales-receipt-modal > :last-child > button {
+  width: 100%;
+  min-height: 44px;
+  height: auto !important;
+  padding: 10px 12px !important;
+}
+
+/* Held invoices list. */
+
+.sales-held-modal > :first-child {
+  position: sticky;
+  top: -20px;
+  z-index: 2;
+  background: var(--bg-soft);
+  padding: 8px 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sales-held-item {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  gap: 12px !important;
+}
+
+.sales-held-item > div {
+  min-width: 0;
+}
+
+.sales-held-item > :last-child {
+  flex-wrap: nowrap !important;
+  align-items: center;
+}
+
+.sales-held-item > :last-child > button {
+  min-width: 84px !important;
+  padding: 0 12px !important;
+  height: 44px !important;
+}
+
+/* Held invoice delete confirmation. */
+
+.sales-held-delete-confirm {
+  box-sizing: border-box;
+  max-height: calc(100vh - 98px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.sales-held-delete-confirm > :last-child {
+  flex-wrap: wrap;
+}
+
+/* Receipt preview only - does not affect printed receipt. */
+
+.sales-receipt-table-header,
+.sales-receipt-table-row {
+  grid-template-columns:
+    minmax(0, 2.5fr)
+    minmax(0, 0.75fr)
+    minmax(0, 1fr)
+    minmax(0, 1.15fr) !important;
+  gap: 8px !important;
+  padding: 10px !important;
+}
+
+.sales-receipt-table-header > *,
+.sales-receipt-table-row > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sales-receipt-table-header > :not(:first-child),
+.sales-receipt-table-row > :not(:first-child) {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-receipt-table-row > :first-child {
+  line-height: 1.6;
+}
+
+.sales-receipt-modal > :first-child {
+  flex-wrap: wrap;
+}
+
+.sales-receipt-modal > :last-child,
+.sales-credit-modal > :last-child {
+  position: sticky;
+  bottom: -20px;
+  z-index: 2;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+
+/* Light mode readability. */
+
+html[data-theme='light'] .sales-extra-modal input {
+  color-scheme: light;
+}
+
+html[data-theme='light'] .sales-held-delete-confirm {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html[data-theme='light'] .sales-held-delete-confirm span {
+  color: #475569 !important;
+}
+
+html[data-theme='light'] .sales-held-delete-confirm strong {
+  color: #b91c1c !important;
+}
+
+/* Short touch displays. */
+
+@media (max-height: 750px) {
+  .sales-extra-overlay {
+    padding: 8px !important;
+  }
+
+  .sales-extra-modal {
+    max-height: calc(100vh - 16px) !important;
+    padding: 14px !important;
+    gap: 12px !important;
+  }
+
+  .sales-held-modal > :first-child {
+    top: -14px;
+  }
+
+  .sales-receipt-modal > :last-child,
+  .sales-credit-modal > :last-child {
+    bottom: -14px;
+  }
+
+  .sales-receipt-table-header,
+  .sales-receipt-table-row {
+    padding: 8px !important;
+    font-size: 13px;
+  }
+
+  .sales-held-item {
+    padding: 10px !important;
+  }
+}
+
+/* Very narrow windows. */
+
+@media (max-width: 640px) {
+  .sales-held-item {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .sales-held-item > :last-child > button {
+    flex: 1 1 0;
+  }
+
+  .sales-receipt-table-header,
+  .sales-receipt-table-row {
+    gap: 5px !important;
+    font-size: 12px;
+  }
+}
