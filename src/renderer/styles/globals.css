@@ -1815,3 +1815,198 @@ html[data-theme='light'] {
     gap: 14px;
   }
 }
+
+/* Cashier dashboard responsive polish */
+
+.cashier-dashboard {
+  container-name: cashier-dashboard;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.cashier-dashboard section,
+.cashier-dashboard section > *,
+.cashier-dashboard .glass-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cashier-dashboard-hero,
+.cashier-net-sales,
+.cashier-mini-card,
+.cashier-reconciliation-card {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+}
+
+.cashier-dashboard-name {
+  font-size: clamp(21px, 2.4cqw, 28px) !important;
+  line-height: 1.4;
+}
+
+.cashier-net-sales-value {
+  font-size: clamp(28px, 4cqw, 42px) !important;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.cashier-reconciliation-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  align-items: stretch;
+}
+
+.cashier-reconciliation-card {
+  padding: 12px !important;
+}
+
+.cashier-reconciliation-card strong {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.cashier-stats-grid {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 245px), 1fr)
+  ) !important;
+  align-items: stretch;
+  gap: 12px !important;
+}
+
+.cashier-mini-card {
+  padding: 16px !important;
+}
+
+.cashier-mini-value {
+  font-size: clamp(20px, 2cqw, 25px) !important;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.cashier-mini-caption {
+  color: var(--muted) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.7 !important;
+}
+
+.cashier-shortcuts-grid {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 205px), 1fr)
+  ) !important;
+}
+
+.cashier-dashboard button {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Balanced card rows on normal desktop widths. */
+
+@container cashier-dashboard (min-width: 780px) {
+  .cashier-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@container cashier-dashboard (max-width: 779px) {
+  .cashier-dashboard-hero {
+    padding: 14px !important;
+    gap: 12px !important;
+  }
+
+  .cashier-net-sales {
+    padding: 14px !important;
+    gap: 12px !important;
+  }
+
+  .cashier-reconciliation-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .cashier-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .cashier-mini-card {
+    padding: 12px !important;
+  }
+}
+
+@container cashier-dashboard (max-width: 420px) {
+  .cashier-stats-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .cashier-shortcuts-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Readable financial tones in light mode. */
+
+html[data-theme='light']
+  .cashier-mini-card[data-tone='green']
+  .cashier-mini-value {
+  color: #047857 !important;
+}
+
+html[data-theme='light']
+  .cashier-mini-card[data-tone='red']
+  .cashier-mini-value {
+  color: #b91c1c !important;
+}
+
+html[data-theme='light']
+  .cashier-mini-card[data-tone='blue']
+  .cashier-mini-value {
+  color: #1d4ed8 !important;
+}
+
+html[data-theme='light']
+  .cashier-mini-card[data-tone='violet']
+  .cashier-mini-value {
+  color: #6d28d9 !important;
+}
+
+html[data-theme='light']
+  .cashier-mini-card[data-tone='amber']
+  .cashier-mini-value {
+  color: #92400e !important;
+}
+
+html[data-theme='light'] .cashier-dashboard .cashier-mini-caption {
+  color: var(--muted) !important;
+}
+
+html[data-theme='light'] .cashier-dashboard .cashier-net-sales-value {
+  color: #047857 !important;
+}
+
+html[data-theme='light']
+  .cashier-dashboard
+  [style*='color: rgb(134, 239, 172)'] {
+  color: #047857 !important;
+}
+
+html[data-theme='light']
+  .cashier-dashboard
+  [style*='color: rgb(252, 165, 165)'] {
+  color: #b91c1c !important;
+}
+
+html[data-theme='light']
+  .cashier-dashboard
+  [style*='color: rgb(251, 191, 36)'] {
+  color: #92400e !important;
+}

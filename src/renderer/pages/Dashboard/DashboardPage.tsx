@@ -1741,13 +1741,14 @@ function CashierRevenueView({
 
   return (
     <div
+      className="cashier-dashboard"
       style={{
         display: 'grid',
         gap: '18px',
       }}
     >
       <section
-        className="glass-card"
+        className="glass-card cashier-dashboard-hero"
         style={{
           padding: '22px',
           borderRadius: '22px',
@@ -1783,6 +1784,7 @@ function CashierRevenueView({
             </div>
 
             <h2
+              className="cashier-dashboard-name"
               style={{
                 margin: 0,
 
@@ -1914,6 +1916,7 @@ function CashierRevenueView({
         </div>
 
         <div
+          className="cashier-net-sales"
           style={{
             padding: '22px',
 
@@ -1947,6 +1950,7 @@ function CashierRevenueView({
             </div>
 
             <strong
+              className="cashier-net-sales-value"
               style={{
                 display: 'block',
 
@@ -1960,6 +1964,7 @@ function CashierRevenueView({
           </div>
 
           <div
+            className="cashier-reconciliation-grid"
             style={{
               display: 'grid',
 
@@ -2013,7 +2018,7 @@ function CashierRevenueView({
       </section>
 
       <section>
-        <div style={statsGridStyle}>
+        <div className="cashier-stats-grid" style={statsGridStyle}>
           <CashierMiniCard
             title="رصيد بداية الشفت"
             value={
@@ -2355,6 +2360,7 @@ function CashierRevenueView({
         />
 
         <div
+          className="cashier-shortcuts-grid"
           style={{
             display: 'grid',
 
@@ -2414,6 +2420,7 @@ function ReconciliationCard({
 }) {
   return (
     <div
+      className="cashier-reconciliation-card"
       style={{
         padding: '14px',
 
@@ -2510,7 +2517,8 @@ function CashierMiniCard({
 
   return (
     <div
-      className="glass-card"
+      className="glass-card cashier-mini-card"
+      data-tone={tone}
       style={{
         padding: '16px',
 
@@ -2537,6 +2545,7 @@ function CashierMiniCard({
       </div>
 
       <strong
+        className="cashier-mini-value"
         style={{
           color: selected.value,
 
@@ -2548,6 +2557,7 @@ function CashierMiniCard({
 
       {Boolean(subtitle) && (
         <div
+          className="cashier-mini-caption"
           style={{
             color: '#64748b',
             fontSize: '13px',
