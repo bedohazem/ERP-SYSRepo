@@ -145,7 +145,12 @@ function createWindow(): void {
 
   if (isDev && process.env.NODE_ENV === 'development') {
     mainWindow.webContents.on('before-input-event', (event, input) => {
-      if (input.type === 'keyDown' && input.key === 'F12') {
+      if (
+        input.type === 'keyDown' &&
+        input.control &&
+        input.shift &&
+        input.key.toLowerCase() === 'i'
+      ) {
         event.preventDefault();
         mainWindow?.webContents.toggleDevTools();
       }

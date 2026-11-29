@@ -80,6 +80,7 @@ export default function SelectedProductSummary({
       }}
     >
       <div
+        className="product-summary-body"
         style={{
           flex: '1 1 auto',
           minWidth: 0,
@@ -89,6 +90,7 @@ export default function SelectedProductSummary({
         }}
       >
         <strong
+          className="product-summary-name"
           title={name}
           style={{
             flex: isDropdown ? undefined : '1 1 140px',
@@ -107,6 +109,7 @@ export default function SelectedProductSummary({
 
         {details.length > 0 && (
           <div
+            className="product-summary-details"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -120,6 +123,7 @@ export default function SelectedProductSummary({
           >
             {details.map((detail) => (
               <span
+                className="product-summary-badge"
                 key={detail.label}
                 title={`${detail.label}: ${detail.value}`}
                 style={{

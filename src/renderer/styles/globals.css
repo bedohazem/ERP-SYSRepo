@@ -2010,3 +2010,324 @@ html[data-theme='light']
   [style*='color: rgb(251, 191, 36)'] {
   color: #92400e !important;
 }
+
+/* Sales page responsive polish */
+
+.sales-responsive-page {
+  container-name: sales-page;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.sales-invoice-toolbar,
+.sales-invoice-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sales-toolbar-actions,
+.sales-invoice-tabs {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sales-invoice-tabs {
+  flex-wrap: wrap !important;
+}
+
+.sales-cart-container,
+.sales-cart-grid {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.sales-cart-header,
+.sales-cart-row {
+  min-width: 0;
+  gap: 8px !important;
+  padding: 10px 8px !important;
+}
+
+.sales-cart-header > *,
+.sales-cart-row > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.sales-cart-row input {
+  min-width: 0;
+  width: 100%;
+  padding-inline: 5px !important;
+}
+
+.sales-cart-row strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-cart-header {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sales-invoice-summary > div {
+  min-width: 0;
+  overflow: visible !important;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.sales-invoice-summary > div > span {
+  font-variant-numeric: tabular-nums;
+}
+
+@container sales-page (max-width: 980px) {
+  .sales-responsive-page .sales-invoice-toolbar {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 12px !important;
+  }
+
+  .sales-responsive-page .sales-toolbar-actions {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px !important;
+  }
+
+  .sales-responsive-page .sales-toolbar-actions > button {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 44px;
+    padding: 8px !important;
+    font-size: 13px;
+  }
+
+  .sales-responsive-page .sales-customer-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .sales-responsive-page .sales-customer-controls > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sales-responsive-page .sales-customer-controls > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .sales-responsive-page .sales-invoice-summary {
+    font-size: 15px !important;
+    padding: 12px !important;
+  }
+
+  .sales-responsive-page .sales-bottom-actions > button {
+    width: auto !important;
+    min-width: 0 !important;
+    flex: 1 1 180px;
+    padding: 0 12px !important;
+  }
+}
+
+@container sales-page (max-width: 750px) {
+  .sales-responsive-page .sales-invoice-panel {
+    padding: 10px !important;
+  }
+
+  .sales-cart-header,
+  .sales-cart-row {
+    gap: 5px !important;
+    padding: 8px 4px !important;
+    font-size: 12px;
+  }
+
+  .sales-cart-row input {
+    font-size: 12px;
+  }
+}
+
+@container sales-page (max-width: 480px) {
+  .sales-responsive-page .sales-customer-controls {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .sales-responsive-page .sales-toolbar-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Sales summary balanced layout */
+
+.sales-responsive-page .sales-invoice-summary > div {
+  text-align: center;
+  white-space: normal;
+  overflow: visible !important;
+  text-overflow: clip;
+}
+
+.sales-responsive-page .sales-invoice-summary > div > span {
+  white-space: nowrap;
+}
+
+@container sales-page (max-width: 1250px) {
+  .sales-responsive-page .sales-invoice-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px 16px !important;
+    font-size: 16px !important;
+    padding: 14px !important;
+  }
+}
+
+/* Sales product content and dropdown containment */
+
+.sales-product-cell {
+  container-name: sales-product;
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.sales-product-dropdown {
+  box-sizing: border-box;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.sales-product-dropdown > button {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 9px 12px !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1) !important;
+}
+
+.sales-product-dropdown > button:hover {
+  background: rgba(124, 58, 237, 0.12) !important;
+}
+
+/* Keep product names fully readable. */
+
+.sales-product-cell .product-summary-name,
+.sales-product-dropdown .product-summary-name {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  min-width: 0;
+}
+
+/* Wrap complete badges instead of scrolling or clipping. */
+
+.sales-product-cell .product-summary-details,
+.sales-product-dropdown .product-summary-details {
+  flex-wrap: wrap !important;
+  max-width: 100% !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  gap: 5px !important;
+}
+
+.sales-product-cell .product-summary-badge,
+.sales-product-dropdown .product-summary-badge {
+  flex-shrink: 1 !important;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 3px 6px !important;
+  font-size: 12px !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.sales-product-cell .product-summary-badge bdi,
+.sales-product-dropdown .product-summary-badge bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Stack name and details only when the product cell is narrow. */
+
+@container sales-product (max-width: 600px) {
+  .sales-product-cell .product-summary-body {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start !important;
+    gap: 6px !important;
+  }
+
+  .sales-product-cell .product-summary-name {
+    font-size: 13px !important;
+  }
+}
+
+.sales-product-dropdown .product-summary-body {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px !important;
+}
+
+.sales-cart-header > * {
+  word-break: normal;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+/* Sales centered dropdown and balanced cart */
+
+.sales-cart-row input.sales-barcode-field {
+  min-width: 0;
+  width: 100%;
+  font-family: Consolas, monospace;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  letter-spacing: 0;
+  padding-inline: 4px !important;
+}
+
+.sales-cart-row {
+  align-items: center;
+}
+
+.sales-cart-row > input {
+  height: 42px;
+  box-sizing: border-box;
+}
+
+.sales-cart-row > strong {
+  text-align: center;
+  line-height: 1.5;
+}
+
+.sales-product-cell .product-summary-body {
+  width: 100%;
+  min-width: 0;
+}
+
+.sales-product-cell .product-summary-details {
+  align-items: center;
+  justify-content: flex-start;
+}
+
+@container sales-page (max-width: 980px) {
+  .sales-cart-header,
+  .sales-cart-row {
+    gap: 6px !important;
+  }
+
+  .sales-cart-row input {
+    font-size: 13px;
+  }
+
+  .sales-cart-header {
+    font-size: 12px;
+  }
+
+  .sales-product-cell .product-summary-badge {
+    padding: 3px 5px !important;
+    font-size: 12px !important;
+  }
+}

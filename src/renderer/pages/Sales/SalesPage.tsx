@@ -1523,11 +1523,11 @@ export default function SalesPage() {
 
   const salesGridColumns = isCompact
     ? barcodeMode
-      ? '40px 120px minmax(240px, 1fr) 82px 90px 105px'
-      : '40px minmax(260px, 1fr) 82px 90px 105px'
+      ? '34px 150px minmax(0, 1fr) 66px 78px 86px'
+      : '34px minmax(0, 1fr) 76px 90px 100px'
     : barcodeMode
-      ? '44px 160px minmax(320px, 1fr) 110px 120px 130px'
-      : '44px minmax(420px, 1fr) 110px 120px 130px';
+      ? '34px minmax(160px, 1.2fr) minmax(0, 3fr) minmax(76px, 0.7fr) minmax(90px, 0.8fr) minmax(100px, 0.9fr)'
+      : '34px minmax(0, 3fr) minmax(80px, 0.7fr) minmax(95px, 0.8fr) minmax(110px, 0.9fr)';
 
   const tableHeaderStyle: CSSProperties = {
     display: 'grid',
@@ -1751,11 +1751,28 @@ export default function SalesPage() {
       window.innerWidth - viewportPadding * 2,
     );
 
-    const width = Math.min(rect.width, availableViewportWidth);
+    const pageRect = pageRef.current?.getBoundingClientRect();
 
-    const left = Math.min(
-      Math.max(viewportPadding, rect.left),
-      Math.max(viewportPadding, window.innerWidth - viewportPadding - width),
+    const leftLimit = Math.max(
+      viewportPadding,
+      pageRect?.left ?? viewportPadding,
+    );
+
+    const rightLimit = Math.min(
+      window.innerWidth - viewportPadding,
+      pageRect?.right ?? window.innerWidth - viewportPadding,
+    );
+
+    const availableWidth = Math.max(
+      0,
+      Math.min(availableViewportWidth, rightLimit - leftLimit),
+    );
+
+    const width = Math.min(Math.max(rect.width, 560), availableWidth);
+
+    const left = Math.max(
+      leftLimit,
+      Math.min(rect.left + (rect.width - width) / 2, rightLimit - width),
     );
 
     const spaceBelow = Math.max(
@@ -3635,6 +3652,7 @@ export default function SalesPage() {
 
   return (
     <div
+      className="sales-responsive-page"
       ref={pageRef}
       onMouseDown={handlePageMouseDown}
       style={{
@@ -3891,7 +3909,7 @@ export default function SalesPage() {
       )}
 
       <div
-        className="glass-card"
+        className="glass-card sales-invoice-toolbar"
         style={{
           borderRadius: '18px',
           padding: '14px',
@@ -3905,6 +3923,7 @@ export default function SalesPage() {
         }}
       >
         <div
+          className="sales-toolbar-actions"
           style={{
             display: 'flex',
             gap: '10px',
@@ -3989,12 +4008,13 @@ export default function SalesPage() {
         </div>
 
         <div
+          className="sales-invoice-tabs"
           style={{
             display: 'flex',
             gap: '8px',
-            flexWrap: 'nowrap',
+            flexWrap: 'wrap',
             direction: 'rtl',
-            overflowX: 'auto',
+            overflowX: 'visible',
             maxWidth: '100%',
             width: '100%',
             paddingBottom: '4px',
@@ -4059,7 +4079,7 @@ export default function SalesPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card sales-invoice-panel"
         style={{
           borderRadius: '18px',
           padding: isCompact ? '14px' : '28px',
@@ -4115,6 +4135,7 @@ export default function SalesPage() {
         )}
 
         <div
+          className="sales-customer-controls"
           style={{
             display: 'grid',
             gridTemplateColumns: isCompact
@@ -4657,6 +4678,7 @@ export default function SalesPage() {
         </div>
 
         <div
+          className="sales-invoice-summary"
           style={{
             ...summaryStyle,
             display: 'grid',
@@ -4787,26 +4809,9 @@ export default function SalesPage() {
           </select>
         </div>
 
-        <div
-          style={{
-            overflowX: 'auto',
-            overflowY: 'visible',
-            width: '100%',
-            maxWidth: '100%',
-          }}
-        >
-          <div
-            style={{
-              minWidth: barcodeMode
-                ? isCompact
-                  ? '640px'
-                  : '920px'
-                : isCompact
-                  ? '540px'
-                  : '760px',
-            }}
-          >
-            <div style={tableHeaderStyle}>
+        <div className="sales-cart-container">
+          <div className="sales-cart-grid">
+            <div className="sales-cart-header" style={tableHeaderStyle}>
               <div></div>
               {barcodeMode && (
                 <div style={{ textAlign: 'center' }}>باركود (F6)</div>
@@ -4818,7 +4823,11 @@ export default function SalesPage() {
             </div>
 
             {activeInvoice.cart.map((item, index) => (
-              <div key={item.variant_id} style={tableRowStyle}>
+              <div
+                key={item.variant_id}
+                className="sales-cart-row"
+                style={tableRowStyle}
+              >
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
@@ -4830,13 +4839,16 @@ export default function SalesPage() {
 
                 {barcodeMode && (
                   <input
+                    className="sales-barcode-field"
                     value={item.barcode}
+                    title={item.barcode}
+                    dir="ltr"
                     readOnly
                     style={tableInputStyle}
                   />
                 )}
 
-                <div style={{ minWidth: 0 }}>
+                <div className="sales-product-cell" style={{ minWidth: 0 }}>
                   <SelectedProductSummary
                     name={item.product_name}
                     category={
@@ -4939,6 +4951,7 @@ export default function SalesPage() {
             ))}
 
             <div
+              className="sales-cart-row sales-cart-entry"
               style={{
                 ...tableRowStyle,
                 background: 'rgba(124,58,237,0.10)',
@@ -4958,6 +4971,8 @@ export default function SalesPage() {
 
               {barcodeMode && (
                 <input
+                  className="sales-barcode-field"
+                  dir="ltr"
                   ref={barcodeInputRef}
                   autoComplete="off"
                   value={activeInvoice.barcodeDraft}
@@ -5000,6 +5015,7 @@ export default function SalesPage() {
         </div>
 
         <div
+          className="sales-bottom-actions"
           style={{
             marginTop: '24px',
 
@@ -5594,7 +5610,7 @@ export default function SalesPage() {
 
       {productResults.length > 0 && dropdownRect && (
         <div
-          className="theme-popover theme-dropdown"
+          className="theme-popover theme-dropdown sales-product-dropdown"
           style={{
             position: 'fixed',
 
