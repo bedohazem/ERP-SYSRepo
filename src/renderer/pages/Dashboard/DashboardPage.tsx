@@ -470,18 +470,24 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="fade-slide-in" style={{ display: 'grid', gap: '18px' }}>
+    <div
+      className="fade-slide-in admin-dashboard"
+      style={{ display: 'grid', gap: 'var(--dashboard-gap, 18px)' }}
+    >
       {message ? <Toast>{message}</Toast> : null}
 
       {showDailyProducts && (
         <DailyProductsModal onClose={() => setShowDailyProducts(false)} />
       )}
 
-      <section className="glass-card" style={heroStyle}>
+      <section className="glass-card admin-dashboard-hero" style={heroStyle}>
         <div style={{ display: 'grid', gap: '8px' }}>
           <div style={{ color: '#93c5fd', fontWeight: 900 }}>نظرة عامة</div>
 
-          <h2 style={{ margin: 0, fontSize: '30px' }}>
+          <h2
+            className="dashboard-hero-title"
+            style={{ margin: 0, fontSize: '30px' }}
+          >
             أداء المحل اليوم والشهر الحالي
           </h2>
 
@@ -533,7 +539,7 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      <section style={statsGridStyle}>
+      <section className="dashboard-stats-grid" style={statsGridStyle}>
         <StatCard
           icon="🏦"
           title="إجمالي الأرصدة المالية"
@@ -629,6 +635,7 @@ export default function DashboardPage() {
         />
 
         <div
+          className="dashboard-stats-grid"
           style={{
             ...statsGridStyle,
             marginTop: '16px',
@@ -706,7 +713,7 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      <section style={mainGridStyle}>
+      <section className="dashboard-main-grid" style={mainGridStyle}>
         <div className="glass-card" style={cardStyle}>
           <SectionHeader
             title="مبيعات آخر الأيام"
@@ -757,7 +764,7 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      <section style={bottomGridStyle}>
+      <section className="dashboard-bottom-grid" style={bottomGridStyle}>
         <DashboardTable
           title="أرصدة الحسابات المالية"
           emptyText="لا توجد حركات مالية"
@@ -890,6 +897,7 @@ function DailyProductsModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div
+      className="dashboard-daily-overlay"
       style={{
         position: 'fixed',
         inset: 0,
@@ -902,13 +910,14 @@ function DailyProductsModal({ onClose }: { onClose: () => void }) {
       }}
     >
       <div
+        className="dashboard-daily-modal"
         role="dialog"
         aria-modal="true"
         aria-label="ملخص حركة المنتجات حسب التاريخ"
         style={{
           width: '1100px',
           maxWidth: '100%',
-          height: '82vh',
+          height: 'calc(100vh - 32px)',
           maxHeight: '800px',
           minHeight: 0,
           display: 'flex',
@@ -925,10 +934,12 @@ function DailyProductsModal({ onClose }: { onClose: () => void }) {
         }}
       >
         <div
+          className="dashboard-daily-header"
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: '12px',
             flexShrink: 0,
           }}
@@ -999,7 +1010,8 @@ function DailyProductsModal({ onClose }: { onClose: () => void }) {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 125px), 1fr))',
             gap: '10px',
             flexShrink: 0,
           }}
@@ -1052,6 +1064,7 @@ function DailyProductsModal({ onClose }: { onClose: () => void }) {
         />
 
         <div
+          className="dashboard-daily-table"
           ref={tableRef}
           style={{ flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}
         >
@@ -1102,7 +1115,7 @@ function StatCard({
 
   return (
     <div
-      className="glass-card hover-lift"
+      className="glass-card hover-lift dashboard-stat-card"
       style={{
         ...statCardStyle,
         cursor: onClick ? 'pointer' : undefined,
@@ -1132,13 +1145,11 @@ function StatCard({
         {icon}
       </div>
 
-      <div style={{ color: '#94a3b8', fontWeight: 800 }}>{title}</div>
+      <div className="dashboard-stat-label">{title}</div>
 
-      <strong style={{ color: '#f8fafc', fontSize: '24px' }}>{value}</strong>
+      <strong className="dashboard-stat-value">{value}</strong>
 
-      <div style={{ color: '#64748b', fontWeight: 700, fontSize: '13px' }}>
-        {subtitle}
-      </div>
+      <div className="dashboard-stat-caption">{subtitle}</div>
     </div>
   );
 }
@@ -1163,7 +1174,12 @@ function SectionHeader({
       }}
     >
       <div>
-        <h3 style={{ margin: '0 0 6px', fontSize: '20px' }}>{title}</h3>
+        <h3
+          className="dashboard-section-title"
+          style={{ margin: '0 0 6px', fontSize: '20px' }}
+        >
+          {title}
+        </h3>
 
         {subtitle ? (
           <p style={{ margin: 0, color: '#94a3b8', fontWeight: 700 }}>
@@ -1323,7 +1339,7 @@ function DashboardTable({
         }
       />
 
-      <div style={{ overflowX: 'auto' }}>
+      <div className="dashboard-table-scroll" style={{ overflowX: 'auto' }}>
         <table
           style={{
             width: '100%',

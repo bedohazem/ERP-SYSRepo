@@ -1337,3 +1337,481 @@ html[data-theme='light'] .product-sticky-surface {
     --app-header-title-size: 20px;
   }
 }
+
+/* Admin dashboard responsive polish */
+
+.admin-dashboard {
+  container-name: admin-dashboard;
+  container-type: inline-size;
+  --dashboard-gap: 16px;
+  min-width: 0;
+  line-height: 1.6;
+}
+
+.admin-dashboard > section,
+.admin-dashboard section > *,
+.admin-dashboard .glass-card {
+  min-width: 0;
+}
+
+.admin-dashboard .admin-dashboard-hero {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 300px), 1fr)
+  ) !important;
+  padding: 20px !important;
+}
+
+.admin-dashboard .dashboard-hero-title {
+  font-size: clamp(20px, 2.1cqw, 28px) !important;
+  line-height: 1.45;
+}
+
+.admin-dashboard .dashboard-stats-grid {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 200px), 1fr)
+  ) !important;
+  gap: 12px !important;
+}
+
+.admin-dashboard .dashboard-main-grid {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 360px), 1fr)
+  ) !important;
+}
+
+.admin-dashboard .dashboard-bottom-grid {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 320px), 1fr)
+  ) !important;
+}
+
+.dashboard-stat-card {
+  padding: 16px !important;
+  min-height: 150px !important;
+  align-content: start;
+}
+
+.dashboard-stat-label {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-stat-value {
+  color: var(--text);
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-stat-caption {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.admin-dashboard .dashboard-section-title {
+  font-size: 18px !important;
+  line-height: 1.5;
+}
+
+.dashboard-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+
+.admin-dashboard button {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@container admin-dashboard (min-width: 1250px) {
+  .admin-dashboard > .dashboard-stats-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+
+  .admin-dashboard .dashboard-bottom-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr) !important;
+  }
+}
+
+@container admin-dashboard (max-width: 950px) {
+  .admin-dashboard .dashboard-bottom-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .admin-dashboard .dashboard-stat-card {
+    padding: 14px !important;
+    min-height: 138px !important;
+  }
+
+  .admin-dashboard .dashboard-stat-value {
+    font-size: 21px;
+  }
+}
+
+@container admin-dashboard (max-width: 650px) {
+  .admin-dashboard .admin-dashboard-hero {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 14px !important;
+  }
+
+  .admin-dashboard .dashboard-stats-grid {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(100%, 165px), 1fr)
+    ) !important;
+    gap: 8px !important;
+  }
+
+  .admin-dashboard .dashboard-stat-card {
+    padding: 12px !important;
+    min-height: 120px !important;
+  }
+
+  .admin-dashboard .dashboard-stat-value {
+    font-size: 19px;
+  }
+}
+
+/* Daily products dialog */
+
+.dashboard-daily-modal {
+  min-width: 0;
+  overflow-y: auto !important;
+}
+
+.dashboard-daily-header > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.dashboard-daily-table {
+  min-height: 120px !important;
+  min-width: 0;
+  scrollbar-width: thin;
+}
+
+.dashboard-daily-modal input {
+  max-width: 100%;
+}
+
+html[data-theme='light'] .dashboard-daily-modal {
+  background: var(--bg-soft) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+html[data-theme='light'] .dashboard-daily-modal input {
+  color-scheme: light !important;
+}
+
+@media (max-height: 750px), (max-width: 1024px) {
+  .dashboard-daily-overlay {
+    padding: 8px !important;
+  }
+
+  .dashboard-daily-modal {
+    height: calc(100vh - 16px) !important;
+    max-height: calc(100vh - 16px) !important;
+    padding: 12px !important;
+    gap: 8px !important;
+  }
+
+  .dashboard-daily-modal th,
+  .dashboard-daily-modal td {
+    padding: 8px !important;
+    font-size: 12px;
+  }
+}
+
+/* Dashboard table scrollbar polish */
+
+.admin-dashboard .dashboard-table-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #475569 transparent;
+  padding-bottom: 4px;
+}
+
+.admin-dashboard .dashboard-table-scroll::-webkit-scrollbar {
+  height: 5px;
+}
+
+.admin-dashboard .dashboard-table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-dashboard .dashboard-table-scroll::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 999px;
+}
+
+.admin-dashboard .dashboard-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
+html[data-theme='light'] .admin-dashboard .dashboard-table-scroll {
+  scrollbar-color: #94a3b8 transparent;
+}
+
+@container admin-dashboard (max-width: 1100px) {
+  .admin-dashboard .dashboard-table-scroll th,
+  .admin-dashboard .dashboard-table-scroll td {
+    padding: 9px 7px !important;
+    font-size: 13px;
+  }
+
+  .admin-dashboard .dashboard-table-scroll th {
+    white-space: normal !important;
+  }
+
+  .admin-dashboard .dashboard-table-scroll td:first-child {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    min-width: 90px;
+    line-height: 1.5;
+  }
+}
+
+/* Unified scrollbars and responsive dashboard tables */
+
+/* Unified scrollbar appearance */
+
+:root {
+  --scrollbar-thumb: #475569;
+  --scrollbar-hover: #64748b;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+html[data-theme='light'] {
+  --scrollbar-thumb: #94a3b8;
+  --scrollbar-hover: #64748b;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-hover);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Dashboard table containment */
+
+.admin-dashboard .glass-card:has(> .dashboard-table-scroll) {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-dashboard .dashboard-table-scroll {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible !important;
+  padding-bottom: 0;
+}
+
+.dashboard-daily-table {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+.dashboard-daily-modal {
+  overflow-x: hidden !important;
+}
+
+/* Fit all columns without horizontal scrolling */
+
+.admin-dashboard .dashboard-table-scroll table,
+.dashboard-daily-table table {
+  width: 100% !important;
+  max-width: 100%;
+  table-layout: fixed;
+}
+
+.admin-dashboard .dashboard-table-scroll th,
+.admin-dashboard .dashboard-table-scroll td,
+.dashboard-daily-table th,
+.dashboard-daily-table td {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  min-width: 0 !important;
+  box-sizing: border-box;
+  vertical-align: middle;
+  line-height: 1.6;
+  padding: 9px 6px !important;
+  font-size: 13px;
+}
+
+/* Low-stock table: six columns */
+
+.dashboard-table-scroll table:has(th:nth-child(6)) th:nth-child(1) {
+  width: 26%;
+}
+
+.dashboard-table-scroll table:has(th:nth-child(6)) th:nth-child(2) {
+  width: 26%;
+}
+
+.dashboard-table-scroll table:has(th:nth-child(6)) th:nth-child(3) {
+  width: 10%;
+}
+
+.dashboard-table-scroll table:has(th:nth-child(6)) th:nth-child(4) {
+  width: 14%;
+}
+
+.dashboard-table-scroll table:has(th:nth-child(6)) th:nth-child(5),
+.dashboard-table-scroll table:has(th:nth-child(6)) th:nth-child(6) {
+  width: 12%;
+}
+
+/* Daily products: ten columns */
+
+.dashboard-daily-table th:nth-child(1) {
+  width: 21%;
+}
+
+.dashboard-daily-table th:nth-child(2) {
+  width: 18%;
+}
+
+.dashboard-daily-table th:nth-child(3) {
+  width: 7%;
+}
+
+.dashboard-daily-table th:nth-child(4) {
+  width: 9%;
+}
+
+.dashboard-daily-table th:nth-child(5) {
+  width: 10%;
+}
+
+.dashboard-daily-table th:nth-child(n + 6) {
+  width: 7%;
+}
+
+/* Compact tables on smaller screens */
+
+@media (max-width: 1280px) {
+  .admin-dashboard .dashboard-table-scroll th,
+  .admin-dashboard .dashboard-table-scroll td,
+  .dashboard-daily-table th,
+  .dashboard-daily-table td {
+    padding: 8px 4px !important;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 850px) {
+  .admin-dashboard .dashboard-table-scroll th,
+  .admin-dashboard .dashboard-table-scroll td,
+  .dashboard-daily-table th,
+  .dashboard-daily-table td {
+    padding: 7px 3px !important;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+}
+
+/* Consistent scrollbar colors in dashboard tables */
+
+.admin-dashboard .dashboard-table-scroll,
+.dashboard-daily-table,
+.dashboard-daily-modal {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+/* Dashboard bottom section layout refinement */
+
+.admin-dashboard .dashboard-bottom-grid {
+  align-items: start;
+}
+
+.admin-dashboard .dashboard-bottom-grid > .glass-card {
+  min-width: 0;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-dashboard .dashboard-bottom-grid .dashboard-table-scroll th {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+@container admin-dashboard (950px < width < 1550px) {
+  .admin-dashboard .dashboard-bottom-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-areas:
+      'accounts shortcuts'
+      'stock stock';
+    gap: 16px;
+  }
+
+  .dashboard-bottom-grid > :nth-child(1) {
+    grid-area: accounts;
+  }
+
+  .dashboard-bottom-grid > :nth-child(2) {
+    grid-area: stock;
+  }
+
+  .dashboard-bottom-grid > :nth-child(3) {
+    grid-area: shortcuts;
+  }
+}
+
+@container admin-dashboard (min-width: 1550px) {
+  .admin-dashboard .dashboard-bottom-grid {
+    grid-template-columns:
+      minmax(0, 1fr)
+      minmax(0, 1.7fr)
+      minmax(0, 1fr) !important;
+  }
+}
+
+@container admin-dashboard (max-width: 950px) {
+  .admin-dashboard .dashboard-bottom-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 14px;
+  }
+}
