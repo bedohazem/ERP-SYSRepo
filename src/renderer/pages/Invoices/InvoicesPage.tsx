@@ -1724,6 +1724,7 @@ export default function InvoicesPage() {
 
   return (
     <div
+      className="invoice-register-page"
       style={{
         display: 'grid',
         gap: '18px',
@@ -1758,7 +1759,7 @@ export default function InvoicesPage() {
       )}
 
       <div
-        className="glass-card"
+        className="glass-card invoice-register-filter-card"
         style={{
           padding: '18px',
           borderRadius: '18px',
@@ -1814,6 +1815,7 @@ export default function InvoicesPage() {
         </div>
 
         <div
+          className="invoice-register-filters"
           style={{
             display: 'grid',
             gridTemplateColumns:
@@ -1968,7 +1970,7 @@ export default function InvoicesPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card invoice-register-tabs"
         style={{
           borderRadius: '18px',
           padding: '10px',
@@ -2004,7 +2006,7 @@ export default function InvoicesPage() {
       </div>
       {activeTab === 'sales' && (
         <div
-          className="glass-card invoice-list-scroll"
+          className="glass-card invoice-list-scroll invoice-register-list invoice-register-sales"
           style={{
             padding: '18px',
             borderRadius: '18px',
@@ -2018,6 +2020,7 @@ export default function InvoicesPage() {
           <h3 style={{ margin: 0 }}>سجل المبيعات</h3>
 
           <table
+            className="invoice-register-table"
             style={{
               width: '100%',
               borderCollapse: 'collapse',
@@ -2661,7 +2664,7 @@ export default function InvoicesPage() {
 
       {activeTab === 'returns' && (
         <div
-          className="glass-card invoice-list-scroll"
+          className="glass-card invoice-list-scroll invoice-register-list invoice-register-returns"
           style={{
             padding: '18px',
             borderRadius: '18px',
@@ -2686,6 +2689,7 @@ export default function InvoicesPage() {
           </div>
 
           <table
+            className="invoice-register-table"
             style={{
               width: '100%',
               borderCollapse: 'collapse',
@@ -2932,7 +2936,7 @@ export default function InvoicesPage() {
 
       {activeTab === 'exchanges' && (
         <div
-          className="glass-card invoice-list-scroll"
+          className="glass-card invoice-list-scroll invoice-register-list invoice-register-exchanges"
           style={{
             padding: '18px',
 
@@ -2958,6 +2962,7 @@ export default function InvoicesPage() {
           </h3>
 
           <table
+            className="invoice-register-table"
             style={{
               width: '100%',
 

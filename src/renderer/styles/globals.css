@@ -2745,3 +2745,446 @@ html[data-theme='light'] .sales-held-delete-confirm strong {
     font-size: 12px;
   }
 }
+
+/* Invoice registers responsive layout */
+
+.invoice-register-page {
+  min-width: 0;
+  max-width: 100%;
+  padding-left: 0 !important;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.invoice-register-page > .glass-card {
+  min-width: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.invoice-register-filter-card {
+  container-name: invoice-filters;
+  container-type: inline-size;
+}
+
+.invoice-register-filters {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 155px), 1fr)
+  ) !important;
+  gap: 10px !important;
+  min-width: 0;
+}
+
+.invoice-register-filters > * {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@container invoice-filters (min-width: 700px) {
+  .invoice-register-filters > input:first-child {
+    grid-column: span 2;
+  }
+}
+
+.invoice-register-tabs > button {
+  flex: 1 1 150px;
+  min-width: 0;
+  text-align: center;
+  min-height: 40px;
+}
+
+.invoice-register-list {
+  container-name: invoice-register-list;
+  container-type: inline-size;
+  min-width: 0;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.invoice-register-list::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+}
+
+.invoice-register-table {
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+}
+
+.invoice-register-table th,
+.invoice-register-table td {
+  min-width: 0 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.6;
+  padding: 10px 7px !important;
+  vertical-align: top;
+  font-size: 13px;
+}
+
+.invoice-register-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.invoice-register-table td div,
+.invoice-register-table td span {
+  min-width: 0 !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.invoice-register-table td button {
+  min-width: 0 !important;
+  max-width: 100%;
+  white-space: normal;
+  padding: 7px 5px !important;
+  line-height: 1.5;
+}
+
+.invoice-register-table td:last-child > div {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.invoice-register-table th:last-child {
+  width: 16%;
+}
+
+.invoice-register-exchanges th:nth-child(5) {
+  width: 22%;
+}
+
+.invoice-register-exchanges th:nth-child(6) {
+  width: 14%;
+}
+
+.invoice-register-sales th:nth-child(8) {
+  width: 13%;
+}
+
+.app-main-scroll:not([data-page-sticky-enabled='false'])
+  .invoice-register-table
+  thead
+  th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Responsive record rows instead of squeezed columns. */
+
+@container invoice-register-list (max-width: 1450px) {
+  .invoice-register-table,
+  .invoice-register-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .invoice-register-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .invoice-register-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .invoice-register-sales .invoice-register-table tbody > tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .invoice-register-table tbody td {
+    display: block;
+    padding: 6px 8px !important;
+    border-bottom: 0;
+    text-align: right !important;
+  }
+
+  .invoice-register-table tbody td:not([colspan])::before {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .invoice-register-table tbody td:last-child,
+  .invoice-register-table tbody td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  .invoice-register-table tbody td[colspan] {
+    text-align: center !important;
+    padding: 24px !important;
+  }
+
+  .invoice-register-table tbody td:last-child > div {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(100%, 110px), 1fr)
+    ) !important;
+  }
+
+  .invoice-register-table tbody td:last-child button {
+    min-height: 38px;
+  }
+
+  .invoice-register-exchanges tbody td:nth-child(5),
+  .invoice-register-exchanges tbody td:nth-child(6) {
+    grid-column: span 2;
+  }
+}
+
+.invoice-register-sales
+  .invoice-register-table
+  tbody
+  td:nth-child(1):not([colspan])::before {
+  content: 'رقم';
+}
+
+.invoice-register-sales
+  .invoice-register-table
+  tbody
+  td:nth-child(2):not([colspan])::before {
+  content: 'العميل';
+}
+
+.invoice-register-sales
+  .invoice-register-table
+  tbody
+  td:nth-child(3):not([colspan])::before {
+  content: 'الكاشير/البائع';
+}
+
+.invoice-register-sales
+  .invoice-register-table
+  tbody
+  td:nth-child(4):not([colspan])::before {
+  content: 'مرتجع / استبدال';
+}
+
+.invoice-register-sales
+  .invoice-register-table
+  tbody
+  td:nth-child(5):not([colspan])::before {
+  content: 'قبل الخصم';
+}
+
+.invoice-register-sales
+  .invoice-register-table
+  tbody
+  td:nth-child(6):not([colspan])::before {
+  content: 'الخصم';
+}
+
+.invoice-register-sales
+  .invoice-register-table
+  tbody
+  td:nth-child(7):not([colspan])::before {
+  content: 'الإجمالي';
+}
+
+.invoice-register-sales
+  .invoice-register-table
+  tbody
+  td:nth-child(8):not([colspan])::before {
+  content: 'الدفع / النقاط';
+}
+
+.invoice-register-sales
+  .invoice-register-table
+  tbody
+  td:nth-child(9):not([colspan])::before {
+  content: 'الحالة';
+}
+
+.invoice-register-sales
+  .invoice-register-table
+  tbody
+  td:nth-child(10):not([colspan])::before {
+  content: 'إجراءات';
+}
+
+.invoice-register-returns
+  .invoice-register-table
+  tbody
+  td:nth-child(1):not([colspan])::before {
+  content: 'المرتجع';
+}
+
+.invoice-register-returns
+  .invoice-register-table
+  tbody
+  td:nth-child(2):not([colspan])::before {
+  content: 'الفاتورة';
+}
+
+.invoice-register-returns
+  .invoice-register-table
+  tbody
+  td:nth-child(3):not([colspan])::before {
+  content: 'العميل';
+}
+
+.invoice-register-returns
+  .invoice-register-table
+  tbody
+  td:nth-child(4):not([colspan])::before {
+  content: 'المستخدم';
+}
+
+.invoice-register-returns
+  .invoice-register-table
+  tbody
+  td:nth-child(5):not([colspan])::before {
+  content: 'الأصناف / الكمية';
+}
+
+.invoice-register-returns
+  .invoice-register-table
+  tbody
+  td:nth-child(6):not([colspan])::before {
+  content: 'القيمة / السبب';
+}
+
+.invoice-register-returns
+  .invoice-register-table
+  tbody
+  td:nth-child(7):not([colspan])::before {
+  content: 'الحالة';
+}
+
+.invoice-register-returns
+  .invoice-register-table
+  tbody
+  td:nth-child(8):not([colspan])::before {
+  content: 'إجراءات';
+}
+
+.invoice-register-exchanges
+  .invoice-register-table
+  tbody
+  td:nth-child(1):not([colspan])::before {
+  content: 'الاستبدال';
+}
+
+.invoice-register-exchanges
+  .invoice-register-table
+  tbody
+  td:nth-child(2):not([colspan])::before {
+  content: 'الفاتورة';
+}
+
+.invoice-register-exchanges
+  .invoice-register-table
+  tbody
+  td:nth-child(3):not([colspan])::before {
+  content: 'العميل';
+}
+
+.invoice-register-exchanges
+  .invoice-register-table
+  tbody
+  td:nth-child(4):not([colspan])::before {
+  content: 'المستخدم';
+}
+
+.invoice-register-exchanges
+  .invoice-register-table
+  tbody
+  td:nth-child(5):not([colspan])::before {
+  content: 'القديم ← الجديد';
+}
+
+.invoice-register-exchanges
+  .invoice-register-table
+  tbody
+  td:nth-child(6):not([colspan])::before {
+  content: 'فرق السعر / التسوية';
+}
+
+.invoice-register-exchanges
+  .invoice-register-table
+  tbody
+  td:nth-child(7):not([colspan])::before {
+  content: 'النقاط';
+}
+
+.invoice-register-exchanges
+  .invoice-register-table
+  tbody
+  td:nth-child(8):not([colspan])::before {
+  content: 'الحالة';
+}
+
+.invoice-register-exchanges
+  .invoice-register-table
+  tbody
+  td:nth-child(9):not([colspan])::before {
+  content: 'إجراءات';
+}
+
+@container invoice-register-list (max-width: 900px) {
+  .invoice-register-table tbody > tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .invoice-register-exchanges tbody td:nth-child(5) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container invoice-register-list (max-width: 600px) {
+  .invoice-register-table tbody > tr,
+  .invoice-register-sales .invoice-register-table tbody > tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+}
+
+@media (max-height: 750px) {
+  .invoice-register-page {
+    gap: 10px !important;
+  }
+
+  .invoice-register-page > .glass-card {
+    padding: 10px !important;
+  }
+
+  .invoice-register-filters {
+    gap: 8px !important;
+  }
+
+  .invoice-register-filters > * {
+    height: 40px !important;
+    padding-inline: 8px !important;
+  }
+
+  .invoice-register-tabs {
+    gap: 6px !important;
+  }
+}
+
+/* Fix duplicate invoice column labels */
+
+@container invoice-register-list (width > 1450px) {
+  .invoice-register-table tbody td::before {
+    content: none !important;
+    display: none !important;
+  }
+}
