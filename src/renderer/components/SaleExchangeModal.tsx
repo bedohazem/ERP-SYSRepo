@@ -1048,7 +1048,7 @@ export default function SaleExchangeModal({
 
   return (
     <div
-      className="theme-modal-overlay"
+      className="theme-modal-overlay invoice-dialog-overlay"
       style={{
         position: 'fixed',
         inset: 0,
@@ -1061,7 +1061,7 @@ export default function SaleExchangeModal({
       }}
     >
       <div
-        className="theme-modal-card"
+        className="theme-modal-card invoice-dialog invoice-create-exchange"
         style={{
           width: 'min(1100px, calc(100vw - 40px))',
           maxHeight: '92vh',

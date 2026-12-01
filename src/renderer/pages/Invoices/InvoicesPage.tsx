@@ -3468,7 +3468,7 @@ export default function InvoicesPage() {
 
       {selectedExchange && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay invoice-dialog-overlay"
           style={{
             position: 'fixed',
 
@@ -3488,7 +3488,7 @@ export default function InvoicesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card invoice-dialog invoice-exchange-details"
             style={{
               width: 'min(900px, calc(100vw - 48px))',
 
@@ -3551,7 +3551,7 @@ export default function InvoicesPage() {
               style={{
                 display: 'grid',
 
-                gridTemplateColumns: 'repeat(3, 1fr)',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
 
                 gap: '10px',
 
@@ -3770,7 +3770,7 @@ export default function InvoicesPage() {
 
       {selectedReceipt && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay invoice-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -3783,7 +3783,7 @@ export default function InvoicesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card invoice-dialog invoice-receipt-details"
             style={{
               width: 'min(1120px, calc(100vw - 48px))',
               maxWidth: 'calc(100vw - 48px)',
@@ -4092,6 +4092,7 @@ export default function InvoicesPage() {
             </div>
 
             <table
+              className="invoice-detail-table"
               style={{
                 width: '100%',
                 borderCollapse: 'collapse',
@@ -4326,6 +4327,7 @@ export default function InvoicesPage() {
                     }}
                   >
                     <table
+                      className="invoice-detail-table"
                       style={{
                         width: '100%',
                         borderCollapse: 'collapse',
@@ -4777,7 +4779,7 @@ export default function InvoicesPage() {
 
       {printHistorySaleId !== null && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay invoice-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -4790,7 +4792,7 @@ export default function InvoicesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card invoice-dialog invoice-print-history"
             style={{
               width: 'min(650px, calc(100vw - 40px))',
               maxHeight: '85vh',
@@ -4966,7 +4968,7 @@ export default function InvoicesPage() {
 
       {auditSaleId !== null && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay invoice-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -4979,7 +4981,7 @@ export default function InvoicesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card invoice-dialog invoice-audit-history"
             style={{
               width: 'min(1000px, calc(100vw - 48px))',
               maxHeight: '90vh',
@@ -5214,7 +5216,7 @@ export default function InvoicesPage() {
 
       {returnReceipt && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay invoice-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -5227,7 +5229,7 @@ export default function InvoicesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card invoice-dialog invoice-return-dialog"
             style={{
               width: 'min(1120px, calc(100vw - 48px))',
               maxWidth: 'calc(100vw - 48px)',
@@ -5293,7 +5295,10 @@ export default function InvoicesPage() {
               الأصناف والأسعار الحالية للعرض وليست الأصناف القديمة.
             </div>
 
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table
+              className="invoice-return-table"
+              style={{ width: '100%', borderCollapse: 'collapse' }}
+            >
               <thead>
                 <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
                   <th style={thStyle}>الصنف</th>
@@ -5321,7 +5326,7 @@ export default function InvoicesPage() {
                           style={{
                             display: 'grid',
                             gap: '8px',
-                            minWidth: '260px',
+                            minWidth: 0,
                           }}
                         >
                           <strong

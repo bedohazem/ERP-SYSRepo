@@ -68,7 +68,7 @@ export default function FinancialCancelModal({
 
   return (
     <div
-      className="theme-modal-overlay"
+      className="theme-modal-overlay invoice-dialog-overlay"
       style={{
         position: 'fixed',
         inset: 0,
@@ -80,7 +80,7 @@ export default function FinancialCancelModal({
       }}
     >
       <div
-        className="theme-modal-card"
+        className="theme-modal-card invoice-dialog invoice-cancel-dialog"
         style={{
           width: 'min(480px, calc(100vw - 40px))',
           maxHeight: 'calc(100vh - 40px)',
