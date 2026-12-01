@@ -1437,14 +1437,14 @@ export default function ProductsPage() {
     }
   }
 
-  const productGridMinWidth = isNarrowDesktop ? '900px' : '100%';
+  const productGridMinWidth = '100%';
 
-  const variantGridColumns = isNarrowDesktop
-    ? '220px 90px 110px 100px 90px 100px 120px'
-    : '1.5fr 0.8fr 0.8fr 0.8fr 0.7fr 110px 130px';
+  const variantGridColumns =
+    'minmax(140px, 1.6fr) minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 0.9fr)';
 
   return (
     <div
+      className="products-responsive-page"
       ref={pageRef}
       style={{
         display: 'grid',
@@ -1499,7 +1499,7 @@ export default function ProductsPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card products-dialog"
             role="dialog"
             aria-modal="true"
             style={{
@@ -1586,7 +1586,7 @@ export default function ProductsPage() {
 
       {activeTab === 'list' && (
         <div
-          className="glass-card"
+          className="glass-card products-filter-card"
           style={{
             borderRadius: '24px',
             padding: isNarrowDesktop ? '16px' : '20px',
@@ -1597,6 +1597,7 @@ export default function ProductsPage() {
           }}
         >
           <div
+            className="products-filter-grid"
             style={{
               display: 'grid',
               gridTemplateColumns: isCompact
@@ -1709,7 +1710,7 @@ export default function ProductsPage() {
         </div>
       )}
       <div
-        className="glass-card"
+        className="glass-card products-tab-bar"
         style={{
           borderRadius: '18px',
           padding: '10px',
@@ -1752,7 +1753,7 @@ export default function ProductsPage() {
       </div>
       {activeTab === 'list' && (
         <div
-          className="glass-card fixed-table-card list-scroll"
+          className="glass-card fixed-table-card list-scroll products-list"
           style={{
             borderRadius: '24px',
             padding: isNarrowDesktop ? '16px' : '20px',
@@ -1803,7 +1804,7 @@ export default function ProductsPage() {
                 return (
                   <div
                     key={product.id}
-                    className="soft-card"
+                    className="soft-card product-list-card"
                     style={{
                       borderRadius: '18px',
                       padding: isCompact ? '12px' : '16px',
@@ -1814,6 +1815,7 @@ export default function ProductsPage() {
                     }}
                   >
                     <div
+                      className="product-list-card-header"
                       onClick={() => void toggleExpand(product.id)}
                       style={{
                         display: 'grid',
@@ -1831,9 +1833,8 @@ export default function ProductsPage() {
                           style={{
                             fontWeight: 700,
                             fontSize: '16px',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
+                            whiteSpace: 'normal',
+                            overflowWrap: 'anywhere',
                           }}
                         >
                           {product.name}
@@ -1994,8 +1995,9 @@ export default function ProductsPage() {
                           </div>
                         ) : (
                           <div
+                            className="product-variants-container"
                             style={{
-                              overflowX: 'auto',
+                              overflowX: 'visible',
                               maxWidth: '100%',
                               direction: 'rtl',
                             }}
@@ -2008,6 +2010,7 @@ export default function ProductsPage() {
                               }}
                             >
                               <div
+                                className="product-variant-header"
                                 style={{
                                   display: 'grid',
                                   gridTemplateColumns: variantGridColumns,
@@ -2028,7 +2031,7 @@ export default function ProductsPage() {
                                 <div>سعر الشراء</div>
                                 <div>سعر البيع</div>
                                 <div>المخزون</div>
-                                <div>إجراء</div>
+
                                 <div>الحالة</div>
                               </div>
 
@@ -2040,6 +2043,7 @@ export default function ProductsPage() {
                                 return (
                                   <div
                                     key={variant.id}
+                                    className="product-variant-card"
                                     style={{
                                       display: 'grid',
                                       gap: '12px',
@@ -2051,6 +2055,7 @@ export default function ProductsPage() {
                                     }}
                                   >
                                     <div
+                                      className="product-variant-row"
                                       style={{
                                         display: 'grid',
                                         gridTemplateColumns: variantGridColumns,
@@ -2113,34 +2118,6 @@ export default function ProductsPage() {
                                         {variant.stock}
                                       </div>
 
-                                      <button
-                                        type="button"
-                                        className={`product-action-button ${variant.is_active ? 'deactivate-product' : 'activate-product'}`}
-                                        onClick={() =>
-                                          void handleToggleVariantActive(
-                                            product.id,
-                                            variant.id,
-                                            variant.is_active,
-                                          )
-                                        }
-                                        style={{
-                                          ...dangerButtonStyle,
-                                          height: '38px',
-                                          padding: '0 10px',
-                                          color: variant.is_active
-                                            ? '#fca5a5'
-                                            : '#86efac',
-                                          border: variant.is_active
-                                            ? '1px solid rgba(239,68,68,0.25)'
-                                            : '1px solid rgba(34,197,94,0.25)',
-                                          background: variant.is_active
-                                            ? 'rgba(239,68,68,0.12)'
-                                            : 'rgba(34,197,94,0.12)',
-                                        }}
-                                      >
-                                        {variant.is_active ? 'تعطيل' : 'تفعيل'}
-                                      </button>
-
                                       <div
                                         className={`product-status-text ${variant.is_active ? 'is-active' : 'is-inactive'}`}
                                         style={{
@@ -2148,13 +2125,12 @@ export default function ProductsPage() {
                                           fontWeight: 700,
                                         }}
                                       >
-                                        {variant.is_active
-                                          ? 'Variant نشط'
-                                          : 'Variant موقوف'}
+                                        {variant.is_active ? 'نشط' : 'موقوف'}
                                       </div>
                                     </div>
 
                                     <div
+                                      className="product-variant-footer"
                                       style={{
                                         borderTop:
                                           '1px solid rgba(255,255,255,0.08)',
@@ -2171,9 +2147,10 @@ export default function ProductsPage() {
                                       }}
                                     >
                                       <div
+                                        className="product-barcode-preview"
                                         style={{
                                           minWidth: 0,
-                                          overflowX: 'auto',
+                                          overflowX: 'visible',
                                           display: 'flex',
                                           justifyContent: isCompact
                                             ? 'center'
@@ -2185,30 +2162,61 @@ export default function ProductsPage() {
                                         />
                                       </div>
 
-                                      <button
-                                        type="button"
-                                        disabled={!printSettings}
-                                        onClick={() =>
-                                          void printBarcodeLabel({
-                                            productName: product.name,
-                                            barcode: variant.barcode,
-                                            size: variant.size,
-                                            color: variant.color,
-                                            originalPrice: variant.sell_price,
+                                      <div className="product-variant-actions">
+                                        <button
+                                          type="button"
+                                          disabled={!printSettings}
+                                          onClick={() =>
+                                            void printBarcodeLabel({
+                                              productName: product.name,
+                                              barcode: variant.barcode,
+                                              size: variant.size,
+                                              color: variant.color,
+                                              originalPrice: variant.sell_price,
 
-                                            discountPrice:
-                                              variant.discount_price,
-                                          })
-                                        }
-                                        style={{
-                                          ...secondaryButtonStyle,
-                                          opacity: printSettings ? 1 : 0.6,
-                                          width: undefined,
-                                          whiteSpace: 'nowrap',
-                                        }}
-                                      >
-                                        طباعة الباركود
-                                      </button>
+                                              discountPrice:
+                                                variant.discount_price,
+                                            })
+                                          }
+                                          style={{
+                                            ...secondaryButtonStyle,
+                                            opacity: printSettings ? 1 : 0.6,
+                                            width: undefined,
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                        >
+                                          طباعة الباركود
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className={`product-action-button ${variant.is_active ? 'deactivate-product' : 'activate-product'}`}
+                                          onClick={() =>
+                                            void handleToggleVariantActive(
+                                              product.id,
+                                              variant.id,
+                                              variant.is_active,
+                                            )
+                                          }
+                                          style={{
+                                            ...dangerButtonStyle,
+                                            height: '38px',
+                                            padding: '0 10px',
+                                            color: variant.is_active
+                                              ? '#fca5a5'
+                                              : '#86efac',
+                                            border: variant.is_active
+                                              ? '1px solid rgba(239,68,68,0.25)'
+                                              : '1px solid rgba(34,197,94,0.25)',
+                                            background: variant.is_active
+                                              ? 'rgba(239,68,68,0.12)'
+                                              : 'rgba(34,197,94,0.12)',
+                                          }}
+                                        >
+                                          {variant.is_active
+                                            ? 'تعطيل'
+                                            : 'تفعيل'}
+                                        </button>
+                                      </div>
                                     </div>
                                   </div>
                                 );
@@ -2934,7 +2942,7 @@ export default function ProductsPage() {
           }}
         >
           <div
-            className="theme-modal-card glass-card"
+            className="theme-modal-card glass-card products-dialog products-category-dialog"
             style={{
               width: 'min(680px, 100%)',
               maxHeight: '86vh',
