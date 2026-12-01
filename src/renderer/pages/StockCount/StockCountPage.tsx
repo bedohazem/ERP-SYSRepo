@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import PaginationBar, {
   SYSTEM_PAGE_SIZE,
 } from '../../components/PaginationBar';
@@ -75,6 +76,23 @@ export default function StockCountPage() {
   const canCountStock = hasUserPermission(currentUser, 'stock_count.count');
   const [sessions, setSessions] = useState<StockCountSession[]>([]);
   const [sessionPage, setSessionPage] = useState(1);
+
+  const selectedSessionRef = useRef<HTMLElement>(null);
+  const [sessionScrollRequest, setSessionScrollRequest] = useState(0);
+
+  useEffect(() => {
+    if (!sessionScrollRequest) return;
+
+    const frame = requestAnimationFrame(() => {
+      selectedSessionRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+        inline: 'nearest',
+      });
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [sessionScrollRequest]);
   const [selected, setSelected] = useState<StockCountDetails | null>(null);
   const [countItemsPage, setCountItemsPage] = useState(1);
 
@@ -108,6 +126,26 @@ export default function StockCountPage() {
   const [confirmAction, setConfirmAction] = useState<
     null | 'approve' | 'cancel'
   >(null);
+
+  const [pendingRefresh, setPendingRefresh] = useState<{
+    sessionId: number;
+    savedIds: number[];
+  } | null>(null);
+
+  const [refreshingDetails, setRefreshingDetails] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const refreshInFlight = useRef(false);
+
+  const refreshBlocked = refreshingDetails || pendingRefresh !== null;
+
+  const stockWriteBusy =
+    savingAll ||
+    savingItemId !== null ||
+    scanning ||
+    refreshingDetails ||
+    loadingDetails ||
+    actionLoading ||
+    creating;
 
   const summary = useMemo(() => {
     const items = selected?.items || [];
@@ -254,6 +292,15 @@ export default function StockCountPage() {
   useEffect(() => {
     const totalPages = Math.max(
       1,
+      Math.ceil(visibleItems.length / SYSTEM_PAGE_SIZE),
+    );
+
+    setCountItemsPage((current) => Math.min(current, totalPages));
+  }, [visibleItems.length]);
+
+  useEffect(() => {
+    const totalPages = Math.max(
+      1,
       Math.ceil(sessions.length / SYSTEM_PAGE_SIZE),
     );
 
@@ -357,8 +404,14 @@ export default function StockCountPage() {
     }
   }
 
-  async function openSession(sessionId: number, resetView = true) {
-    setLoadingDetails(true);
+  async function openSession(
+    sessionId: number,
+    resetView = true,
+    scrollToDetails = false,
+  ) {
+    if (resetView) {
+      setLoadingDetails(true);
+    }
 
     try {
       const data = await window.api.getStockCountSession(sessionId);
@@ -383,18 +436,78 @@ export default function StockCountPage() {
 
       setSelected(data);
 
+      if (scrollToDetails) {
+        setSessionScrollRequest((current) => current + 1);
+      }
+
       if (resetView) {
+        setPendingRefresh(null);
         setSearch('');
         setFilter('all');
         setCountCategoryFilter('all');
         setBarcode('');
         setScanMessage('');
       }
+      return true;
     } catch (error) {
       console.error('Failed to load stock count session:', error);
-      showMessage('حدث خطأ أثناء فتح جلسة الجرد');
+      if (resetView) {
+        showMessage('حدث خطأ أثناء فتح جلسة الجرد');
+      }
+      return false;
     } finally {
-      setLoadingDetails(false);
+      if (resetView) {
+        setLoadingDetails(false);
+      }
+    }
+  }
+
+  async function refreshSavedSession(
+    sessionId: number,
+    savedIds: number[] = [],
+  ) {
+    if (refreshInFlight.current) return false;
+
+    refreshInFlight.current = true;
+    setRefreshingDetails(true);
+
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt > 0) {
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, attempt * 300);
+          });
+        }
+
+        if (await openSession(sessionId, false)) {
+          if (savedIds.length > 0) {
+            setActualDrafts((previous) => {
+              const next = { ...previous };
+
+              for (const id of savedIds) delete next[id];
+
+              return next;
+            });
+
+            setNoteDrafts((previous) => {
+              const next = { ...previous };
+
+              for (const id of savedIds) delete next[id];
+
+              return next;
+            });
+          }
+
+          setPendingRefresh(null);
+          return true;
+        }
+      }
+
+      setPendingRefresh({ sessionId, savedIds });
+      return false;
+    } finally {
+      refreshInFlight.current = false;
+      setRefreshingDetails(false);
     }
   }
 
@@ -483,7 +596,7 @@ export default function StockCountPage() {
   }
 
   async function saveItem(item: StockCountItem) {
-    if (!selected) {
+    if (!selected || stockWriteBusy || refreshBlocked) {
       return false;
     }
 
@@ -527,20 +640,11 @@ export default function StockCountPage() {
         return false;
       }
 
-      setActualDrafts((prev) => {
-        const next = { ...prev };
-        delete next[item.id];
-        return next;
-      });
-      setNoteDrafts((prev) => {
-        const next = { ...prev };
-        delete next[item.id];
-        return next;
-      });
+      if (!(await refreshSavedSession(selected.session.id, [item.id]))) {
+        return false;
+      }
 
       showMessage('تم حفظ الكمية');
-
-      await openSession(selected.session.id, false);
 
       return true;
     } catch (error) {
@@ -609,7 +713,7 @@ export default function StockCountPage() {
   }
 
   async function saveAllItems() {
-    if (!selected || savingAll) return;
+    if (!selected || stockWriteBusy || refreshBlocked) return;
 
     const draftIds = [
       ...new Set([...Object.keys(actualDrafts), ...Object.keys(noteDrafts)]),
@@ -683,18 +787,7 @@ export default function StockCountPage() {
       }
 
       // Keep failed items available for retry, including their notes.
-      setActualDrafts((prev) => {
-        const next = { ...prev };
-        for (const itemId of savedIds) delete next[itemId];
-        return next;
-      });
-      setNoteDrafts((prev) => {
-        const next = { ...prev };
-        for (const itemId of savedIds) delete next[itemId];
-        return next;
-      });
-
-      await openSession(selected.session.id, false);
+      await refreshSavedSession(selected.session.id, savedIds);
 
       if (failedCount > 0) {
         showMessage(
@@ -709,7 +802,7 @@ export default function StockCountPage() {
   }
 
   async function scanBarcode() {
-    if (!selected) return;
+    if (!selected || stockWriteBusy || refreshBlocked) return;
 
     const cleanBarcode = barcode.trim();
 
@@ -717,6 +810,8 @@ export default function StockCountPage() {
       setScanMessage('امسح أو اكتب الباركود');
       return;
     }
+
+    setScanning(true);
 
     try {
       const result = await window.api.scanStockCountBarcode({
@@ -735,15 +830,17 @@ export default function StockCountPage() {
       );
 
       setBarcode('');
-      await openSession(selected.session.id, false);
+      await refreshSavedSession(selected.session.id);
     } catch (error) {
       console.error('Failed to scan stock count barcode:', error);
       setScanMessage('حدث خطأ أثناء قراءة الباركود');
+    } finally {
+      setScanning(false);
     }
   }
 
   async function approveSession() {
-    if (!selected || !isAdmin || actionLoading) return;
+    if (!selected || !isAdmin || stockWriteBusy || refreshBlocked) return;
 
     setActionLoading(true);
 
@@ -782,7 +879,7 @@ export default function StockCountPage() {
   }
 
   async function cancelSession() {
-    if (!selected || !isAdmin || actionLoading) return;
+    if (!selected || !isAdmin || stockWriteBusy || refreshBlocked) return;
 
     setActionLoading(true);
 
@@ -832,15 +929,41 @@ export default function StockCountPage() {
   ]).size;
 
   return (
-    <div style={{ display: 'grid', gap: '18px' }}>
+    <div
+      className="stock-count-responsive-page"
+      style={{ display: 'grid', gap: '18px' }}
+    >
       {message && <div style={toastStyle}>{message}</div>}
+
+      {pendingRefresh && selected?.session.id === pendingRefresh.sessionId && (
+        <div className="stock-refresh-error" role="alert">
+          <div className="stock-refresh-error-text">
+            <strong>تعذر تحديث بيانات الجرد</strong>
+            <span>أعد تحديث البيانات قبل متابعة الجرد.</span>
+          </div>
+
+          <button
+            type="button"
+            disabled={refreshingDetails}
+            onClick={() =>
+              void refreshSavedSession(
+                pendingRefresh.sessionId,
+                pendingRefresh.savedIds,
+              )
+            }
+            style={primaryButtonStyle}
+          >
+            {refreshingDetails ? 'جاري التحديث...' : 'إعادة تحديث البيانات'}
+          </button>
+        </div>
+      )}
       {draftStorageFailed && (
         <div role="alert" style={{ color: '#fca5a5', fontWeight: 800 }}>
           تعذر حفظ مسودة الجرد على هذا الجهاز. لا تغلق البرنامج قبل حفظ الكميات.
         </div>
       )}
 
-      <section className="glass-card" style={cardStyle}>
+      <section className="glass-card stock-create-card" style={cardStyle}>
         <div
           style={{
             display: 'flex',
@@ -864,7 +987,7 @@ export default function StockCountPage() {
             style={{
               display: 'grid',
               gridTemplateColumns:
-                'minmax(220px, 1fr) 220px minmax(220px, 1fr) auto',
+                'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
               gap: '10px',
               alignItems: 'end',
             }}
@@ -879,18 +1002,18 @@ export default function StockCountPage() {
             </Field>
 
             <Field label="تصنيف الجرد">
-              <select
+              <StockFilterSelect
+                label="كل التصنيفات"
                 value={newSessionCategoryId}
-                onChange={(e) => setNewSessionCategoryId(e.target.value)}
-                style={inputStyle}
-              >
-                <option value="all">كل التصنيفات</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setNewSessionCategoryId}
+                options={[
+                  { value: 'all', label: 'كل التصنيفات' },
+                  ...categories.map((cat) => ({
+                    value: String(cat.id),
+                    label: cat.name,
+                  })),
+                ]}
+              />
             </Field>
 
             <Field label="ملاحظات">
@@ -905,7 +1028,7 @@ export default function StockCountPage() {
             <button
               type="button"
               onClick={createSession}
-              disabled={creating}
+              disabled={stockWriteBusy}
               style={{
                 ...primaryButtonStyle,
                 opacity: creating ? 0.6 : 1,
@@ -917,107 +1040,191 @@ export default function StockCountPage() {
         )}
       </section>
 
-      <section className="glass-card" style={cardStyle}>
-        <h3 style={{ margin: 0 }}>جلسات الجرد</h3>
+      <section className="glass-card stock-sessions-card" style={cardStyle}>
+        <details className="stock-sessions-collapse">
+          <summary className="stock-sessions-toggle">
+            <span>جلسات الجرد</span>
+            <span className="stock-sessions-chevron" aria-hidden="true">
+              ⌄
+            </span>
+          </summary>
 
-        <div style={{ overflowX: 'auto' }}>
-          <table
-            style={{
-              width: '100%',
-              minWidth: '980px',
-              borderCollapse: 'collapse',
-              direction: 'rtl',
-            }}
-          >
-            <thead>
-              <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                <th style={thStyle}>#</th>
-                <th style={thStyle}>الاسم</th>
-                <th style={thStyle}>الحالة</th>
-                <th style={thStyle}>الأصناف</th>
-                <th style={thStyle}>تم جرده</th>
+          <div className="stock-count-table-container">
+            <table
+              className="stock-count-table stock-sessions-table"
+              data-admin={isAdmin}
+              style={{
+                width: '100%',
+                minWidth: 0,
+                borderCollapse: 'collapse',
+                direction: 'rtl',
+              }}
+            >
+              <thead>
+                <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
+                  <th data-column="id" style={thStyle}>
+                    #
+                  </th>
+                  <th data-column="title" style={thStyle}>
+                    الاسم
+                  </th>
+                  <th data-column="status" style={thStyle}>
+                    الحالة
+                  </th>
+                  <th data-column="items" style={thStyle}>
+                    الأصناف
+                  </th>
+                  <th data-column="counted" style={thStyle}>
+                    تم جرده
+                  </th>
 
-                {isAdmin && (
-                  <>
-                    <th style={thStyle}>عجز</th>
-
-                    <th style={thStyle}>زيادة</th>
-
-                    <th style={thStyle}>فرق الشراء</th>
-                  </>
-                )}
-
-                <th style={thStyle}>المنشئ</th>
-                <th style={thStyle}>التاريخ</th>
-                <th style={thStyle}>إجراءات</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {pagedSessions.map((session) => (
-                <tr
-                  key={session.id}
-                  style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
-                >
-                  <td style={tdStyle}>{session.id}</td>
-                  <td style={tdStyle}>{session.title}</td>
-                  <td style={tdStyle}>
-                    <StatusBadge status={session.status} />
-                  </td>
-                  <td style={tdStyle}>{session.items_count || 0}</td>
-                  <td style={tdStyle}>{session.counted_count || 0}</td>
                   {isAdmin && (
                     <>
-                      <td style={tdStyle}>{session.shortage_count || 0}</td>
+                      <th data-column="shortage" style={thStyle}>
+                        عجز
+                      </th>
 
-                      <td style={tdStyle}>{session.surplus_count || 0}</td>
+                      <th data-column="surplus" style={thStyle}>
+                        زيادة
+                      </th>
 
-                      <td style={tdStyle}>
-                        {money(session.buy_difference_value || 0)}
-                      </td>
+                      <th data-column="buydiff" style={thStyle}>
+                        فرق الشراء
+                      </th>
                     </>
                   )}
-                  <td style={tdStyle}>{session.created_by_name || '—'}</td>
-                  <td style={tdStyle}>{formatDate(session.created_at)}</td>
-                  <td style={tdStyle}>
-                    <button
-                      type="button"
-                      onClick={() => openSession(session.id)}
-                      style={smallButtonStyle}
-                    >
-                      فتح
-                    </button>
-                  </td>
-                </tr>
-              ))}
 
-              {sessions.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={isAdmin ? 11 : 8}
-                    style={{
-                      ...tdStyle,
-                      textAlign: 'center',
-                      color: '#94a3b8',
-                      padding: '26px',
-                    }}
-                  >
-                    لا توجد جلسات جرد
-                  </td>
+                  <th data-column="creator" style={thStyle}>
+                    المنشئ
+                  </th>
+                  <th data-column="date" style={thStyle}>
+                    التاريخ
+                  </th>
+                  <th data-column="actions" style={thStyle}>
+                    إجراءات
+                  </th>
                 </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <PaginationBar
-          page={sessionPage}
-          totalItems={sessions.length}
-          onPageChange={setSessionPage}
-        />
+              </thead>
+
+              <tbody>
+                {pagedSessions.map((session) => (
+                  <tr
+                    key={session.id}
+                    style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
+                  >
+                    <td data-column="id" data-label="#" style={tdStyle}>
+                      {session.id}
+                    </td>
+                    <td data-column="title" data-label="الاسم" style={tdStyle}>
+                      {session.title}
+                    </td>
+                    <td
+                      data-column="status"
+                      data-label="الحالة"
+                      style={tdStyle}
+                    >
+                      <StatusBadge status={session.status} />
+                    </td>
+                    <td
+                      data-column="items"
+                      data-label="الأصناف"
+                      style={tdStyle}
+                    >
+                      {session.items_count || 0}
+                    </td>
+                    <td
+                      data-column="counted"
+                      data-label="تم جرده"
+                      style={tdStyle}
+                    >
+                      {session.counted_count || 0}
+                    </td>
+                    {isAdmin && (
+                      <>
+                        <td
+                          data-column="shortage"
+                          data-label="عجز"
+                          style={tdStyle}
+                        >
+                          {session.shortage_count || 0}
+                        </td>
+
+                        <td
+                          data-column="surplus"
+                          data-label="زيادة"
+                          style={tdStyle}
+                        >
+                          {session.surplus_count || 0}
+                        </td>
+
+                        <td
+                          data-column="buydiff"
+                          data-label="فرق الشراء"
+                          style={tdStyle}
+                        >
+                          {money(session.buy_difference_value || 0)}
+                        </td>
+                      </>
+                    )}
+                    <td
+                      data-column="creator"
+                      data-label="المنشئ"
+                      style={tdStyle}
+                    >
+                      {session.created_by_name || '—'}
+                    </td>
+                    <td data-column="date" data-label="التاريخ" style={tdStyle}>
+                      {formatDate(session.created_at)}
+                    </td>
+                    <td
+                      data-column="actions"
+                      data-label="إجراءات"
+                      style={tdStyle}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openSession(session.id, true, true)}
+                        disabled={stockWriteBusy}
+                        style={smallButtonStyle}
+                      >
+                        فتح
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+
+                {sessions.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={isAdmin ? 11 : 8}
+                      style={{
+                        ...tdStyle,
+                        textAlign: 'center',
+                        color: '#94a3b8',
+                        padding: '26px',
+                      }}
+                    >
+                      لا توجد جلسات جرد
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <PaginationBar
+            page={sessionPage}
+            totalItems={sessions.length}
+            onPageChange={setSessionPage}
+          />
+        </details>
       </section>
 
       {selected && (
-        <section className="glass-card" style={cardStyle}>
+        <section
+          ref={selectedSessionRef}
+          className="glass-card stock-selected-card"
+          style={{ ...cardStyle, scrollMarginTop: '8px' }}
+        >
           <div
             style={{
               display: 'flex',
@@ -1036,12 +1243,17 @@ export default function StockCountPage() {
               </p>
             </div>
 
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <div
+              className="stock-session-actions"
+              style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}
+            >
               {isOpen && canCountStock && (
                 <button
                   type="button"
                   onClick={saveAllItems}
-                  disabled={savingAll || pendingDraftCount === 0}
+                  disabled={
+                    stockWriteBusy || refreshBlocked || pendingDraftCount === 0
+                  }
                   style={{
                     ...primaryButtonStyle,
                     opacity: savingAll || pendingDraftCount === 0 ? 0.6 : 1,
@@ -1067,7 +1279,7 @@ export default function StockCountPage() {
 
                       setConfirmAction('approve');
                     }}
-                    disabled={actionLoading}
+                    disabled={stockWriteBusy || refreshBlocked}
                     style={successButtonStyle}
                   >
                     اعتماد الجرد
@@ -1076,7 +1288,7 @@ export default function StockCountPage() {
                   <button
                     type="button"
                     onClick={() => setConfirmAction('cancel')}
-                    disabled={actionLoading}
+                    disabled={stockWriteBusy || refreshBlocked}
                     style={dangerButtonStyle}
                   >
                     إلغاء الجرد
@@ -1086,6 +1298,7 @@ export default function StockCountPage() {
 
               <button
                 type="button"
+                disabled={stockWriteBusy}
                 onClick={() => {
                   if (pendingDraftCount > 0 && currentUser?.id) {
                     const scope = getStockCountDraftKey(
@@ -1104,6 +1317,7 @@ export default function StockCountPage() {
                   }
 
                   setSelected(null);
+                  setPendingRefresh(null);
                   setDraftScope(null);
                   setActualDrafts({});
                   setNoteDrafts({});
@@ -1118,7 +1332,8 @@ export default function StockCountPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              gridTemplateColumns:
+                'repeat(auto-fit, minmax(min(100%, 140px), 1fr))',
               gap: '12px',
             }}
           >
@@ -1144,7 +1359,7 @@ export default function StockCountPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(240px, 1fr) auto',
+                gridTemplateColumns: 'minmax(0, 1fr) auto',
                 gap: '10px',
                 alignItems: 'end',
               }}
@@ -1152,6 +1367,7 @@ export default function StockCountPage() {
               <Field label="باركود الصنف">
                 <input
                   value={barcode}
+                  readOnly={pendingRefresh !== null}
                   onChange={(e) => setBarcode(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -1171,6 +1387,7 @@ export default function StockCountPage() {
               <button
                 type="button"
                 onClick={scanBarcode}
+                disabled={stockWriteBusy || refreshBlocked}
                 style={primaryButtonStyle}
               >
                 إضافة للجرد
@@ -1193,7 +1410,8 @@ export default function StockCountPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+              gridTemplateColumns:
+                'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
               gap: '10px',
             }}
           >
@@ -1204,38 +1422,35 @@ export default function StockCountPage() {
               style={inputStyle}
             />
 
-            <select
+            <StockFilterSelect
+              label="حالة الجرد"
               value={filter}
-              onChange={(e) => setFilter(e.target.value as any)}
-              style={inputStyle}
-            >
-              <option value="all">كل الأصناف</option>
+              onChange={(value) => setFilter(value as typeof filter)}
+              options={[
+                { value: 'all', label: 'كل الأصناف' },
+                { value: 'uncounted', label: 'غير مجرود' },
+                ...(isAdmin
+                  ? [
+                      { value: 'matched', label: 'مطابق' },
+                      { value: 'shortage', label: 'عجز' },
+                      { value: 'surplus', label: 'زيادة' },
+                    ]
+                  : []),
+              ]}
+            />
 
-              <option value="uncounted">غير مجرود</option>
-
-              {isAdmin && (
-                <>
-                  <option value="matched">مطابق</option>
-
-                  <option value="shortage">عجز</option>
-
-                  <option value="surplus">زيادة</option>
-                </>
-              )}
-            </select>
-
-            <select
+            <StockFilterSelect
+              label="كل التصنيفات"
               value={countCategoryFilter}
-              onChange={(e) => setCountCategoryFilter(e.target.value)}
-              style={inputStyle}
-            >
-              <option value="all">كل التصنيفات</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
+              onChange={setCountCategoryFilter}
+              options={[
+                { value: 'all', label: 'كل التصنيفات' },
+                ...categories.map((cat) => ({
+                  value: String(cat.id),
+                  label: cat.name,
+                })),
+              ]}
+            />
 
             {hasCountFilters && (
               <button
@@ -1253,42 +1468,68 @@ export default function StockCountPage() {
             )}
           </div>
 
-          <div style={{ overflowX: 'auto' }}>
+          <div className="stock-count-table-container">
             <table
+              className="stock-count-table stock-items-table"
+              data-admin={isAdmin}
               style={{
                 width: '100%',
-                minWidth: '1280px',
+                minWidth: 0,
                 borderCollapse: 'collapse',
                 direction: 'rtl',
               }}
             >
               <thead>
                 <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                  <th style={thStyle}>المنتج</th>
+                  <th data-column="product" style={thStyle}>
+                    المنتج
+                  </th>
 
-                  <th style={thStyle}>باركود</th>
+                  <th data-column="barcode" style={thStyle}>
+                    باركود
+                  </th>
 
-                  <th style={thStyle}>المقاس</th>
+                  <th data-column="size" style={thStyle}>
+                    المقاس
+                  </th>
 
-                  <th style={thStyle}>اللون</th>
+                  <th data-column="color" style={thStyle}>
+                    اللون
+                  </th>
 
-                  <th style={thStyle}>سعر البيع</th>
+                  <th data-column="price" style={thStyle}>
+                    سعر البيع
+                  </th>
 
-                  {isAdmin && <th style={thStyle}>النظام</th>}
+                  {isAdmin && (
+                    <th data-column="system" style={thStyle}>
+                      النظام
+                    </th>
+                  )}
 
-                  <th style={thStyle}>الكمية المعدودة</th>
+                  <th data-column="actual" style={thStyle}>
+                    الكمية المعدودة
+                  </th>
 
                   {isAdmin && (
                     <>
-                      <th style={thStyle}>الفرق</th>
+                      <th data-column="diff" style={thStyle}>
+                        الفرق
+                      </th>
 
-                      <th style={thStyle}>فرق الشراء</th>
+                      <th data-column="buydiff" style={thStyle}>
+                        فرق الشراء
+                      </th>
                     </>
                   )}
 
-                  <th style={thStyle}>ملاحظات</th>
+                  <th data-column="notes" style={thStyle}>
+                    ملاحظات
+                  </th>
 
-                  <th style={thStyle}>إجراءات</th>
+                  <th data-column="actions" style={thStyle}>
+                    إجراءات
+                  </th>
                 </tr>
               </thead>
 
@@ -1370,7 +1611,11 @@ export default function StockCountPage() {
                           borderTop: '1px solid rgba(255,255,255,0.06)',
                         }}
                       >
-                        <td style={tdStyle}>
+                        <td
+                          data-column="product"
+                          data-label="المنتج"
+                          style={tdStyle}
+                        >
                           <div style={{ display: 'grid', gap: '4px' }}>
                             <strong>{item.product_name}</strong>
                             <span
@@ -1384,19 +1629,49 @@ export default function StockCountPage() {
                             </span>
                           </div>
                         </td>
-                        <td style={tdStyle}>{item.barcode || '—'}</td>
-                        <td style={tdStyle}>{item.size || '—'}</td>
-                        <td style={tdStyle}>{item.color || '—'}</td>
-                        <td style={tdStyle}>
+                        <td
+                          data-column="barcode"
+                          data-label="باركود"
+                          style={tdStyle}
+                        >
+                          {item.barcode || '—'}
+                        </td>
+                        <td
+                          data-column="size"
+                          data-label="المقاس"
+                          style={tdStyle}
+                        >
+                          {item.size || '—'}
+                        </td>
+                        <td
+                          data-column="color"
+                          data-label="اللون"
+                          style={tdStyle}
+                        >
+                          {item.color || '—'}
+                        </td>
+                        <td
+                          data-column="price"
+                          data-label="سعر البيع"
+                          style={tdStyle}
+                        >
                           {money(Number(item.sell_price || 0))}
                         </td>
                         {isAdmin && (
-                          <td style={tdStyle}>
+                          <td
+                            data-column="system"
+                            data-label="النظام"
+                            style={tdStyle}
+                          >
                             {Number(item.system_stock || 0)}
                           </td>
                         )}
 
-                        <td style={tdStyle}>
+                        <td
+                          data-column="actual"
+                          data-label="الكمية المعدودة"
+                          style={tdStyle}
+                        >
                           {isOpen && canCountStock ? (
                             <input
                               type="number"
@@ -1412,7 +1687,7 @@ export default function StockCountPage() {
                               onChange={(e) =>
                                 updateLocalActual(item.id, e.target.value)
                               }
-                              disabled={savingAll || savingItemId !== null}
+                              disabled={stockWriteBusy || refreshBlocked}
 
                               onKeyDown={(e) => {
                                 if (e.key !== 'Enter') {
@@ -1427,7 +1702,7 @@ export default function StockCountPage() {
                               style={{
                                 ...inputStyle,
 
-                                width: '120px',
+                                width: '100%',
 
                                 padding: '8px 10px',
                               }}
@@ -1443,6 +1718,8 @@ export default function StockCountPage() {
                         {isAdmin && (
                           <>
                             <td
+                              data-column="diff"
+                              data-label="الفرق"
                               style={{
                                 ...tdStyle,
 
@@ -1461,7 +1738,11 @@ export default function StockCountPage() {
                               {diff === null ? '—' : diff}
                             </td>
 
-                            <td style={tdStyle}>
+                            <td
+                              data-column="buydiff"
+                              data-label="فرق الشراء"
+                              style={tdStyle}
+                            >
                               {diff === null
                                 ? '—'
                                 : money(diff * Number(item.buy_price || 0))}
@@ -1469,18 +1750,22 @@ export default function StockCountPage() {
                           </>
                         )}
 
-                        <td style={tdStyle}>
+                        <td
+                          data-column="notes"
+                          data-label="ملاحظات"
+                          style={tdStyle}
+                        >
                           {isOpen && canCountStock ? (
                             <input
                               value={noteDrafts[item.id] ?? item.notes ?? ''}
                               onChange={(e) =>
                                 updateLocalNotes(item.id, e.target.value)
                               }
-                              disabled={savingAll || savingItemId !== null}
+                              disabled={stockWriteBusy || refreshBlocked}
                               placeholder="ملاحظة"
                               style={{
                                 ...inputStyle,
-                                minWidth: '160px',
+                                minWidth: 0,
                                 padding: '8px 10px',
                               }}
                             />
@@ -1489,12 +1774,20 @@ export default function StockCountPage() {
                           )}
                         </td>
 
-                        <td style={tdStyle}>
+                        <td
+                          data-column="actions"
+                          data-label="إجراءات"
+                          style={tdStyle}
+                        >
                           {isOpen && canCountStock ? (
                             <button
                               type="button"
                               onClick={() => saveItem(item)}
-                              disabled={saveButtonDisabled}
+                              disabled={
+                                saveButtonDisabled ||
+                                stockWriteBusy ||
+                                refreshBlocked
+                              }
                               style={{
                                 ...smallButtonStyle,
 
@@ -1556,7 +1849,10 @@ export default function StockCountPage() {
       )}
 
       {confirmAction && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay stock-count-confirm-overlay"
+          style={modalOverlayStyle}
+        >
           <div
             className="theme-modal-card stock-confirm-modal"
             style={modalStyle}
@@ -1604,7 +1900,7 @@ export default function StockCountPage() {
                     void cancelSession();
                   }
                 }}
-                disabled={actionLoading}
+                disabled={stockWriteBusy || refreshBlocked}
                 style={
                   confirmAction === 'approve'
                     ? successButtonStyle
@@ -1620,7 +1916,7 @@ export default function StockCountPage() {
               <button
                 type="button"
                 onClick={() => setConfirmAction(null)}
-                disabled={actionLoading}
+                disabled={stockWriteBusy || refreshBlocked}
                 style={secondaryButtonStyle}
               >
                 رجوع
@@ -1630,6 +1926,232 @@ export default function StockCountPage() {
         </div>
       )}
     </div>
+  );
+}
+
+type StockFilterOption = {
+  value: string;
+  label: string;
+};
+
+function StockFilterSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: StockFilterOption[];
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<React.CSSProperties | null>(null);
+
+  const open = position !== null;
+
+  function openMenu() {
+    const rect = triggerRef.current?.getBoundingClientRect();
+
+    if (!rect) return;
+
+    const padding = 8;
+    const gap = 6;
+    const width = Math.min(rect.width, window.innerWidth - padding * 2);
+
+    const left = Math.max(
+      padding,
+      Math.min(
+        rect.left + (rect.width - width) / 2,
+        window.innerWidth - padding - width,
+      ),
+    );
+
+    const below = window.innerHeight - rect.bottom - gap - padding;
+
+    const above = rect.top - gap - padding;
+
+    const opensUp = below < 220 && above > below;
+
+    setPosition({
+      width,
+      left,
+      maxHeight: Math.max(0, Math.min(300, opensUp ? above : below)),
+      ...(opensUp
+        ? { bottom: window.innerHeight - rect.top + gap }
+        : { top: rect.bottom + gap }),
+    });
+  }
+
+  function closeMenu(restoreFocus = false) {
+    setPosition(null);
+
+    if (restoreFocus) {
+      triggerRef.current?.focus({ preventScroll: true });
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return;
+
+    const menu = menuRef.current;
+
+    const selectedOption =
+      menu?.querySelector<HTMLButtonElement>('[aria-selected="true"]') ||
+      menu?.querySelector<HTMLButtonElement>('button');
+
+    selectedOption?.focus({ preventScroll: true });
+
+    if (menu && selectedOption) {
+      menu.scrollTop = Math.max(
+        0,
+        selectedOption.offsetTop - menu.clientHeight / 2,
+      );
+    }
+
+    function onOutside(event: PointerEvent) {
+      const target = event.target;
+
+      if (!(target instanceof Node)) return;
+
+      if (
+        !menuRef.current?.contains(target) &&
+        !triggerRef.current?.contains(target)
+      ) {
+        setPosition(null);
+      }
+    }
+
+    function onScroll(event: Event) {
+      if (
+        event.target instanceof Node &&
+        menuRef.current?.contains(event.target)
+      ) {
+        return;
+      }
+
+      setPosition(null);
+    }
+
+    function onResize() {
+      setPosition(null);
+    }
+
+    document.addEventListener('pointerdown', onOutside);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
+
+    return () => {
+      document.removeEventListener('pointerdown', onOutside);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [open]);
+
+  const selectedLabel =
+    options.find((option) => option.value === value)?.label || label;
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="stock-filter-trigger"
+        style={inputStyle}
+        aria-label={label + ': ' + selectedLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => {
+          if (open) closeMenu();
+          else openMenu();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (!open) openMenu();
+          }
+        }}
+      >
+        <span>{selectedLabel}</span>
+        <span className="stock-filter-chevron" aria-hidden="true">
+          ⌄
+        </span>
+      </button>
+
+      {position &&
+        createPortal(
+          <div
+            id={id}
+            ref={menuRef}
+            role="listbox"
+            aria-label={label}
+            className="stock-filter-menu"
+            style={position}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                closeMenu(true);
+                return;
+              }
+
+              if (event.key === 'Tab') {
+                closeMenu(true);
+                return;
+              }
+
+              const buttons = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                  'button',
+                ),
+              );
+
+              if (!buttons.length) return;
+
+              const index = buttons.indexOf(
+                document.activeElement as HTMLButtonElement,
+              );
+
+              let next = index;
+
+              if (event.key === 'ArrowDown') {
+                next = (index + 1) % buttons.length;
+              } else if (event.key === 'ArrowUp') {
+                next = (index - 1 + buttons.length) % buttons.length;
+              } else if (event.key === 'Home') {
+                next = 0;
+              } else if (event.key === 'End') {
+                next = buttons.length - 1;
+              } else {
+                return;
+              }
+
+              event.preventDefault();
+              buttons[next]?.focus();
+            }}
+          >
+            {options.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={option.value === value}
+                onClick={() => {
+                  onChange(option.value);
+                  closeMenu(true);
+                }}
+              >
+                <span>{option.label}</span>
+                {option.value === value && <span aria-hidden="true">✓</span>}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
@@ -1651,6 +2173,7 @@ function Field({
 function InfoCard({ title, value }: { title: string; value: string }) {
   return (
     <div
+      className="stock-count-info-card"
       style={{
         padding: '14px',
         borderRadius: '14px',
