@@ -1134,6 +1134,7 @@ export default function PurchaseHistoryPage() {
 
   return (
     <div
+      className="purchase-history-responsive"
       style={{
         display: 'grid',
         gap: '10px',
@@ -1165,7 +1166,7 @@ export default function PurchaseHistoryPage() {
       )}
 
       <div
-        className="glass-card"
+        className="glass-card purchase-history-filter-card"
         style={{
           padding: '12px 14px',
           borderRadius: '16px',
@@ -1212,6 +1213,8 @@ export default function PurchaseHistoryPage() {
         </div>
 
         <div
+          className="purchase-history-filters"
+          data-tab={activeTab}
           style={{
             display: 'grid',
             gridTemplateColumns:
@@ -1224,6 +1227,7 @@ export default function PurchaseHistoryPage() {
           }}
         >
           <div
+            className="purchase-history-tabs"
             style={{
               display: 'flex',
               gap: '8px',
@@ -1255,6 +1259,7 @@ export default function PurchaseHistoryPage() {
 
           {activeTab === 'purchases' && (
             <select
+              className="purchase-history-payment-filter"
               value={paymentFilter}
               onChange={(e) =>
                 setPaymentFilter(e.target.value as 'all' | 'paid' | 'unpaid')
@@ -1273,6 +1278,7 @@ export default function PurchaseHistoryPage() {
           )}
 
           <input
+            className="purchase-history-search"
             placeholder={
               activeTab === 'returns'
                 ? 'بحث برقم المرتجع / رقم الفاتورة / اسم المورد / الهاتف'
@@ -1287,6 +1293,7 @@ export default function PurchaseHistoryPage() {
           />
 
           <input
+            className="purchase-history-date-from"
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
@@ -1298,6 +1305,7 @@ export default function PurchaseHistoryPage() {
           />
 
           <input
+            className="purchase-history-date-to"
             type="date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
@@ -1310,6 +1318,7 @@ export default function PurchaseHistoryPage() {
 
           {hasPurchaseHistoryFilters && (
             <button
+              className="purchase-history-clear"
               type="button"
               onClick={() => {
                 setSearch('');
@@ -1329,7 +1338,7 @@ export default function PurchaseHistoryPage() {
 
       {activeTab === 'purchases' && (
         <div
-          className="glass-card table-scroll"
+          className="glass-card table-scroll purchase-history-list"
           style={{
             padding: '10px 12px',
             borderRadius: '16px',
@@ -1341,23 +1350,40 @@ export default function PurchaseHistoryPage() {
           }}
         >
           <table
+            className="purchase-history-table purchase-invoices-table"
             style={{
               width: '100%',
-              minWidth: '1020px',
+              minWidth: 0,
               borderCollapse: 'collapse',
               direction: 'rtl',
             }}
           >
             <thead>
               <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                <th style={thStyle}>رقم</th>
-                <th style={thStyle}>التاريخ</th>
-                <th style={thStyle}>المورد</th>
-                <th style={thStyle}>الأصناف</th>
-                <th style={thStyle}>المبلغ</th>
-                <th style={thStyle}>الدفع / الحساب</th>
-                <th style={thStyle}>الحالة</th>
-                <th style={thStyle}>إجراءات</th>
+                <th data-column="id" style={thStyle}>
+                  رقم
+                </th>
+                <th data-column="date" style={thStyle}>
+                  التاريخ
+                </th>
+                <th data-column="supplier" style={thStyle}>
+                  المورد
+                </th>
+                <th data-column="items" style={thStyle}>
+                  الأصناف
+                </th>
+                <th data-column="amount" style={thStyle}>
+                  المبلغ
+                </th>
+                <th data-column="payment" style={thStyle}>
+                  الدفع / الحساب
+                </th>
+                <th data-column="status" style={thStyle}>
+                  الحالة
+                </th>
+                <th data-column="actions" style={thStyle}>
+                  إجراءات
+                </th>
               </tr>
             </thead>
 
@@ -1382,14 +1408,26 @@ export default function PurchaseHistoryPage() {
                       key={row.id}
                       style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                     >
-                      <td style={tdStyle}>#{row.id}</td>
-                      <td style={tdStyle}>{formatDate(row.created_at)}</td>
-                      <td style={tdStyle}>
+                      <td data-column="id" data-label="رقم" style={tdStyle}>
+                        #{row.id}
+                      </td>
+                      <td
+                        data-column="date"
+                        data-label="التاريخ"
+                        style={tdStyle}
+                      >
+                        {formatDate(row.created_at)}
+                      </td>
+                      <td
+                        data-column="supplier"
+                        data-label="المورد"
+                        style={tdStyle}
+                      >
                         <div
                           style={{
                             display: 'grid',
                             gap: '4px',
-                            minWidth: '150px',
+                            minWidth: 0,
                           }}
                         >
                           <strong>{row.supplier_name}</strong>
@@ -1403,7 +1441,11 @@ export default function PurchaseHistoryPage() {
                         </div>
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="items"
+                        data-label="الأصناف"
+                        style={tdStyle}
+                      >
                         <div style={{ display: 'grid', gap: '4px' }}>
                           <strong>{row.items_count || 0}</strong>
                           {hasReturns && (
@@ -1424,12 +1466,16 @@ export default function PurchaseHistoryPage() {
                         </div>
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="amount"
+                        data-label="المبلغ"
+                        style={tdStyle}
+                      >
                         <div
                           style={{
                             display: 'grid',
                             gap: '4px',
-                            minWidth: '130px',
+                            minWidth: 0,
                           }}
                         >
                           <strong
@@ -1471,12 +1517,16 @@ export default function PurchaseHistoryPage() {
                         </div>
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="payment"
+                        data-label="الدفع / الحساب"
+                        style={tdStyle}
+                      >
                         <div
                           style={{
                             display: 'grid',
                             gap: '4px',
-                            minWidth: '130px',
+                            minWidth: 0,
                           }}
                         >
                           <span style={{ color: '#6ee7b7', fontWeight: 900 }}>
@@ -1535,7 +1585,11 @@ export default function PurchaseHistoryPage() {
                         </div>
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="status"
+                        data-label="الحالة"
+                        style={tdStyle}
+                      >
                         <PaymentStatusBadge
                           status={
                             isCancelled ? 'cancelled' : row.payment_status
@@ -1543,14 +1597,18 @@ export default function PurchaseHistoryPage() {
                         />
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="actions"
+                        data-label="إجراءات"
+                        style={tdStyle}
+                      >
                         <div
                           style={{
                             display: 'flex',
                             gap: '6px',
                             flexWrap: 'wrap',
                             alignItems: 'center',
-                            minWidth: '150px',
+                            minWidth: 0,
                             maxWidth: '175px',
                           }}
                         >
@@ -1660,7 +1718,7 @@ export default function PurchaseHistoryPage() {
 
       {activeTab === 'returns' && (
         <div
-          className="glass-card table-scroll"
+          className="glass-card table-scroll purchase-history-list"
           style={{
             padding: '10px 12px',
             borderRadius: '16px',
@@ -1672,22 +1730,37 @@ export default function PurchaseHistoryPage() {
           }}
         >
           <table
+            className="purchase-history-table purchase-returns-table"
             style={{
               width: '100%',
-              minWidth: '860px',
+              minWidth: 0,
               borderCollapse: 'collapse',
               direction: 'rtl',
             }}
           >
             <thead>
               <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                <th style={thStyle}>رقم المرتجع</th>
-                <th style={thStyle}>فاتورة الشراء</th>
-                <th style={thStyle}>المورد</th>
-                <th style={thStyle}>الأصناف</th>
-                <th style={thStyle}>قيمة المرتجع</th>
-                <th style={thStyle}>التاريخ</th>
-                <th style={thStyle}>إجراءات</th>
+                <th data-column="id" style={thStyle}>
+                  رقم المرتجع
+                </th>
+                <th data-column="invoice" style={thStyle}>
+                  فاتورة الشراء
+                </th>
+                <th data-column="supplier" style={thStyle}>
+                  المورد
+                </th>
+                <th data-column="items" style={thStyle}>
+                  الأصناف
+                </th>
+                <th data-column="amount" style={thStyle}>
+                  قيمة المرتجع
+                </th>
+                <th data-column="date" style={thStyle}>
+                  التاريخ
+                </th>
+                <th data-column="actions" style={thStyle}>
+                  إجراءات
+                </th>
               </tr>
             </thead>
 
@@ -1706,7 +1779,11 @@ export default function PurchaseHistoryPage() {
                     key={row.id}
                     style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                   >
-                    <td style={tdStyle}>
+                    <td
+                      data-column="id"
+                      data-label="رقم المرتجع"
+                      style={tdStyle}
+                    >
                       <div
                         style={{
                           display: 'grid',
@@ -1736,14 +1813,24 @@ export default function PurchaseHistoryPage() {
                         ) : null}
                       </div>
                     </td>
-                    <td style={tdStyle}>#{row.purchase_id}</td>
+                    <td
+                      data-column="invoice"
+                      data-label="فاتورة الشراء"
+                      style={tdStyle}
+                    >
+                      #{row.purchase_id}
+                    </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="supplier"
+                      data-label="المورد"
+                      style={tdStyle}
+                    >
                       <div
                         style={{
                           display: 'grid',
                           gap: '4px',
-                          minWidth: '150px',
+                          minWidth: 0,
                         }}
                       >
                         <strong>{row.supplier_name}</strong>
@@ -1755,15 +1842,29 @@ export default function PurchaseHistoryPage() {
                       </div>
                     </td>
 
-                    <td style={tdStyle}>{row.items_count || 0}</td>
                     <td
+                      data-column="items"
+                      data-label="الأصناف"
+                      style={tdStyle}
+                    >
+                      {row.items_count || 0}
+                    </td>
+                    <td
+                      data-column="amount"
+                      data-label="قيمة المرتجع"
                       style={{ ...tdStyle, color: '#fbbf24', fontWeight: 900 }}
                     >
                       {money(row.total_amount)}
                     </td>
-                    <td style={tdStyle}>{formatDate(row.created_at)}</td>
+                    <td data-column="date" data-label="التاريخ" style={tdStyle}>
+                      {formatDate(row.created_at)}
+                    </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="actions"
+                      data-label="إجراءات"
+                      style={tdStyle}
+                    >
                       <div
                         style={{
                           display: 'flex',
@@ -1855,12 +1956,16 @@ export default function PurchaseHistoryPage() {
       )}
 
       {selectedPurchase && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay purchase-history-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card purchase-details-modal"
+            className="theme-modal-card purchase-history-dialog purchase-details-modal"
             style={{ ...modalStyle, width: '900px' }}
           >
             <div
+              className="purchase-dialog-header"
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -1890,7 +1995,8 @@ export default function PurchaseHistoryPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 170px), 1fr))',
                 gap: '12px',
                 marginBottom: '18px',
               }}
@@ -2042,29 +2148,54 @@ export default function PurchaseHistoryPage() {
 
             <h4 style={{ margin: '0 0 12px' }}>الأصناف</h4>
 
-            <div style={{ overflowX: 'auto' }}>
+            <div className="purchase-dialog-table-container">
               <table
+                className="purchase-dialog-table purchase-detail-items"
                 style={{
                   width: '100%',
-                  minWidth: '960px',
+                  minWidth: 0,
                   borderCollapse: 'collapse',
                   direction: 'rtl',
                 }}
               >
                 <thead>
                   <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                    <th style={thStyle}>الصنف</th>
-                    <th style={thStyle}>باركود</th>
-                    <th style={thStyle}>المقاس</th>
-                    <th style={thStyle}>اللون</th>
-                    <th style={thStyle}>الكمية</th>
-                    <th style={thStyle}>مرتجع</th>
-                    <th style={thStyle}>متاح</th>
-                    <th style={thStyle}>سعر الشراء المحفوظ</th>
-                    <th style={thStyle}>تكلفة الوحدة</th>
-                    <th style={thStyle}>سعر البيع الحالي</th>
-                    <th style={thStyle}>صافي الصنف</th>
-                    <th style={thStyle}>طباعة</th>
+                    <th data-column="product" style={thStyle}>
+                      الصنف
+                    </th>
+                    <th data-column="barcode" style={thStyle}>
+                      باركود
+                    </th>
+                    <th data-column="size" style={thStyle}>
+                      المقاس
+                    </th>
+                    <th data-column="color" style={thStyle}>
+                      اللون
+                    </th>
+                    <th data-column="quantity" style={thStyle}>
+                      الكمية
+                    </th>
+                    <th data-column="returned" style={thStyle}>
+                      مرتجع
+                    </th>
+                    <th data-column="available" style={thStyle}>
+                      متاح
+                    </th>
+                    <th data-column="price" style={thStyle}>
+                      سعر الشراء المحفوظ
+                    </th>
+                    <th data-column="cost" style={thStyle}>
+                      تكلفة الوحدة
+                    </th>
+                    <th data-column="sale" style={thStyle}>
+                      سعر البيع الحالي
+                    </th>
+                    <th data-column="total" style={thStyle}>
+                      صافي الصنف
+                    </th>
+                    <th data-column="print" style={thStyle}>
+                      طباعة
+                    </th>
                   </tr>
                 </thead>
 
@@ -2074,42 +2205,80 @@ export default function PurchaseHistoryPage() {
                       key={item.id}
                       style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                     >
-                      <td style={tdStyle}>
+                      <td
+                        data-column="product"
+                        data-label="الصنف"
+                        style={tdStyle}
+                      >
                         <LiveProductValue
                           original={item.product_name}
                           current={item.current_product_name}
                         />
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="barcode"
+                        data-label="باركود"
+                        style={tdStyle}
+                      >
                         <LiveProductValue
                           original={item.barcode}
                           current={item.current_barcode}
                         />
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="size"
+                        data-label="المقاس"
+                        style={tdStyle}
+                      >
                         <LiveProductValue
                           original={item.size}
                           current={item.current_size}
                         />
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="color"
+                        data-label="اللون"
+                        style={tdStyle}
+                      >
                         <LiveProductValue
                           original={item.color}
                           current={item.current_color}
                         />
                       </td>
 
-                      <td style={tdStyle}>{item.quantity}</td>
-                      <td style={tdStyle}>{item.returned_quantity || 0}</td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="quantity"
+                        data-label="الكمية"
+                        style={tdStyle}
+                      >
+                        {item.quantity}
+                      </td>
+                      <td
+                        data-column="returned"
+                        data-label="مرتجع"
+                        style={tdStyle}
+                      >
+                        {item.returned_quantity || 0}
+                      </td>
+                      <td
+                        data-column="available"
+                        data-label="متاح"
+                        style={tdStyle}
+                      >
                         {item.returnable_quantity ?? item.quantity}
                       </td>
-                      <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
+                      <td
+                        data-column="price"
+                        data-label="سعر الشراء المحفوظ"
+                        style={{ ...tdStyle, whiteSpace: 'nowrap' }}
+                      >
                         {String(preservePrecision(item.unit_cost))}
                         {' ج.م'}
                       </td>
 
                       <td
+                        data-column="cost"
+                        data-label="تكلفة الوحدة"
                         style={{
                           ...tdStyle,
                           whiteSpace: 'nowrap',
@@ -2124,7 +2293,11 @@ export default function PurchaseHistoryPage() {
                           : '-'}
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="sale"
+                        data-label="سعر البيع الحالي"
+                        style={tdStyle}
+                      >
                         {item.sell_price == null ? (
                           '—'
                         ) : Number(item.discount_price) > 0 &&
@@ -2174,9 +2347,19 @@ export default function PurchaseHistoryPage() {
                         )}
                       </td>
 
-                      <td style={tdStyle}>{money(item.line_total)}</td>
+                      <td
+                        data-column="total"
+                        data-label="صافي الصنف"
+                        style={tdStyle}
+                      >
+                        {money(item.line_total)}
+                      </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="print"
+                        data-label="طباعة"
+                        style={tdStyle}
+                      >
                         {selectedPurchase.purchase.status !== 'cancelled' &&
                           selectedPurchase.purchase.status !==
                             'opening_balance' &&
@@ -2213,8 +2396,9 @@ export default function PurchaseHistoryPage() {
 
             <h4 style={{ margin: '22px 0 12px' }}>المدفوعات</h4>
 
-            <div style={{ overflowX: 'auto' }}>
+            <div className="purchase-dialog-table-container">
               <table
+                className="purchase-dialog-table purchase-detail-payments"
                 style={{
                   width: '100%',
                   borderCollapse: 'collapse',
@@ -2223,11 +2407,21 @@ export default function PurchaseHistoryPage() {
               >
                 <thead>
                   <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                    <th style={thStyle}>التاريخ</th>
-                    <th style={thStyle}>المبلغ</th>
-                    <th style={thStyle}>الحساب المالي</th>
-                    <th style={thStyle}>الحالة</th>
-                    <th style={thStyle}>ملاحظات</th>
+                    <th data-column="date" style={thStyle}>
+                      التاريخ
+                    </th>
+                    <th data-column="amount" style={thStyle}>
+                      المبلغ
+                    </th>
+                    <th data-column="account" style={thStyle}>
+                      الحساب المالي
+                    </th>
+                    <th data-column="status" style={thStyle}>
+                      الحالة
+                    </th>
+                    <th data-column="notes" style={thStyle}>
+                      ملاحظات
+                    </th>
                   </tr>
                 </thead>
 
@@ -2247,11 +2441,17 @@ export default function PurchaseHistoryPage() {
                           opacity: isInactive ? 0.65 : 1,
                         }}
                       >
-                        <td style={tdStyle}>
+                        <td
+                          data-column="date"
+                          data-label="التاريخ"
+                          style={tdStyle}
+                        >
                           {formatDate(payment.created_at)}
                         </td>
 
                         <td
+                          data-column="amount"
+                          data-label="المبلغ"
                           style={{
                             ...tdStyle,
                             textDecoration: isInactive
@@ -2262,11 +2462,19 @@ export default function PurchaseHistoryPage() {
                           {money(payment.amount)}
                         </td>
 
-                        <td style={tdStyle}>
+                        <td
+                          data-column="account"
+                          data-label="الحساب المالي"
+                          style={tdStyle}
+                        >
                           {getPaymentMethodLabel(payment.payment_method)}
                         </td>
 
-                        <td style={tdStyle}>
+                        <td
+                          data-column="status"
+                          data-label="الحالة"
+                          style={tdStyle}
+                        >
                           {isReplaced ? (
                             <span style={{ color: '#fbbf24', fontWeight: 900 }}>
                               تم تعديلها
@@ -2282,7 +2490,11 @@ export default function PurchaseHistoryPage() {
                           )}
                         </td>
 
-                        <td style={tdStyle}>
+                        <td
+                          data-column="notes"
+                          data-label="ملاحظات"
+                          style={tdStyle}
+                        >
                           {isCancelled
                             ? payment.batch_cancel_reason ||
                               payment.notes ||
@@ -2316,8 +2528,9 @@ export default function PurchaseHistoryPage() {
               <div style={{ marginTop: '22px' }}>
                 <h4>تسويات من رصيد المورد الدائن</h4>
 
-                <div style={{ overflowX: 'auto', textAlign: 'center' }}>
+                <div className="purchase-dialog-table-container">
                   <table
+                    className="purchase-dialog-table purchase-detail-account-credit"
                     style={{
                       width: '100%',
                       borderCollapse: 'collapse',
@@ -2326,10 +2539,18 @@ export default function PurchaseHistoryPage() {
                   >
                     <thead>
                       <tr>
-                        <th style={thStyle}>المصدر</th>
-                        <th style={thStyle}>المبلغ المستخدم</th>
-                        <th style={thStyle}>التاريخ</th>
-                        <th style={thStyle}>الحالة</th>
+                        <th data-column="source" style={thStyle}>
+                          المصدر
+                        </th>
+                        <th data-column="amount" style={thStyle}>
+                          المبلغ المستخدم
+                        </th>
+                        <th data-column="date" style={thStyle}>
+                          التاريخ
+                        </th>
+                        <th data-column="status" style={thStyle}>
+                          الحالة
+                        </th>
                       </tr>
                     </thead>
 
@@ -2348,20 +2569,36 @@ export default function PurchaseHistoryPage() {
 
                           return (
                             <tr key={allocation.id}>
-                              <td style={tdStyle}>
+                              <td
+                                data-column="source"
+                                data-label="المصدر"
+                                style={tdStyle}
+                              >
                                 {sourceName} #
                                 {allocation.source_id ?? allocation.credit_id}
                               </td>
 
-                              <td style={tdStyle}>
+                              <td
+                                data-column="amount"
+                                data-label="المبلغ المستخدم"
+                                style={tdStyle}
+                              >
                                 {money(allocation.amount)}
                               </td>
 
-                              <td style={tdStyle}>
+                              <td
+                                data-column="date"
+                                data-label="التاريخ"
+                                style={tdStyle}
+                              >
                                 {formatDate(allocation.created_at)}
                               </td>
 
-                              <td style={tdStyle}>
+                              <td
+                                data-column="status"
+                                data-label="الحالة"
+                                style={tdStyle}
+                              >
                                 {allocation.cancelled_at
                                   ? 'تم عكس التسوية'
                                   : 'تمت التسوية'}
@@ -2380,8 +2617,9 @@ export default function PurchaseHistoryPage() {
               <>
                 <h4 style={{ margin: '22px 0 12px' }}>تسويات الرصيد الدائن</h4>
 
-                <div style={{ overflowX: 'auto' }}>
+                <div className="purchase-dialog-table-container">
                   <table
+                    className="purchase-dialog-table purchase-detail-return-credit"
                     style={{
                       width: '100%',
                       borderCollapse: 'collapse',
@@ -2390,15 +2628,25 @@ export default function PurchaseHistoryPage() {
                   >
                     <thead>
                       <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                        <th style={thStyle}>مرتجع المصدر</th>
+                        <th data-column="source" style={thStyle}>
+                          مرتجع المصدر
+                        </th>
 
-                        <th style={thStyle}>الفاتورة الأصلية</th>
+                        <th data-column="invoice" style={thStyle}>
+                          الفاتورة الأصلية
+                        </th>
 
-                        <th style={thStyle}>القيمة</th>
+                        <th data-column="amount" style={thStyle}>
+                          القيمة
+                        </th>
 
-                        <th style={thStyle}>الحالة</th>
+                        <th data-column="status" style={thStyle}>
+                          الحالة
+                        </th>
 
-                        <th style={thStyle}>التاريخ</th>
+                        <th data-column="date" style={thStyle}>
+                          التاريخ
+                        </th>
                       </tr>
                     </thead>
 
@@ -2416,13 +2664,25 @@ export default function PurchaseHistoryPage() {
                                 opacity: cancelled ? 0.65 : 1,
                               }}
                             >
-                              <td style={tdStyle}>#{allocation.return_id}</td>
+                              <td
+                                data-column="source"
+                                data-label="مرتجع المصدر"
+                                style={tdStyle}
+                              >
+                                #{allocation.return_id}
+                              </td>
 
-                              <td style={tdStyle}>
+                              <td
+                                data-column="invoice"
+                                data-label="الفاتورة الأصلية"
+                                style={tdStyle}
+                              >
                                 #{allocation.source_purchase_id}
                               </td>
 
                               <td
+                                data-column="amount"
+                                data-label="القيمة"
                                 style={{
                                   ...tdStyle,
 
@@ -2434,7 +2694,11 @@ export default function PurchaseHistoryPage() {
                                 {money(allocation.amount)}
                               </td>
 
-                              <td style={tdStyle}>
+                              <td
+                                data-column="status"
+                                data-label="الحالة"
+                                style={tdStyle}
+                              >
                                 {cancelled ? (
                                   <span
                                     style={{
@@ -2456,7 +2720,11 @@ export default function PurchaseHistoryPage() {
                                 )}
                               </td>
 
-                              <td style={tdStyle}>
+                              <td
+                                data-column="date"
+                                data-label="التاريخ"
+                                style={tdStyle}
+                              >
                                 {formatDate(allocation.created_at)}
                               </td>
                             </tr>
@@ -2473,8 +2741,9 @@ export default function PurchaseHistoryPage() {
               <>
                 <h4 style={{ margin: '22px 0 12px' }}>مرتجعات هذه الفاتورة</h4>
 
-                <div style={{ overflowX: 'auto' }}>
+                <div className="purchase-dialog-table-container">
                   <table
+                    className="purchase-dialog-table purchase-detail-returns"
                     style={{
                       width: '100%',
                       borderCollapse: 'collapse',
@@ -2483,10 +2752,18 @@ export default function PurchaseHistoryPage() {
                   >
                     <thead>
                       <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                        <th style={thStyle}>رقم المرتجع</th>
-                        <th style={thStyle}>القيمة</th>
-                        <th style={thStyle}>التاريخ</th>
-                        <th style={thStyle}>ملاحظات</th>
+                        <th data-column="id" style={thStyle}>
+                          رقم المرتجع
+                        </th>
+                        <th data-column="amount" style={thStyle}>
+                          القيمة
+                        </th>
+                        <th data-column="date" style={thStyle}>
+                          التاريخ
+                        </th>
+                        <th data-column="notes" style={thStyle}>
+                          ملاحظات
+                        </th>
                       </tr>
                     </thead>
 
@@ -2499,14 +2776,32 @@ export default function PurchaseHistoryPage() {
                               borderTop: '1px solid rgba(255,255,255,0.06)',
                             }}
                           >
-                            <td style={tdStyle}>#{purchaseReturn.id}</td>
-                            <td style={tdStyle}>
+                            <td
+                              data-column="id"
+                              data-label="رقم المرتجع"
+                              style={tdStyle}
+                            >
+                              #{purchaseReturn.id}
+                            </td>
+                            <td
+                              data-column="amount"
+                              data-label="القيمة"
+                              style={tdStyle}
+                            >
                               {money(purchaseReturn.total_amount)}
                             </td>
-                            <td style={tdStyle}>
+                            <td
+                              data-column="date"
+                              data-label="التاريخ"
+                              style={tdStyle}
+                            >
                               {formatDate(purchaseReturn.created_at)}
                             </td>
-                            <td style={tdStyle}>
+                            <td
+                              data-column="notes"
+                              data-label="ملاحظات"
+                              style={tdStyle}
+                            >
                               {purchaseReturn.notes || '—'}
                             </td>
                           </tr>
@@ -2519,6 +2814,7 @@ export default function PurchaseHistoryPage() {
             )}
 
             <div
+              className="purchase-dialog-actions"
               style={{
                 display: 'flex',
                 justifyContent: 'flex-start',
@@ -2626,12 +2922,16 @@ export default function PurchaseHistoryPage() {
       )}
 
       {selectedReturn && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay purchase-history-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card purchase-return-details-modal"
+            className="theme-modal-card purchase-history-dialog purchase-return-details-modal"
             style={{ ...modalStyle, width: '820px' }}
           >
             <div
+              className="purchase-dialog-header"
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -2662,7 +2962,8 @@ export default function PurchaseHistoryPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 170px), 1fr))',
                 gap: '12px',
                 marginBottom: '18px',
               }}
@@ -2698,24 +2999,39 @@ export default function PurchaseHistoryPage() {
 
             <h4 style={{ margin: '0 0 12px' }}>أصناف المرتجع</h4>
 
-            <div style={{ overflowX: 'auto' }}>
+            <div className="purchase-dialog-table-container">
               <table
+                className="purchase-dialog-table purchase-return-detail-items"
                 style={{
                   width: '100%',
-                  minWidth: '720px',
+                  minWidth: 0,
                   borderCollapse: 'collapse',
                   direction: 'rtl',
                 }}
               >
                 <thead>
                   <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                    <th style={thStyle}>الصنف</th>
-                    <th style={thStyle}>باركود</th>
-                    <th style={thStyle}>المقاس</th>
-                    <th style={thStyle}>اللون</th>
-                    <th style={thStyle}>الكمية</th>
-                    <th style={thStyle}>سعر الشراء</th>
-                    <th style={thStyle}>الإجمالي</th>
+                    <th data-column="product" style={thStyle}>
+                      الصنف
+                    </th>
+                    <th data-column="barcode" style={thStyle}>
+                      باركود
+                    </th>
+                    <th data-column="size" style={thStyle}>
+                      المقاس
+                    </th>
+                    <th data-column="color" style={thStyle}>
+                      اللون
+                    </th>
+                    <th data-column="quantity" style={thStyle}>
+                      الكمية
+                    </th>
+                    <th data-column="price" style={thStyle}>
+                      سعر الشراء
+                    </th>
+                    <th data-column="total" style={thStyle}>
+                      الإجمالي
+                    </th>
                   </tr>
                 </thead>
 
@@ -2725,34 +3041,68 @@ export default function PurchaseHistoryPage() {
                       key={item.id}
                       style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                     >
-                      <td style={tdStyle}>
+                      <td
+                        data-column="product"
+                        data-label="الصنف"
+                        style={tdStyle}
+                      >
                         <LiveProductValue
                           original={item.product_name}
                           current={item.current_product_name}
                         />
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="barcode"
+                        data-label="باركود"
+                        style={tdStyle}
+                      >
                         <LiveProductValue
                           original={item.barcode}
                           current={item.current_barcode}
                         />
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="size"
+                        data-label="المقاس"
+                        style={tdStyle}
+                      >
                         <LiveProductValue
                           original={item.size}
                           current={item.current_size}
                         />
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="color"
+                        data-label="اللون"
+                        style={tdStyle}
+                      >
                         <LiveProductValue
                           original={item.color}
                           current={item.current_color}
                         />
                       </td>
 
-                      <td style={tdStyle}>{item.quantity}</td>
-                      <td style={tdStyle}>{money(item.unit_cost)}</td>
-                      <td style={tdStyle}>{money(item.line_total)}</td>
+                      <td
+                        data-column="quantity"
+                        data-label="الكمية"
+                        style={tdStyle}
+                      >
+                        {item.quantity}
+                      </td>
+                      <td
+                        data-column="price"
+                        data-label="سعر الشراء"
+                        style={tdStyle}
+                      >
+                        {money(item.unit_cost)}
+                      </td>
+                      <td
+                        data-column="total"
+                        data-label="الإجمالي"
+                        style={tdStyle}
+                      >
+                        {money(item.line_total)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -2760,6 +3110,7 @@ export default function PurchaseHistoryPage() {
             </div>
 
             <div
+              className="purchase-dialog-actions"
               style={{
                 display: 'flex',
                 justifyContent: 'flex-start',
@@ -2769,7 +3120,11 @@ export default function PurchaseHistoryPage() {
             >
               <button
                 type="button"
-                onClick={() => openDetails(selectedReturn.return.purchase_id)}
+                onClick={() => {
+                  const purchaseId = selectedReturn.return.purchase_id;
+                  setSelectedReturn(null);
+                  void openDetails(purchaseId);
+                }}
                 style={primaryButtonStyle}
               >
                 عرض الفاتورة الأصلية
@@ -2788,9 +3143,12 @@ export default function PurchaseHistoryPage() {
       )}
 
       {cancelPurchaseTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay purchase-history-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card purchase-cancel-modal"
+            className="theme-modal-card purchase-history-dialog purchase-cancel-modal"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 8px' }}>
@@ -2842,6 +3200,7 @@ export default function PurchaseHistoryPage() {
             </div>
 
             <div
+              className="purchase-dialog-actions"
               style={{
                 display: 'flex',
                 gap: '10px',
@@ -2879,12 +3238,16 @@ export default function PurchaseHistoryPage() {
       )}
 
       {returnPurchase && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay purchase-history-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card purchase-return-modal"
+            className="theme-modal-card purchase-history-dialog purchase-return-modal"
             style={{ ...modalStyle, width: '900px' }}
           >
             <div
+              className="purchase-dialog-header"
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -2928,7 +3291,8 @@ export default function PurchaseHistoryPage() {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                    gridTemplateColumns:
+                      'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
                     gap: '12px',
                   }}
                 >
@@ -2958,7 +3322,8 @@ export default function PurchaseHistoryPage() {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 170px), 1fr))',
                   gap: '12px',
                 }}
               >
@@ -3033,7 +3398,8 @@ export default function PurchaseHistoryPage() {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                    gridTemplateColumns:
+                      'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
                     gap: '12px',
                   }}
                 >
@@ -3107,24 +3473,39 @@ export default function PurchaseHistoryPage() {
                 </div>
               )}
 
-              <div style={{ overflowX: 'auto' }}>
+              <div className="purchase-dialog-table-container">
                 <table
+                  className="purchase-dialog-table purchase-return-editor-items"
                   style={{
                     width: '100%',
-                    minWidth: '820px',
+                    minWidth: 0,
                     borderCollapse: 'collapse',
                     direction: 'rtl',
                   }}
                 >
                   <thead>
                     <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                      <th style={thStyle}>الصنف</th>
-                      <th style={thStyle}>الكمية الأصلية</th>
-                      <th style={thStyle}>مرتجع سابق</th>
-                      <th style={thStyle}>المتاح للمرتجع</th>
-                      <th style={thStyle}>كمية المرتجع</th>
-                      <th style={thStyle}>سعر الشراء</th>
-                      <th style={thStyle}>قيمة المرتجع</th>
+                      <th data-column="product" style={thStyle}>
+                        الصنف
+                      </th>
+                      <th data-column="quantity" style={thStyle}>
+                        الكمية الأصلية
+                      </th>
+                      <th data-column="returned" style={thStyle}>
+                        مرتجع سابق
+                      </th>
+                      <th data-column="available" style={thStyle}>
+                        المتاح للمرتجع
+                      </th>
+                      <th data-column="actual" style={thStyle}>
+                        كمية المرتجع
+                      </th>
+                      <th data-column="price" style={thStyle}>
+                        سعر الشراء
+                      </th>
+                      <th data-column="total" style={thStyle}>
+                        قيمة المرتجع
+                      </th>
                     </tr>
                   </thead>
 
@@ -3143,12 +3524,16 @@ export default function PurchaseHistoryPage() {
                             borderTop: '1px solid rgba(255,255,255,0.06)',
                           }}
                         >
-                          <td style={tdStyle}>
+                          <td
+                            data-column="product"
+                            data-label="الصنف"
+                            style={tdStyle}
+                          >
                             <div
                               style={{
                                 display: 'grid',
                                 gap: '4px',
-                                minWidth: '160px',
+                                minWidth: 0,
                               }}
                             >
                               <strong>
@@ -3163,10 +3548,32 @@ export default function PurchaseHistoryPage() {
                               </span>
                             </div>
                           </td>
-                          <td style={tdStyle}>{item.quantity}</td>
-                          <td style={tdStyle}>{item.returned_quantity || 0}</td>
-                          <td style={tdStyle}>{maxQuantity}</td>
-                          <td style={tdStyle}>
+                          <td
+                            data-column="quantity"
+                            data-label="الكمية الأصلية"
+                            style={tdStyle}
+                          >
+                            {item.quantity}
+                          </td>
+                          <td
+                            data-column="returned"
+                            data-label="مرتجع سابق"
+                            style={tdStyle}
+                          >
+                            {item.returned_quantity || 0}
+                          </td>
+                          <td
+                            data-column="available"
+                            data-label="المتاح للمرتجع"
+                            style={tdStyle}
+                          >
+                            {maxQuantity}
+                          </td>
+                          <td
+                            data-column="actual"
+                            data-label="كمية المرتجع"
+                            style={tdStyle}
+                          >
                             <input
                               type="number"
                               min={0}
@@ -3181,14 +3588,24 @@ export default function PurchaseHistoryPage() {
                               }
                               style={{
                                 ...inputStyle,
-                                width: '120px',
+                                width: '100%',
                                 textAlign: 'center',
                                 opacity: maxQuantity <= 0 ? 0.5 : 1,
                               }}
                             />
                           </td>
-                          <td style={tdStyle}>{money(item.unit_cost)}</td>
-                          <td style={tdStyle}>
+                          <td
+                            data-column="price"
+                            data-label="سعر الشراء"
+                            style={tdStyle}
+                          >
+                            {money(item.unit_cost)}
+                          </td>
+                          <td
+                            data-column="total"
+                            data-label="قيمة المرتجع"
+                            style={tdStyle}
+                          >
                             {money(getPurchaseReturnLineTotal(item))}
                           </td>
                         </tr>
@@ -3199,6 +3616,7 @@ export default function PurchaseHistoryPage() {
               </div>
 
               <div
+                className="purchase-dialog-actions"
                 style={{
                   display: 'flex',
                   justifyContent: 'flex-start',
@@ -3237,8 +3655,14 @@ export default function PurchaseHistoryPage() {
       )}
 
       {cancelReturnTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalStyle}>
+        <div
+          className="theme-modal-overlay purchase-history-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card purchase-history-dialog purchase-return-cancel-modal"
+            style={modalStyle}
+          >
             <h3>إلغاء مرتجع شراء #{cancelReturnTarget.id}</h3>
 
             <div
@@ -3280,6 +3704,7 @@ export default function PurchaseHistoryPage() {
             </div>
 
             <div
+              className="purchase-dialog-actions"
               style={{
                 display: 'flex',
                 gap: '10px',
@@ -3355,9 +3780,12 @@ export default function PurchaseHistoryPage() {
       )}
 
       {paymentPurchase && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay purchase-history-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card purchase-payment-modal"
+            className="theme-modal-card purchase-history-dialog purchase-payment-modal"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 8px' }}>تسجيل دفعة للمورد</h3>
@@ -3455,6 +3883,7 @@ export default function PurchaseHistoryPage() {
             </div>
 
             <div
+              className="purchase-dialog-actions"
               style={{
                 display: 'flex',
                 gap: '10px',
