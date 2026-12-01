@@ -3986,3 +3986,267 @@ html:not([data-theme='light'])
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Promotions page responsive polish */
+
+.promotions-responsive-page {
+  container-name: promotions-page;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  width: 100%;
+  line-height: 1.6;
+}
+
+.promotions-form-card,
+.promotions-list-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: var(--panel) !important;
+  border-color: var(--border) !important;
+}
+
+.promotions-responsive-page h2 {
+  font-size: 20px;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.promotions-responsive-page p {
+  color: var(--muted) !important;
+  font-size: 13px;
+}
+
+.promotions-form-grid {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 210px), 1fr)
+  ) !important;
+  gap: 14px !important;
+}
+
+.promotions-responsive-page label {
+  min-width: 0;
+  color: var(--text) !important;
+  overflow-wrap: anywhere;
+}
+
+.promotions-responsive-page input,
+.promotions-responsive-page select {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.promotions-responsive-page input:not([type='checkbox']),
+.promotions-responsive-page select {
+  width: 100%;
+  min-height: 44px;
+  background: var(--bg-soft) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+.promotions-responsive-page input:focus-visible,
+.promotions-responsive-page select:focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+.promotions-responsive-page button {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 42px;
+  line-height: 1.5;
+  white-space: normal;
+}
+
+.promotions-save-button {
+  min-width: 180px !important;
+  min-height: 44px !important;
+}
+
+/* Product selection list. */
+
+.promotions-product-picker {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  max-height: min(320px, 38vh) !important;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  border-color: var(--border) !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.promotions-product-option {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(148, 163, 184, 0.04);
+}
+
+.promotions-product-option:hover {
+  background: rgba(124, 58, 237, 0.1);
+}
+
+.promotions-product-option:has(input:checked) {
+  border-color: rgba(124, 58, 237, 0.65);
+  background: rgba(124, 58, 237, 0.13);
+}
+
+.promotions-product-option input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  accent-color: #7c3aed;
+  cursor: pointer;
+}
+
+.promotions-product-option > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+/* Promotion cards. */
+
+.promotions-list-grid {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px !important;
+}
+
+.promotion-list-item {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+
+.promotion-list-item > :first-child > div {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.promotion-list-item > :first-child > div > strong {
+  color: var(--text);
+  font-size: 17px;
+}
+
+.promotion-list-status {
+  align-self: flex-start;
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.promotion-list-item[data-active='true'] .promotion-list-status {
+  background: rgba(34, 197, 94, 0.12);
+  color: #86efac !important;
+}
+
+.promotion-list-item[data-active='false'] .promotion-list-status {
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--muted) !important;
+}
+
+.promotion-list-actions {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.promotion-list-actions > button {
+  min-width: 110px;
+}
+
+/* Wider screens. */
+
+@container promotions-page (min-width: 1100px) {
+  .promotions-list-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .promotions-product-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Small screens. */
+
+@container promotions-page (max-width: 950px) {
+  .promotions-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .promotion-list-actions > button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+@container promotions-page (max-width: 480px) {
+  .promotions-form-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .promotions-save-button {
+    width: 100%;
+    min-width: 0 !important;
+  }
+}
+
+/* Short touch screens. */
+
+@media (max-height: 750px) {
+  .promotions-responsive-page {
+    gap: 12px !important;
+  }
+
+  .promotions-form-card,
+  .promotions-list-card {
+    padding: 14px !important;
+  }
+
+  .promotions-form-grid {
+    margin-top: 12px !important;
+  }
+
+  .promotions-responsive-page h2 {
+    font-size: 18px;
+  }
+}
+
+/* Light theme readability. */
+
+html[data-theme='light']
+  .promotion-list-item[data-active='true']
+  .promotion-list-status {
+  color: #15803d !important;
+}
+
+html[data-theme='light']
+  .promotions-responsive-page
+  [style*='color: rgb(148, 163, 184)'],
+html[data-theme='light']
+  .promotions-responsive-page
+  [style*='color: rgb(203, 213, 225)'] {
+  color: var(--muted) !important;
+}
+
+html[data-theme='light']
+  .promotions-responsive-page
+  [style*='color: rgb(196, 181, 253)'] {
+  color: #6d28d9 !important;
+}
+
+html[data-theme='light']
+  .promotion-list-actions
+  button[style*='color: rgb(252, 165, 165)'] {
+  color: #b91c1c !important;
+}

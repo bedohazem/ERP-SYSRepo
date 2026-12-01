@@ -391,6 +391,7 @@ export default function PromotionsPage() {
 
   return (
     <div
+      className="promotions-responsive-page"
       style={{
         display: 'grid',
         gap: '18px',
@@ -416,7 +417,7 @@ export default function PromotionsPage() {
         </div>
       )}
 
-      <section style={cardStyle}>
+      <section className="promotions-form-card" style={cardStyle}>
         <div
           style={{
             display: 'flex',
@@ -457,6 +458,7 @@ export default function PromotionsPage() {
         </div>
 
         <div
+          className="promotions-form-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
@@ -672,6 +674,7 @@ export default function PromotionsPage() {
             />
 
             <div
+              className="promotions-product-picker"
               style={{
                 maxHeight: '260px',
                 overflowY: 'auto',
@@ -685,6 +688,7 @@ export default function PromotionsPage() {
               {filteredProducts.map((product) => (
                 <label
                   key={product.id}
+                  className="promotions-product-option"
                   style={{
                     display: 'flex',
                     gap: '10px',
@@ -721,6 +725,7 @@ export default function PromotionsPage() {
 
         <button
           type="button"
+          className="promotions-save-button"
           disabled={saving}
           onClick={savePromotion}
           style={{
@@ -733,7 +738,7 @@ export default function PromotionsPage() {
         </button>
       </section>
 
-      <section style={cardStyle}>
+      <section className="promotions-list-card" style={cardStyle}>
         <h2
           style={{
             marginTop: 0,
@@ -754,6 +759,7 @@ export default function PromotionsPage() {
           </div>
         ) : (
           <div
+            className="promotions-list-grid"
             style={{
               display: 'grid',
               gap: '10px',
@@ -762,6 +768,8 @@ export default function PromotionsPage() {
             {promotions.map((promotion) => (
               <div
                 key={promotion.id}
+                className="promotion-list-item"
+                data-active={Boolean(promotion.is_active)}
                 style={{
                   padding: '14px',
                   borderRadius: '14px',
@@ -849,6 +857,7 @@ export default function PromotionsPage() {
                   </div>
 
                   <strong
+                    className="promotion-list-status"
                     style={{
                       color: promotion.is_active ? '#4ade80' : '#94a3b8',
                     }}
@@ -863,6 +872,7 @@ export default function PromotionsPage() {
                 </div>
 
                 <div
+                  className="promotion-list-actions"
                   style={{
                     display: 'flex',
                     gap: '8px',
