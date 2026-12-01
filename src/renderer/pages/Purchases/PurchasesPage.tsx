@@ -1286,7 +1286,7 @@ export default function PurchasesPage() {
       </style>
 
       <div
-        className="purchase-hidden-scroll"
+        className="purchase-hidden-scroll purchase-responsive-page"
         style={{
           display: 'grid',
           gap: '18px',
@@ -1373,7 +1373,8 @@ export default function PurchasesPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'minmax(260px, 1fr) minmax(220px, 1fr)',
+              gridTemplateColumns:
+                'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
               gap: '12px',
               direction: 'rtl',
             }}
@@ -1418,6 +1419,7 @@ export default function PurchasesPage() {
           }}
         >
           <div
+            className="purchase-search-toolbar"
             style={{
               display: 'grid',
               gap: '12px',
@@ -1500,7 +1502,7 @@ export default function PurchasesPage() {
                   className="theme-popover theme-dropdown purchase-product-dropdown purchase-hidden-scroll"
                   style={{
                     position: 'absolute',
-                    top: '52px',
+                    top: 'calc(100% + 6px)',
                     right: 0,
                     left: 0,
                     zIndex: 9999,
@@ -1546,29 +1548,42 @@ export default function PurchasesPage() {
           </div>
 
           <div
-            className="purchase-hidden-scroll"
+            className="purchase-lines-container"
             style={{
-              overflowX: 'auto',
+              overflowX: 'visible',
               overflowY: 'visible',
               maxWidth: '100%',
             }}
           >
             <table
+              className="purchase-lines-table"
               style={{
                 width: '100%',
-                minWidth: '880px',
+                minWidth: 0,
                 borderCollapse: 'collapse',
                 direction: 'rtl',
               }}
             >
               <thead>
                 <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                  <th style={thStyle}>الصنف</th>
-                  <th style={thStyle}>الكمية</th>
-                  <th style={thStyle}>سعر الشراء</th>
-                  <th style={thStyle}>تكلفة الوحدة</th>
-                  <th style={thStyle}>الإجمالي</th>
-                  <th style={thStyle}>حذف</th>
+                  <th data-column="product" style={thStyle}>
+                    الصنف
+                  </th>
+                  <th data-column="quantity" style={thStyle}>
+                    الكمية
+                  </th>
+                  <th data-column="price" style={thStyle}>
+                    سعر الشراء
+                  </th>
+                  <th data-column="cost" style={thStyle}>
+                    تكلفة الوحدة
+                  </th>
+                  <th data-column="total" style={thStyle}>
+                    الإجمالي
+                  </th>
+                  <th data-column="remove" style={thStyle}>
+                    حذف
+                  </th>
                 </tr>
               </thead>
 
@@ -1578,12 +1593,16 @@ export default function PurchasesPage() {
                     key={line.variant_id}
                     style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                   >
-                    <td style={tdStyle}>
+                    <td
+                      data-column="product"
+                      data-label="الصنف"
+                      style={tdStyle}
+                    >
                       <div
                         style={{
                           display: 'grid',
                           gap: '4px',
-                          minWidth: '170px',
+                          minWidth: 0,
                         }}
                       >
                         <strong>{line.product_name}</strong>
@@ -1622,7 +1641,11 @@ export default function PurchasesPage() {
                       </div>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="quantity"
+                      data-label="الكمية"
+                      style={tdStyle}
+                    >
                       <input
                         type="number"
                         min={1}
@@ -1634,13 +1657,17 @@ export default function PurchasesPage() {
                         }
                         style={{
                           ...inputStyle,
-                          width: '110px',
+                          width: '100%',
                           textAlign: 'center',
                         }}
                       />
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="price"
+                      data-label="سعر الشراء"
+                      style={tdStyle}
+                    >
                       <input
                         type="number"
                         min={0}
@@ -1653,13 +1680,15 @@ export default function PurchasesPage() {
                         }
                         style={{
                           ...inputStyle,
-                          width: '190px',
+                          width: '100%',
                           textAlign: 'center',
                         }}
                       />
                     </td>
 
                     <td
+                      data-column="cost"
+                      data-label="تكلفة الوحدة"
                       style={{ ...tdStyle, fontWeight: 900, color: '#6ee7b7' }}
                     >
                       <span
@@ -1674,11 +1703,15 @@ export default function PurchasesPage() {
                       </span>
                     </td>
 
-                    <td style={{ ...tdStyle, fontWeight: 900 }}>
+                    <td
+                      data-column="total"
+                      data-label="الإجمالي"
+                      style={{ ...tdStyle, fontWeight: 900 }}
+                    >
                       {money(getPurchaseLineFinancial(line).netTotal)}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td data-column="remove" data-label="حذف" style={tdStyle}>
                       <button
                         type="button"
                         onClick={() => removeLine(line.variant_id)}
@@ -1716,7 +1749,8 @@ export default function PurchasesPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gridTemplateColumns:
+                'repeat(auto-fit, minmax(min(100%, 255px), 1fr))',
               gap: '12px',
               direction: 'rtl',
               alignItems: 'start',
@@ -1815,7 +1849,7 @@ export default function PurchasesPage() {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'minmax(0, 1fr) 115px',
+                  gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 115px)',
                   alignItems: 'center',
                   gap: '8px',
                   minWidth: 0,
@@ -1992,7 +2026,8 @@ export default function PurchasesPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
                 gap: '12px',
               }}
             >
@@ -2070,7 +2105,7 @@ export default function PurchasesPage() {
 
       {barcodePurchaseId !== null && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay purchase-entry-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="طباعة باركود المشتريات بعد الحفظ"
@@ -2086,7 +2121,7 @@ export default function PurchasesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card purchase-entry-dialog purchase-barcode-dialog"
             style={{
               width: 'min(520px, 100%)',
               padding: '24px',
@@ -2152,7 +2187,7 @@ export default function PurchasesPage() {
 
       {quickProductOpen && canManageProducts && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay purchase-entry-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -2164,7 +2199,7 @@ export default function PurchasesPage() {
           }}
         >
           <div
-            className="glass-card"
+            className="glass-card purchase-entry-dialog purchase-quick-dialog"
             style={{
               width: 'min(760px, 100%)',
               borderRadius: '18px',
@@ -2202,7 +2237,8 @@ export default function PurchasesPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
                 gap: '12px',
               }}
             >
@@ -2224,7 +2260,7 @@ export default function PurchasesPage() {
                     style={{
                       display: 'grid',
                       gridTemplateColumns:
-                        'minmax(0, 1fr) minmax(220px, 320px)',
+                        'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
                       gap: '8px',
                     }}
                   >

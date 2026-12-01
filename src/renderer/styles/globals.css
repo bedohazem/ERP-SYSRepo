@@ -5489,3 +5489,340 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
     width: 100%;
   }
 }
+
+/* Purchase entry responsive polish */
+
+.purchase-responsive-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.purchase-responsive-page > .glass-card {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.purchase-responsive-page .glass-card div,
+.purchase-entry-dialog div {
+  min-width: 0;
+}
+
+.purchase-responsive-page input,
+.purchase-responsive-page select,
+.purchase-entry-dialog input,
+.purchase-entry-dialog select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.purchase-responsive-page label,
+.purchase-entry-dialog label {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.purchase-responsive-page button,
+.purchase-entry-dialog button {
+  max-width: 100%;
+  box-sizing: border-box;
+  height: auto !important;
+  min-height: 36px;
+  line-height: 1.5;
+  padding-top: 7px !important;
+  padding-bottom: 7px !important;
+}
+
+.purchase-responsive-page input:focus-visible,
+.purchase-responsive-page select:focus-visible,
+.purchase-entry-dialog input:focus-visible,
+.purchase-entry-dialog select:focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+/* Search results. */
+
+.purchase-search-toolbar {
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.purchase-responsive-page .purchase-product-dropdown {
+  max-height: min(260px, 40vh) !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+  overscroll-behavior: contain;
+}
+
+.purchase-responsive-page .purchase-product-dropdown::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+}
+
+.purchase-responsive-page .purchase-product-dropdown-item {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+/* Purchase items. */
+
+.purchase-lines-container {
+  container-name: purchase-lines;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.purchase-lines-table {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+}
+
+.purchase-lines-table th,
+.purchase-lines-table td {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: center;
+  padding: 10px 8px !important;
+  line-height: 1.6;
+}
+
+.purchase-lines-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.purchase-lines-table th[data-column='product'] {
+  width: 29%;
+}
+
+.purchase-lines-table th[data-column='quantity'] {
+  width: 12%;
+}
+
+.purchase-lines-table th[data-column='price'] {
+  width: 19%;
+}
+
+.purchase-lines-table th[data-column='cost'] {
+  width: 16%;
+}
+
+.purchase-lines-table th[data-column='total'] {
+  width: 16%;
+}
+
+.purchase-lines-table th[data-column='remove'] {
+  width: 8%;
+}
+
+.purchase-lines-table [data-column='product'] {
+  text-align: right;
+}
+
+.purchase-lines-table td[data-column='product'] > div {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.purchase-lines-table td[data-column='cost'] span {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+.purchase-lines-table td input {
+  min-width: 0;
+  width: 100% !important;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 0 6px !important;
+}
+
+.purchase-lines-table td[data-column='remove'] button {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 4px !important;
+  white-space: nowrap;
+}
+
+/* Compact rows without horizontal scrolling. */
+
+@container purchase-lines (max-width: 880px) {
+  .purchase-lines-table,
+  .purchase-lines-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .purchase-lines-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .purchase-lines-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      'product product product'
+      'quantity price cost'
+      'total total remove';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .purchase-lines-table tbody td {
+    display: block;
+    min-width: 0;
+    border-bottom: 0;
+    padding: 5px !important;
+  }
+
+  .purchase-lines-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .purchase-lines-table td[data-column='product'] {
+    grid-area: product;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .purchase-lines-table td[data-column='quantity'] {
+    grid-area: quantity;
+  }
+
+  .purchase-lines-table td[data-column='price'] {
+    grid-area: price;
+  }
+
+  .purchase-lines-table td[data-column='cost'] {
+    grid-area: cost;
+    background: rgba(16, 185, 129, 0.05);
+    border-radius: 8px;
+    align-content: center;
+  }
+
+  .purchase-lines-table td[data-column='total'] {
+    grid-area: total;
+    text-align: right;
+    background: rgba(148, 163, 184, 0.05);
+    border-radius: 8px;
+  }
+
+  .purchase-lines-table td[data-column='remove'] {
+    grid-area: remove;
+    align-content: end;
+  }
+
+  .purchase-lines-table td[data-column='product']::before,
+  .purchase-lines-table td[data-column='remove']::before {
+    display: none;
+  }
+
+  .purchase-lines-table td[colspan] {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding: 20px !important;
+  }
+}
+
+@container purchase-lines (max-width: 450px) {
+  .purchase-lines-table tbody > tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'product product'
+      'quantity price'
+      'cost total'
+      'remove remove';
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .purchase-lines-table td[data-column='total'] {
+    text-align: center;
+  }
+}
+
+/* Quick product and barcode printing dialogs. */
+
+.purchase-entry-overlay {
+  box-sizing: border-box;
+  padding: 12px !important;
+}
+
+.purchase-entry-dialog {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(100vh - 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  grid-template-columns: minmax(0, 1fr);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+}
+
+.purchase-entry-dialog > :last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--bg-soft);
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+}
+
+.purchase-entry-dialog > :last-child > button {
+  flex: 1 1 auto;
+  min-height: 42px;
+}
+
+@media (max-height: 750px) {
+  .purchase-responsive-page {
+    gap: 12px !important;
+    padding-bottom: 14px !important;
+  }
+
+  .purchase-responsive-page > .glass-card {
+    padding: 12px !important;
+    gap: 12px !important;
+  }
+
+  .purchase-search-toolbar {
+    gap: 8px !important;
+    padding-bottom: 8px !important;
+  }
+
+  .purchase-entry-dialog {
+    padding: 14px !important;
+    gap: 10px !important;
+  }
+}
