@@ -4250,3 +4250,500 @@ html[data-theme='light']
   button[style*='color: rgb(252, 165, 165)'] {
   color: #b91c1c !important;
 }
+
+/* Inventory responsive layout polish */
+
+.inventory-responsive-page {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.inventory-responsive-page > .glass-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.inventory-filter-card {
+  container-name: inventory-filters;
+  container-type: inline-size;
+  overflow: visible;
+}
+
+.inventory-filter-grid {
+  grid-template-columns:
+    minmax(0, 1.8fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr) !important;
+  min-width: 0;
+}
+
+.inventory-filter-grid > * {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.inventory-toolbar-actions {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.inventory-toolbar-actions > button {
+  min-width: 0;
+  min-height: 40px;
+  height: auto;
+  padding: 8px 12px !important;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+/* Status filter dropdown. */
+
+.inventory-status-menu {
+  box-sizing: border-box;
+  min-width: 0 !important;
+  max-width: 100%;
+  background: var(--bg-soft) !important;
+  border-color: var(--border) !important;
+}
+
+.inventory-status-menu label {
+  color: var(--text) !important;
+}
+
+.inventory-status-menu button:first-child {
+  color: var(--text) !important;
+}
+
+@container inventory-filters (max-width: 700px) {
+  .inventory-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .inventory-filter-grid > input:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .inventory-toolbar-actions {
+    width: 100%;
+  }
+
+  .inventory-toolbar-actions > button {
+    flex: 1 1 125px;
+  }
+}
+
+/* Inventory statistic cards. */
+
+.inventory-stats-grid,
+.inventory-analytics-grid {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 140px), 1fr)
+  ) !important;
+  gap: 10px !important;
+  min-width: 0;
+}
+
+.inventory-stat-card {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: 12px !important;
+  gap: 7px !important;
+}
+
+.inventory-stat-card > div {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted) !important;
+  overflow-wrap: anywhere;
+}
+
+.inventory-stat-card > strong {
+  min-width: 0;
+  font-size: 20px !important;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.inventory-analytics-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Inventory and movement tables. */
+
+.inventory-table-scroll {
+  container-name: inventory-table;
+  container-type: inline-size;
+  min-width: 0;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.inventory-table-scroll::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+}
+
+.inventory-responsive-table,
+.inventory-movements-table {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+}
+
+.inventory-responsive-table th,
+.inventory-responsive-table td,
+.inventory-movements-table th,
+.inventory-movements-table td {
+  min-width: 0;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  padding: 10px 8px !important;
+  line-height: 1.6;
+  vertical-align: middle;
+}
+
+.inventory-responsive-table td > div,
+.inventory-movements-table td > div {
+  min-width: 0 !important;
+  max-width: 100%;
+}
+
+.inventory-responsive-table td:first-child strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.inventory-responsive-table td:first-child > div > span:nth-child(2) {
+  direction: ltr;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted) !important;
+}
+
+.inventory-responsive-table td:last-child > div {
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+}
+
+.inventory-responsive-table td:last-child button {
+  flex: 1 1 55px;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  white-space: normal !important;
+  padding: 6px 8px !important;
+}
+
+.app-main-scroll:not([data-page-sticky-enabled='false'])
+  .inventory-responsive-table
+  thead
+  th,
+.inventory-movements-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Compact table only for very narrow content. */
+
+@container inventory-table (max-width: 570px) {
+  .inventory-responsive-table,
+  .inventory-responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .inventory-responsive-table colgroup {
+    display: none;
+  }
+
+  .inventory-responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .inventory-responsive-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .inventory-responsive-table tbody td {
+    display: block;
+    padding: 5px !important;
+  }
+
+  .inventory-responsive-table tbody td:first-child,
+  .inventory-responsive-table tbody td:last-child,
+  .inventory-responsive-table tbody td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  .inventory-responsive-table tbody td:not([colspan])::before {
+    display: block;
+    color: var(--muted);
+    margin-bottom: 5px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .inventory-responsive-table td:nth-child(2)::before {
+    content: 'المخزون';
+  }
+
+  .inventory-responsive-table td:nth-child(3)::before {
+    content: 'الحالة';
+  }
+
+  .inventory-responsive-table td:nth-child(4)::before {
+    content: 'الأسعار';
+  }
+}
+
+/* Adjustment and movement dialogs. */
+
+.inventory-dialog-overlay {
+  padding: 12px !important;
+  box-sizing: border-box;
+}
+
+.inventory-dialog {
+  min-width: 0;
+  max-width: 100% !important;
+  max-height: calc(100vh - 24px) !important;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.inventory-dialog input {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.inventory-adjust-dialog {
+  overflow-y: auto;
+}
+
+.inventory-adjust-dialog > :last-child {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inventory-adjust-dialog > :last-child > button {
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  padding: 8px 12px !important;
+}
+
+.inventory-history-dialog {
+  height: min(820px, calc(100vh - 24px)) !important;
+}
+
+.inventory-history-dialog > :first-child {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.inventory-history-dialog > :first-child > button {
+  flex-shrink: 0;
+}
+
+.inventory-movements-scroll {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden !important;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.inventory-movements-table[data-all='true'] th:nth-child(1) {
+  width: 24%;
+}
+
+.inventory-movements-table[data-all='true'] th:nth-child(2) {
+  width: 18%;
+}
+
+.inventory-movements-table[data-all='true'] th:nth-child(3) {
+  width: 14%;
+}
+
+.inventory-movements-table[data-all='true'] th:nth-child(4) {
+  width: 9%;
+}
+
+.inventory-movements-table[data-all='true'] th:nth-child(5) {
+  width: 13%;
+}
+
+.inventory-movements-table[data-all='true'] th:nth-child(6) {
+  width: 22%;
+}
+
+.inventory-movements-table[data-all='false'] th:last-child {
+  width: 30%;
+}
+
+/* Short displays: keep the inventory list reachable. */
+
+@media (max-height: 820px) {
+  .inventory-responsive-page {
+    height: auto !important;
+    min-height: 100%;
+    overflow: visible !important;
+    grid-template-rows: auto auto auto auto !important;
+    align-content: start !important;
+    gap: 10px !important;
+  }
+
+  .inventory-responsive-page > .inventory-table-scroll {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .inventory-filter-card,
+  .inventory-analytics-card,
+  .inventory-table-scroll {
+    padding: 12px !important;
+  }
+
+  .inventory-stats-grid,
+  .inventory-analytics-grid {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(100%, 125px), 1fr)
+    ) !important;
+    gap: 8px !important;
+  }
+
+  .inventory-stat-card {
+    padding: 10px !important;
+    gap: 4px !important;
+  }
+
+  .inventory-stat-card > strong {
+    font-size: 18px !important;
+  }
+
+  .inventory-dialog-overlay {
+    padding: 8px !important;
+  }
+
+  .inventory-dialog {
+    max-height: calc(100vh - 16px) !important;
+    padding: 14px !important;
+  }
+
+  .inventory-history-dialog {
+    height: calc(100vh - 16px) !important;
+  }
+
+  .inventory-movements-table th,
+  .inventory-movements-table td {
+    padding: 8px 5px !important;
+    font-size: 12px;
+  }
+
+  .inventory-history-dialog > :last-child {
+    margin-top: 6px !important;
+  }
+}
+
+html[data-theme='light'] .inventory-dialog input {
+  color-scheme: light;
+}
+
+/* Inventory actions alignment fix */
+
+.inventory-responsive-table th:last-child {
+  text-align: center !important;
+}
+
+.inventory-responsive-table td:last-child {
+  text-align: center !important;
+}
+
+.inventory-responsive-table td:last-child > div {
+  justify-content: center !important;
+}
+
+.inventory-responsive-table td:last-child button {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: center;
+}
+
+@container inventory-table (max-width: 570px) {
+  .inventory-responsive-table td:last-child > div {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    align-items: stretch !important;
+  }
+
+  .inventory-responsive-table td:last-child button {
+    width: 100% !important;
+    min-width: 0 !important;
+    font-size: 12px !important;
+    padding: 6px 4px !important;
+    line-height: 1.35 !important;
+  }
+}
+
+@container inventory-table (max-width: 420px) {
+  .inventory-responsive-table td:last-child > div {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Inventory compact action buttons fix */
+
+.inventory-responsive-table td:last-child button {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+  line-height: 1.5 !important;
+  box-sizing: border-box;
+}
+
+@container inventory-table (max-width: 800px) {
+  .inventory-responsive-table td:last-child > div {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 6px !important;
+  }
+
+  .inventory-responsive-table td:last-child button {
+    width: 100% !important;
+    min-height: 34px;
+    height: auto !important;
+    padding: 6px 4px !important;
+  }
+}

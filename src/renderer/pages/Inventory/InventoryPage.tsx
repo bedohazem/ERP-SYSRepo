@@ -527,6 +527,7 @@ export default function InventoryPage() {
 
   return (
     <div
+      className="inventory-responsive-page"
       style={{
         display: 'grid',
         gap: '18px',
@@ -558,7 +559,7 @@ export default function InventoryPage() {
       )}
 
       <div
-        className="glass-card"
+        className="glass-card inventory-filter-card"
         style={{
           ...cardStyle,
           position: 'relative',
@@ -582,7 +583,10 @@ export default function InventoryPage() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div
+            className="inventory-toolbar-actions"
+            style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}
+          >
             <button
               type="button"
               onClick={() => {
@@ -645,6 +649,7 @@ export default function InventoryPage() {
         </div>
 
         <div
+          className="inventory-filter-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'minmax(260px, 1fr) 180px 220px',
@@ -699,6 +704,7 @@ export default function InventoryPage() {
 
             {statusFilterOpen && (
               <div
+                className="inventory-status-menu"
                 style={{
                   position: 'absolute',
                   top: 'calc(100% + 7px)',
@@ -831,6 +837,7 @@ export default function InventoryPage() {
       </div>
 
       <div
+        className="inventory-stats-grid"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
@@ -855,7 +862,7 @@ export default function InventoryPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card inventory-analytics-card"
         style={{
           padding: '14px',
 
@@ -891,6 +898,7 @@ export default function InventoryPage() {
         </div>
 
         <div
+          className="inventory-analytics-grid"
           style={{
             display: 'grid',
 
@@ -955,7 +963,7 @@ export default function InventoryPage() {
       </div>
 
       <div
-        className="glass-card table-scroll"
+        className="glass-card table-scroll inventory-table-scroll"
         style={{
           padding: '18px',
           borderRadius: '18px',
@@ -967,9 +975,10 @@ export default function InventoryPage() {
         }}
       >
         <table
+          className="inventory-responsive-table"
           style={{
             width: '100%',
-            minWidth: '980px',
+            minWidth: 0,
             borderCollapse: 'collapse',
             direction: 'rtl',
           }}
@@ -1129,8 +1138,14 @@ export default function InventoryPage() {
       </div>
 
       {adjustItem && canAdjustInventory && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalStyle}>
+        <div
+          className="theme-modal-overlay inventory-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card inventory-dialog inventory-adjust-dialog"
+            style={modalStyle}
+          >
             <h3 style={{ margin: '0 0 8px' }}>تسوية مخزون</h3>
 
             <p
@@ -1224,9 +1239,12 @@ export default function InventoryPage() {
       )}
 
       {(historyItem || showAllMovements) && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay inventory-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card inventory-dialog inventory-history-dialog"
             style={{
               ...modalStyle,
               width: '1100px',
@@ -1292,6 +1310,7 @@ export default function InventoryPage() {
             )}
 
             <div
+              className="inventory-movements-scroll"
               ref={movementsTableRef}
               style={{
                 overflow: 'auto',
@@ -1300,6 +1319,8 @@ export default function InventoryPage() {
               }}
             >
               <table
+                className="inventory-movements-table"
+                data-all={showAllMovements}
                 style={{
                   width: '100%',
                   borderCollapse: 'collapse',
@@ -1724,7 +1745,7 @@ function StatCard({
         : '#e5e7eb';
 
   return (
-    <div className="glass-card" style={statCardStyle}>
+    <div className="glass-card inventory-stat-card" style={statCardStyle}>
       <div style={{ color: '#94a3b8', fontWeight: 800 }}>{title}</div>
       <strong style={{ color, fontSize: '21px' }}>{value}</strong>
     </div>
