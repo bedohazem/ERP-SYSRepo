@@ -6933,3 +6933,457 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
     text-align: center;
   }
 }
+
+/* Purchase orders responsive polish */
+
+.purchase-orders-overlay {
+  padding: 12px !important;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.purchase-orders-panel {
+  width: min(1500px, 100%) !important;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  grid-template-columns: minmax(0, 1fr);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+  overscroll-behavior: contain;
+}
+
+.purchase-orders-panel div {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.purchase-orders-panel input:not([type='checkbox']),
+.purchase-orders-panel select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.purchase-orders-panel input:focus-visible,
+.purchase-orders-panel select:focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+.purchase-orders-panel input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.purchase-orders-panel button {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.purchase-orders-panel label {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.purchase-orders-panel h2,
+.purchase-orders-panel h3 {
+  overflow-wrap: anywhere;
+}
+
+.purchase-orders-panel > div:first-child > button {
+  flex-shrink: 0;
+}
+
+.purchase-orders-panel > div:nth-child(2) {
+  flex-wrap: wrap;
+}
+
+.purchase-orders-panel > div:nth-child(2) > button {
+  flex: 1 1 180px;
+}
+
+/* Table foundation. */
+
+.purchase-orders-table-wrap {
+  container-name: purchase-orders-table;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.purchase-orders-table {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+}
+
+.purchase-orders-table th,
+.purchase-orders-table td {
+  min-width: 0;
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.6;
+  text-align: center !important;
+  padding: 10px 7px !important;
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.purchase-orders-table td[data-column='product'],
+.purchase-orders-table th[data-column='product'],
+.purchase-orders-table td[data-column='supplier'],
+.purchase-orders-table th[data-column='supplier'],
+.purchase-orders-table td[data-column='notes'] {
+  text-align: right !important;
+}
+
+.purchase-orders-table td input[type='number'] {
+  width: 100% !important;
+  min-width: 0;
+  min-height: 42px;
+  text-align: center;
+  padding: 6px !important;
+  font-weight: 800;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-orders-table td[data-column='actions'] button {
+  width: 100%;
+  min-height: 38px;
+}
+
+.reorder-suggestions-table th[data-column='select'] {
+  width: 6%;
+}
+
+.reorder-suggestions-table th[data-column='product'] {
+  width: 20%;
+}
+
+.reorder-suggestions-table th[data-column='quantity'],
+.reorder-suggestions-table th[data-column='price'] {
+  width: 12%;
+}
+
+.reorder-suggestions-table th[data-column='reason'] {
+  width: 11%;
+}
+
+.purchase-orders-list-table th[data-column='supplier'] {
+  width: 17%;
+}
+
+.purchase-orders-list-table th[data-column='notes'] {
+  width: 19%;
+}
+
+.purchase-orders-list-table th[data-column='date'] {
+  width: 14%;
+}
+
+.purchase-order-detail-table th[data-column='product'] {
+  width: 46%;
+}
+
+.purchase-order-detail-table th[data-column='quantity'] {
+  width: 16%;
+}
+
+/* Reorder suggestions: compact layout only when needed. */
+
+@container purchase-orders-table (max-width: 1100px) {
+  .reorder-suggestions-table,
+  .reorder-suggestions-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .reorder-suggestions-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .reorder-suggestions-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'select product product product'
+      'stock minimum sold coverage'
+      'reason reason total total'
+      'quantity quantity price price';
+    gap: 8px;
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .reorder-suggestions-table tbody td {
+    display: block;
+    border-bottom: 0 !important;
+    padding: 6px !important;
+  }
+
+  .reorder-suggestions-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .reorder-suggestions-table td[data-column='select'] {
+    grid-area: select;
+    align-content: center;
+  }
+
+  .reorder-suggestions-table td[data-column='product'] {
+    grid-area: product;
+    align-content: center;
+  }
+
+  .reorder-suggestions-table td[data-column='stock'] {
+    grid-area: stock;
+  }
+
+  .reorder-suggestions-table td[data-column='minimum'] {
+    grid-area: minimum;
+  }
+
+  .reorder-suggestions-table td[data-column='sold'] {
+    grid-area: sold;
+  }
+
+  .reorder-suggestions-table td[data-column='coverage'] {
+    grid-area: coverage;
+  }
+
+  .reorder-suggestions-table td[data-column='reason'] {
+    grid-area: reason;
+  }
+
+  .reorder-suggestions-table td[data-column='quantity'] {
+    grid-area: quantity;
+  }
+
+  .reorder-suggestions-table td[data-column='price'] {
+    grid-area: price;
+  }
+
+  .reorder-suggestions-table td[data-column='total'] {
+    grid-area: total;
+    background: rgba(16, 185, 129, 0.07);
+    border-radius: 8px;
+  }
+}
+
+/* Purchase orders register. */
+
+@container purchase-orders-table (max-width: 950px) {
+  .purchase-orders-list-table,
+  .purchase-orders-list-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .purchase-orders-list-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .purchase-orders-list-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'id supplier supplier status'
+      'items total invoice date'
+      'notes notes notes actions';
+    gap: 8px;
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .purchase-orders-list-table tbody td {
+    display: block;
+    border-bottom: 0 !important;
+    padding: 6px !important;
+  }
+
+  .purchase-orders-list-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .purchase-orders-list-table td[data-column='id'] {
+    grid-area: id;
+  }
+
+  .purchase-orders-list-table td[data-column='supplier'] {
+    grid-area: supplier;
+  }
+
+  .purchase-orders-list-table td[data-column='status'] {
+    grid-area: status;
+  }
+
+  .purchase-orders-list-table td[data-column='items'] {
+    grid-area: items;
+  }
+
+  .purchase-orders-list-table td[data-column='total'] {
+    grid-area: total;
+  }
+
+  .purchase-orders-list-table td[data-column='notes'] {
+    grid-area: notes;
+    max-width: none !important;
+  }
+
+  .purchase-orders-list-table td[data-column='invoice'] {
+    grid-area: invoice;
+  }
+
+  .purchase-orders-list-table td[data-column='date'] {
+    grid-area: date;
+  }
+
+  .purchase-orders-list-table td[data-column='actions'] {
+    grid-area: actions;
+    align-content: end;
+  }
+
+  .purchase-orders-list-table td[data-column='actions']::before {
+    display: none;
+  }
+}
+
+/* Order details: keep the four-column table on normal screens. */
+
+@container purchase-orders-table (max-width: 600px) {
+  .purchase-order-detail-table,
+  .purchase-order-detail-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .purchase-order-detail-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .purchase-order-detail-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .purchase-order-detail-table tbody td {
+    display: block;
+    padding: 6px !important;
+    border-bottom: 0 !important;
+  }
+
+  .purchase-order-detail-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .purchase-order-detail-table td[data-column='product'],
+  .purchase-order-detail-table td[data-column='total'] {
+    grid-column: 1 / -1;
+  }
+
+  .purchase-order-detail-table td[data-column='total'] {
+    background: rgba(16, 185, 129, 0.07);
+    border-radius: 8px;
+  }
+}
+
+/* Narrow screens. */
+
+@container purchase-orders-table (max-width: 550px) {
+  .reorder-suggestions-table tbody > tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'select product'
+      'stock minimum'
+      'sold coverage'
+      'reason reason'
+      'quantity price'
+      'total total';
+  }
+
+  .purchase-orders-list-table tbody > tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'id status'
+      'supplier supplier'
+      'items total'
+      'invoice date'
+      'notes notes'
+      'actions actions';
+  }
+}
+
+@container purchase-orders-table (max-width: 1100px) {
+  .purchase-orders-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .purchase-orders-table td[colspan] {
+    grid-column: 1 / -1;
+    text-align: center !important;
+    padding: 24px !important;
+  }
+}
+
+@media (max-height: 750px) {
+  .purchase-orders-panel {
+    padding: 12px !important;
+    gap: 10px !important;
+  }
+
+  .purchase-orders-panel h2 {
+    font-size: 19px;
+  }
+
+  .purchase-orders-table tbody td {
+    padding: 7px 6px !important;
+  }
+}

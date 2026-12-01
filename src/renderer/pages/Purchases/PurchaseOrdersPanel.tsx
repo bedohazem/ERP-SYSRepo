@@ -998,10 +998,10 @@ export default function PurchaseOrdersPanel({
   }
 
   return (
-    <div style={overlayStyle}>
+    <div className="purchase-orders-overlay" style={overlayStyle}>
       {message && <div style={messageStyle}>{message}</div>}
 
-      <div className="glass-card" style={panelStyle}>
+      <div className="glass-card purchase-orders-panel" style={panelStyle}>
         <div
           style={{
             display: 'flex',
@@ -1236,29 +1236,52 @@ export default function PurchaseOrdersPanel({
               </div>
             </div>
 
-            <div style={tableWrapStyle}>
-              <table style={tableStyle}>
+            <div className="purchase-orders-table-wrap" style={tableWrapStyle}>
+              <table
+                className="purchase-orders-table reorder-suggestions-table"
+                style={tableStyle}
+              >
                 <thead>
                   <tr>
-                    <th style={thStyle}>اختيار</th>
+                    <th data-column="select" style={thStyle}>
+                      اختيار
+                    </th>
 
-                    <th style={thStyle}>الصنف</th>
+                    <th data-column="product" style={thStyle}>
+                      الصنف
+                    </th>
 
-                    <th style={thStyle}>المخزون</th>
+                    <th data-column="stock" style={thStyle}>
+                      المخزون
+                    </th>
 
-                    <th style={thStyle}>حد أدنى</th>
+                    <th data-column="minimum" style={thStyle}>
+                      حد أدنى
+                    </th>
 
-                    <th style={thStyle}>مباع 30 يوم</th>
+                    <th data-column="sold" style={thStyle}>
+                      مباع 30 يوم
+                    </th>
 
-                    <th style={thStyle}>التغطية الحالية</th>
+                    <th data-column="coverage" style={thStyle}>
+                      التغطية الحالية
+                    </th>
 
-                    <th style={thStyle}>السبب</th>
+                    <th data-column="reason" style={thStyle}>
+                      السبب
+                    </th>
 
-                    <th style={thStyle}>الكمية المقترحة</th>
+                    <th data-column="quantity" style={thStyle}>
+                      الكمية المقترحة
+                    </th>
 
-                    <th style={thStyle}>سعر الشراء</th>
+                    <th data-column="price" style={thStyle}>
+                      سعر الشراء
+                    </th>
 
-                    <th style={thStyle}>التكلفة</th>
+                    <th data-column="total" style={thStyle}>
+                      التكلفة
+                    </th>
                   </tr>
                 </thead>
 
@@ -1270,7 +1293,11 @@ export default function PurchaseOrdersPanel({
 
                     return (
                       <tr key={row.variant_id}>
-                        <td style={tdStyle}>
+                        <td
+                          data-column="select"
+                          data-label="اختيار"
+                          style={tdStyle}
+                        >
                           <input
                             type="checkbox"
                             checked={Boolean(selected[row.variant_id])}
@@ -1284,7 +1311,11 @@ export default function PurchaseOrdersPanel({
                           />
                         </td>
 
-                        <td style={tdStyle}>
+                        <td
+                          data-column="product"
+                          data-label="الصنف"
+                          style={tdStyle}
+                        >
                           <strong>{row.product_name}</strong>
 
                           <div style={mutedStyle}>
@@ -1293,21 +1324,53 @@ export default function PurchaseOrdersPanel({
                           </div>
                         </td>
 
-                        <td style={tdStyle}>{row.current_stock}</td>
+                        <td
+                          data-column="stock"
+                          data-label="المخزون"
+                          style={tdStyle}
+                        >
+                          {row.current_stock}
+                        </td>
 
-                        <td style={tdStyle}>{row.min_stock}</td>
+                        <td
+                          data-column="minimum"
+                          data-label="حد أدنى"
+                          style={tdStyle}
+                        >
+                          {row.min_stock}
+                        </td>
 
-                        <td style={tdStyle}>{row.sold_units_30d}</td>
+                        <td
+                          data-column="sold"
+                          data-label="مباع 30 يوم"
+                          style={tdStyle}
+                        >
+                          {row.sold_units_30d}
+                        </td>
 
-                        <td style={tdStyle}>
+                        <td
+                          data-column="coverage"
+                          data-label="التغطية الحالية"
+                          style={tdStyle}
+                        >
                           {row.coverage_days === null
                             ? '—'
                             : `${row.coverage_days} يوم`}
                         </td>
 
-                        <td style={tdStyle}>{reasonLabel(row.reason)}</td>
+                        <td
+                          data-column="reason"
+                          data-label="السبب"
+                          style={tdStyle}
+                        >
+                          {reasonLabel(row.reason)}
+                        </td>
 
-                        <td style={tdStyle}>
+                        <td
+                          data-column="quantity"
+                          data-label="الكمية المقترحة"
+                          style={tdStyle}
+                        >
                           <input
                             type="number"
                             min={1}
@@ -1323,7 +1386,11 @@ export default function PurchaseOrdersPanel({
                           />
                         </td>
 
-                        <td style={tdStyle}>
+                        <td
+                          data-column="price"
+                          data-label="سعر الشراء"
+                          style={tdStyle}
+                        >
                           <input
                             type="number"
                             min={0}
@@ -1340,6 +1407,8 @@ export default function PurchaseOrdersPanel({
                         </td>
 
                         <td
+                          data-column="total"
+                          data-label="التكلفة"
                           style={{
                             ...tdStyle,
 
@@ -1426,36 +1495,69 @@ export default function PurchaseOrdersPanel({
               )}
             </div>
 
-            <div style={tableWrapStyle}>
-              <table style={tableStyle}>
+            <div className="purchase-orders-table-wrap" style={tableWrapStyle}>
+              <table
+                className="purchase-orders-table purchase-orders-list-table"
+                style={tableStyle}
+              >
                 <thead>
                   <tr>
-                    <th style={thStyle}>رقم</th>
+                    <th data-column="id" style={thStyle}>
+                      رقم
+                    </th>
 
-                    <th style={thStyle}>المورد</th>
+                    <th data-column="supplier" style={thStyle}>
+                      المورد
+                    </th>
 
-                    <th style={thStyle}>الحالة</th>
+                    <th data-column="status" style={thStyle}>
+                      الحالة
+                    </th>
 
-                    <th style={thStyle}>الأصناف</th>
+                    <th data-column="items" style={thStyle}>
+                      الأصناف
+                    </th>
 
-                    <th style={thStyle}>الإجمالي</th>
-                    <th style={thStyle}>ملاحظات</th>
-                    <th style={thStyle}>فاتورة الشراء</th>
+                    <th data-column="total" style={thStyle}>
+                      الإجمالي
+                    </th>
+                    <th data-column="notes" style={thStyle}>
+                      ملاحظات
+                    </th>
+                    <th data-column="invoice" style={thStyle}>
+                      فاتورة الشراء
+                    </th>
 
-                    <th style={thStyle}>التاريخ</th>
+                    <th data-column="date" style={thStyle}>
+                      التاريخ
+                    </th>
 
-                    <th style={thStyle}>فتح</th>
+                    <th data-column="actions" style={thStyle}>
+                      فتح
+                    </th>
                   </tr>
                 </thead>
 
                 <tbody>
                   {orders.map((order) => (
                     <tr key={order.id}>
-                      <td style={tdStyle}>#{order.id}</td>
+                      <td data-column="id" data-label="رقم" style={tdStyle}>
+                        #{order.id}
+                      </td>
 
-                      <td style={tdStyle}>{order.supplier_name}</td>
+                      <td
+                        data-column="supplier"
+                        data-label="المورد"
+                        style={tdStyle}
+                      >
+                        {order.supplier_name}
+                      </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="status"
+                        data-label="الحالة"
+                        style={tdStyle}
+                      >
                         <strong
                           style={{
                             color: statusColor(order.status),
@@ -1465,10 +1567,24 @@ export default function PurchaseOrdersPanel({
                         </strong>
                       </td>
 
-                      <td style={tdStyle}>{order.items_count}</td>
-
-                      <td style={tdStyle}>{money(order.total_amount)}</td>
                       <td
+                        data-column="items"
+                        data-label="الأصناف"
+                        style={tdStyle}
+                      >
+                        {order.items_count}
+                      </td>
+
+                      <td
+                        data-column="total"
+                        data-label="الإجمالي"
+                        style={tdStyle}
+                      >
+                        {money(order.total_amount)}
+                      </td>
+                      <td
+                        data-column="notes"
+                        data-label="ملاحظات"
                         style={{
                           ...tdStyle,
                           maxWidth: '260px',
@@ -1479,13 +1595,27 @@ export default function PurchaseOrdersPanel({
                       >
                         {order.notes?.trim() || '—'}
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="invoice"
+                        data-label="فاتورة الشراء"
+                        style={tdStyle}
+                      >
                         {order.purchase_id ? `#${order.purchase_id}` : '—'}
                       </td>
 
-                      <td style={tdStyle}>{order.created_at}</td>
+                      <td
+                        data-column="date"
+                        data-label="التاريخ"
+                        style={tdStyle}
+                      >
+                        {order.created_at}
+                      </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="actions"
+                        data-label="فتح"
+                        style={tdStyle}
+                      >
                         <button
                           type="button"
                           onClick={() => void openOrder(order.id)}
@@ -1606,24 +1736,39 @@ export default function PurchaseOrdersPanel({
               </div>
             )}
 
-            <div style={tableWrapStyle}>
-              <table style={tableStyle}>
+            <div className="purchase-orders-table-wrap" style={tableWrapStyle}>
+              <table
+                className="purchase-orders-table purchase-order-detail-table"
+                style={tableStyle}
+              >
                 <thead>
                   <tr>
-                    <th style={thStyle}>الصنف</th>
+                    <th data-column="product" style={thStyle}>
+                      الصنف
+                    </th>
 
-                    <th style={thStyle}>الكمية</th>
+                    <th data-column="quantity" style={thStyle}>
+                      الكمية
+                    </th>
 
-                    <th style={thStyle}>سعر الشراء</th>
+                    <th data-column="price" style={thStyle}>
+                      سعر الشراء
+                    </th>
 
-                    <th style={thStyle}>الإجمالي</th>
+                    <th data-column="total" style={thStyle}>
+                      الإجمالي
+                    </th>
                   </tr>
                 </thead>
 
                 <tbody>
                   {detailItems.map((item, index) => (
                     <tr key={item.variant_id}>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="product"
+                        data-label="الصنف"
+                        style={tdStyle}
+                      >
                         <strong>
                           {item.current_product_name ?? item.product_name}
                         </strong>
@@ -1657,7 +1802,11 @@ export default function PurchaseOrdersPanel({
                         )}
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="quantity"
+                        data-label="الكمية"
+                        style={tdStyle}
+                      >
                         {detail.order.status === 'draft' ? (
                           <input
                             type="number"
@@ -1683,7 +1832,11 @@ export default function PurchaseOrdersPanel({
                         )}
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="price"
+                        data-label="سعر الشراء"
+                        style={tdStyle}
+                      >
                         {detail.order.status === 'draft' ? (
                           <input
                             type="number"
@@ -1710,6 +1863,8 @@ export default function PurchaseOrdersPanel({
                       </td>
 
                       <td
+                        data-column="total"
+                        data-label="الإجمالي"
                         style={{
                           ...tdStyle,
 
@@ -2072,9 +2227,9 @@ const overlayStyle: CSSProperties = {
 };
 
 const panelStyle: CSSProperties = {
-  width: 'min(1500px, 98vw)',
+  width: 'min(1500px, 100%)',
 
-  height: 'min(900px, 94vh)',
+  maxHeight: 'min(900px, calc(100vh - 24px))',
 
   overflowY: 'auto',
 
@@ -2118,7 +2273,7 @@ const messageStyle: CSSProperties = {
 const filtersStyle: CSSProperties = {
   display: 'grid',
 
-  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
 
   gap: '10px',
 
@@ -2166,13 +2321,13 @@ const inputStyle: CSSProperties = {
 const numberInputStyle: CSSProperties = {
   ...inputStyle,
 
-  width: '105px',
+  width: '100%',
 
   textAlign: 'center',
 };
 
 const tableWrapStyle: CSSProperties = {
-  overflowX: 'auto',
+  overflowX: 'visible',
 
   border: '1px solid rgba(255,255,255,0.07)',
 
@@ -2182,7 +2337,7 @@ const tableWrapStyle: CSSProperties = {
 const tableStyle: CSSProperties = {
   width: '100%',
 
-  minWidth: '1050px',
+  minWidth: 0,
 
   borderCollapse: 'collapse',
 
