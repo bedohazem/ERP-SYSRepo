@@ -605,6 +605,7 @@ export default function LiabilitiesPage() {
 
   return (
     <div
+      className="liabilities-responsive-page"
       style={{
         display: 'grid',
         gap: '12px',
@@ -653,7 +654,7 @@ export default function LiabilitiesPage() {
       )}
 
       <section
-        className="glass-card"
+        className="glass-card liabilities-summary-card"
         style={{
           padding: '14px',
           display: 'grid',
@@ -676,6 +677,7 @@ export default function LiabilitiesPage() {
         </div>
 
         <div
+          className="liabilities-summary-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(5, minmax(150px, 1fr))',
@@ -701,7 +703,7 @@ export default function LiabilitiesPage() {
       </section>
 
       <section
-        className="glass-card"
+        className="glass-card liabilities-form-card"
         style={{
           padding: '14px',
           display: 'grid',
@@ -712,6 +714,7 @@ export default function LiabilitiesPage() {
         <h3 style={{ margin: 0 }}>إضافة التزام جديد</h3>
 
         <div
+          className="liabilities-entry-fields"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(4, 1fr)',
@@ -812,7 +815,7 @@ export default function LiabilitiesPage() {
       </section>
 
       <section
-        className="glass-card"
+        className="glass-card liabilities-register-card"
         style={{
           padding: '14px',
           display: 'grid',
@@ -823,7 +826,10 @@ export default function LiabilitiesPage() {
           gridTemplateRows: 'auto minmax(0, 1fr) auto',
         }}
       >
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+        <div
+          className="liabilities-register-filters"
+          style={{ display: 'flex', gap: '10px', alignItems: 'center' }}
+        >
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -861,24 +867,25 @@ export default function LiabilitiesPage() {
           }}
         >
           <table
+            className="liabilities-responsive-table"
             style={{
               width: '100%',
               borderCollapse: 'collapse',
-              minWidth: '1050px',
+              minWidth: 0,
             }}
           >
             <thead>
               <tr>
-                <Th>#</Th>
-                <Th>الجهة</Th>
-                <Th>الالتزام</Th>
-                <Th>التصنيف</Th>
-                <Th>الإجمالي</Th>
-                <Th>المدفوع</Th>
-                <Th>المتبقي</Th>
-                <Th>الحالة</Th>
-                <Th>الاستحقاق</Th>
-                <Th>إجراءات</Th>
+                <Th column="id">#</Th>
+                <Th column="party">الجهة</Th>
+                <Th column="title">الالتزام</Th>
+                <Th column="category">التصنيف</Th>
+                <Th column="total">الإجمالي</Th>
+                <Th column="paid">المدفوع</Th>
+                <Th column="remaining">المتبقي</Th>
+                <Th column="status">الحالة</Th>
+                <Th column="due">الاستحقاق</Th>
+                <Th column="actions">إجراءات</Th>
               </tr>
             </thead>
 
@@ -888,9 +895,13 @@ export default function LiabilitiesPage() {
                   key={item.id}
                   style={{ borderTop: '1px solid rgba(148,163,184,0.16)' }}
                 >
-                  <Td>#{item.id}</Td>
-                  <Td>{item.party_name}</Td>
-                  <Td>
+                  <Td column="id" label="#">
+                    #{item.id}
+                  </Td>
+                  <Td column="party" label="الجهة">
+                    {item.party_name}
+                  </Td>
+                  <Td column="title" label="الالتزام">
                     <strong>{item.title}</strong>
                     {item.notes ? (
                       <div
@@ -904,10 +915,16 @@ export default function LiabilitiesPage() {
                       </div>
                     ) : null}
                   </Td>
-                  <Td>{item.category || '—'}</Td>
-                  <Td>{money(item.total_amount)}</Td>
-                  <Td>{money(item.paid_amount)}</Td>
-                  <Td>
+                  <Td column="category" label="التصنيف">
+                    {item.category || '—'}
+                  </Td>
+                  <Td column="total" label="الإجمالي">
+                    {money(item.total_amount)}
+                  </Td>
+                  <Td column="paid" label="المدفوع">
+                    {money(item.paid_amount)}
+                  </Td>
+                  <Td column="remaining" label="المتبقي">
                     <strong
                       style={{
                         color:
@@ -919,7 +936,7 @@ export default function LiabilitiesPage() {
                       {money(item.remaining_amount)}
                     </strong>
                   </Td>
-                  <Td>
+                  <Td column="status" label="الحالة">
                     <span
                       style={{
                         padding: '6px 10px',
@@ -942,8 +959,10 @@ export default function LiabilitiesPage() {
                       {getStatusLabel(item.status)}
                     </span>
                   </Td>
-                  <Td>{item.due_date || '—'}</Td>
-                  <Td>
+                  <Td column="due" label="الاستحقاق">
+                    {item.due_date || '—'}
+                  </Td>
+                  <Td column="actions" label="إجراءات">
                     <div
                       style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
                     >
@@ -1030,8 +1049,14 @@ export default function LiabilitiesPage() {
       </section>
 
       {editTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalStyle}>
+        <div
+          className="theme-modal-overlay liability-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card liability-responsive-dialog liability-edit-dialog"
+            style={modalStyle}
+          >
             <h3 style={{ margin: 0 }}>تعديل الالتزام</h3>
 
             <input
@@ -1164,8 +1189,14 @@ export default function LiabilitiesPage() {
       )}
 
       {paymentTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalStyle}>
+        <div
+          className="theme-modal-overlay liability-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card liability-responsive-dialog liability-payment-dialog"
+            style={modalStyle}
+          >
             <h3 style={{ margin: 0 }}>تسجيل دفعة</h3>
 
             <p style={{ margin: '8px 0 0', color: '#94a3b8', lineHeight: 1.8 }}>
@@ -1229,12 +1260,16 @@ export default function LiabilitiesPage() {
       )}
 
       {statementData && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay liability-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card liability-responsive-dialog liability-statement-dialog"
             style={{ ...modalStyle, width: '760px' }}
           >
             <button
+              className="liability-statement-close"
               type="button"
               onClick={() => setStatementData(null)}
               style={closeButtonStyle}
@@ -1245,6 +1280,7 @@ export default function LiabilitiesPage() {
             <h3 style={{ margin: 0 }}>كشف حساب الالتزام</h3>
 
             <div
+              className="liability-statement-summary"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(3, 1fr)',
@@ -1270,6 +1306,7 @@ export default function LiabilitiesPage() {
             <div style={{ display: 'grid', gap: '8px' }}>
               {statementPaymentsPageRows.map((payment) => (
                 <div
+                  className="liability-statement-payment"
                   key={payment.id}
                   style={{
                     padding: '12px',
@@ -1442,8 +1479,14 @@ export default function LiabilitiesPage() {
       )}
 
       {cancelTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalStyle}>
+        <div
+          className="theme-modal-overlay liability-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card liability-responsive-dialog liability-cancel-dialog"
+            style={modalStyle}
+          >
             <h3 style={{ margin: 0, color: '#ef4444' }}>
               تأكيد إلغاء الالتزام
             </h3>
@@ -1488,8 +1531,14 @@ export default function LiabilitiesPage() {
       )}
 
       {editPaymentTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalStyle}>
+        <div
+          className="theme-modal-overlay liability-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card liability-responsive-dialog liability-payment-edit-dialog"
+            style={modalStyle}
+          >
             <h3 style={{ margin: 0 }}>تعديل دفعة الالتزام</h3>
 
             <p
@@ -1619,6 +1668,7 @@ function SummaryCard({
 }) {
   return (
     <div
+      className="liability-metric-card"
       style={{
         padding: '12px',
         borderRadius: '16px',
@@ -1641,9 +1691,16 @@ function SummaryCard({
   );
 }
 
-function Th({ children }: { children: React.ReactNode }) {
+function Th({
+  children,
+  column,
+}: {
+  children: React.ReactNode;
+  column: string;
+}) {
   return (
     <th
+      data-column={column}
       style={{
         padding: '12px',
         textAlign: 'right',
@@ -1656,9 +1713,21 @@ function Th({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Td({ children }: { children: React.ReactNode }) {
+function Td({
+  children,
+  column,
+  label,
+}: {
+  children: React.ReactNode;
+  column: string;
+  label: string;
+}) {
   return (
-    <td style={{ padding: '12px', verticalAlign: 'middle', fontWeight: 700 }}>
+    <td
+      data-column={column}
+      data-label={label}
+      style={{ padding: '12px', verticalAlign: 'middle', fontWeight: 700 }}
+    >
       {children}
     </td>
   );

@@ -10095,3 +10095,627 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
     padding-top: 8px !important;
   }
 }
+
+/* Liabilities responsive polish */
+
+.liabilities-responsive-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.liabilities-responsive-page > section {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.liabilities-summary-card {
+  container-name: liabilities-summary;
+  container-type: inline-size;
+}
+
+/* Summary cards. */
+
+.liabilities-summary-grid {
+  min-width: 0;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+
+.liability-metric-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+
+.liability-metric-card > span {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.liability-metric-card > strong {
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+@container liabilities-summary (max-width: 850px) {
+  .liabilities-summary-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .liabilities-summary-grid > div {
+    grid-column: span 2;
+  }
+
+  .liabilities-summary-grid > div:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
+@container liabilities-summary (max-width: 460px) {
+  .liabilities-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .liabilities-summary-grid > div {
+    grid-column: span 1 !important;
+  }
+
+  .liabilities-summary-grid > div:first-child {
+    grid-column: 1 / -1 !important;
+  }
+}
+
+/* Entry form. */
+
+.liabilities-entry-fields {
+  min-width: 0;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 210px), 1fr)
+  ) !important;
+}
+
+.liabilities-responsive-page :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.liabilities-entry-fields > :is(input, select) {
+  width: 100%;
+}
+
+.liabilities-responsive-page :is(input, select, textarea):focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+.liabilities-responsive-page button {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.liabilities-form-card > button {
+  min-height: 42px;
+}
+
+.liabilities-form-card {
+  container-name: liabilities-form;
+  container-type: inline-size;
+}
+
+@container liabilities-form (max-width: 650px) {
+  .liabilities-entry-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .liabilities-entry-fields > input:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container liabilities-form (max-width: 360px) {
+  .liabilities-entry-fields {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .liabilities-form-card > button {
+    width: 100% !important;
+  }
+}
+
+/* Register filters. */
+
+.liabilities-register-card {
+  container-name: liabilities-register;
+  container-type: inline-size;
+}
+
+.liabilities-register-filters {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.liabilities-register-filters > input {
+  flex: 1 1 220px !important;
+}
+
+.liabilities-register-filters > select {
+  flex: 0 1 180px;
+}
+
+.liabilities-register-filters > button {
+  min-height: 44px;
+}
+
+@container liabilities-register (max-width: 650px) {
+  .liabilities-register-filters {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px !important;
+  }
+
+  .liabilities-register-filters > input {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .liabilities-register-filters > select {
+    width: 100% !important;
+  }
+}
+
+/* Liability register. */
+
+.liabilities-responsive-page .liabilities-body-scroll {
+  container-name: liabilities-table;
+  container-type: inline-size;
+  min-width: 0;
+  width: 100%;
+  overflow-x: hidden !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+}
+
+.liabilities-responsive-page .liabilities-body-scroll::-webkit-scrollbar {
+  display: block !important;
+  width: 6px;
+}
+
+.liabilities-responsive-table {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+  direction: rtl;
+}
+
+.liabilities-responsive-table th,
+.liabilities-responsive-table td {
+  min-width: 0;
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center !important;
+  vertical-align: middle;
+  padding: 10px 7px !important;
+}
+
+.liabilities-responsive-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.liabilities-responsive-table
+  :is([data-column='party'], [data-column='title']) {
+  text-align: right !important;
+}
+
+.liabilities-responsive-table th[data-column='id'] {
+  width: 5%;
+}
+
+.liabilities-responsive-table th[data-column='party'] {
+  width: 11%;
+}
+
+.liabilities-responsive-table th[data-column='title'] {
+  width: 15%;
+}
+
+.liabilities-responsive-table th[data-column='category'] {
+  width: 9%;
+}
+
+.liabilities-responsive-table th[data-column='total'] {
+  width: 9%;
+}
+
+.liabilities-responsive-table th[data-column='paid'] {
+  width: 9%;
+}
+
+.liabilities-responsive-table th[data-column='remaining'] {
+  width: 9%;
+}
+
+.liabilities-responsive-table th[data-column='status'] {
+  width: 8%;
+}
+
+.liabilities-responsive-table th[data-column='due'] {
+  width: 10%;
+}
+
+.liabilities-responsive-table th[data-column='actions'] {
+  width: 15%;
+}
+
+.liabilities-responsive-table td[data-column='status'] > span {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 5px 7px !important;
+}
+
+.liabilities-responsive-table td[data-column='actions'] > div {
+  justify-content: center;
+  min-width: 0;
+  gap: 6px !important;
+}
+
+.liabilities-responsive-table td[data-column='actions'] button {
+  flex: 1 1 55px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 7px 6px !important;
+  font-size: 12px;
+}
+
+.app-main-scroll:not([data-page-sticky-enabled='false'])
+  .liabilities-responsive-table
+  thead
+  th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Compact liability records. */
+
+@container liabilities-table (max-width: 1150px) {
+  .liabilities-responsive-table,
+  .liabilities-responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .liabilities-responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .liabilities-responsive-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'title title party id'
+      'total paid remaining status'
+      'category category due due'
+      'actions actions actions actions';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .liabilities-responsive-table tbody td {
+    display: block;
+    border-bottom: 0;
+    padding: 7px !important;
+  }
+
+  .liabilities-responsive-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .liabilities-responsive-table td[data-column='id'] {
+    grid-area: id;
+  }
+
+  .liabilities-responsive-table td[data-column='party'] {
+    grid-area: party;
+  }
+
+  .liabilities-responsive-table td[data-column='title'] {
+    grid-area: title;
+  }
+
+  .liabilities-responsive-table td[data-column='category'] {
+    grid-area: category;
+  }
+
+  .liabilities-responsive-table td[data-column='total'] {
+    grid-area: total;
+  }
+
+  .liabilities-responsive-table td[data-column='paid'] {
+    grid-area: paid;
+  }
+
+  .liabilities-responsive-table td[data-column='remaining'] {
+    grid-area: remaining;
+  }
+
+  .liabilities-responsive-table td[data-column='status'] {
+    grid-area: status;
+  }
+
+  .liabilities-responsive-table td[data-column='due'] {
+    grid-area: due;
+  }
+
+  .liabilities-responsive-table td[data-column='actions'] {
+    grid-area: actions;
+  }
+
+  .liabilities-responsive-table td[data-column='remaining'] {
+    background: rgba(148, 163, 184, 0.07);
+    border-radius: 8px;
+  }
+
+  .liabilities-responsive-table td[data-column='actions'] {
+    border-top: 1px solid var(--border);
+  }
+
+  .liabilities-responsive-table td[data-column='actions']::before {
+    display: none;
+  }
+
+  .liabilities-responsive-table td[data-column='actions'] button {
+    flex: 1 1 100px;
+    min-height: 38px;
+  }
+
+  .liabilities-responsive-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .liabilities-responsive-table td[colspan] {
+    grid-column: 1 / -1;
+    padding: 24px !important;
+    text-align: center !important;
+  }
+}
+
+@container liabilities-table (max-width: 650px) {
+  .liabilities-responsive-table tbody > tr:not(:has(> td[colspan])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'title title'
+      'party id'
+      'total paid'
+      'remaining status'
+      'category due'
+      'actions actions';
+    padding: 10px;
+    gap: 6px;
+  }
+}
+
+/* All liability dialogs. */
+
+.liabilities-responsive-page
+  :is(.liability-dialog-overlay, .invoice-dialog-overlay) {
+  padding: 12px !important;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.liabilities-responsive-page
+  :is(.liability-responsive-dialog, .invoice-cancel-dialog) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100% !important;
+  max-height: calc(100vh - 24px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+  overflow-wrap: anywhere;
+}
+
+.liability-responsive-dialog {
+  width: min(520px, 100%) !important;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  direction: rtl;
+}
+
+.liability-responsive-dialog > :is(input, select, textarea) {
+  width: 100%;
+}
+
+.liability-responsive-dialog > div {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.liability-responsive-dialog > div:last-child,
+.liabilities-responsive-page .invoice-cancel-dialog > div:last-child {
+  flex-wrap: wrap;
+}
+
+.liability-responsive-dialog > div:last-child > button,
+.liabilities-responsive-page .invoice-cancel-dialog > div:last-child > button {
+  flex: 1 1 120px;
+  min-height: 42px;
+  height: auto !important;
+  padding: 8px 12px !important;
+}
+
+/* Wider two-column liability editor. */
+
+.liabilities-responsive-page .liability-edit-dialog {
+  width: min(720px, 100%) !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.liability-edit-dialog > h3,
+.liability-edit-dialog > div,
+.liability-edit-dialog > input[type='password'] {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 560px) {
+  .liabilities-responsive-page .liability-edit-dialog {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Statement and payment history. */
+
+.liabilities-responsive-page .liability-statement-dialog {
+  width: min(900px, 100%) !important;
+  container-name: liability-statement;
+  container-type: inline-size;
+}
+
+.liability-statement-close {
+  justify-self: end;
+  position: static !important;
+}
+
+.liability-statement-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+.liability-statement-payment {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.liability-statement-payment > div {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.liability-statement-payment > span {
+  line-height: 1.7;
+}
+
+.liability-statement-payment > div:last-child > div {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.liability-statement-payment button {
+  min-height: 36px;
+  height: auto !important;
+  padding: 7px 10px !important;
+}
+
+@container liability-statement (max-width: 480px) {
+  .liability-statement-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .liability-statement-summary > div:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .liability-statement-payment > div:last-child > div {
+    flex: 1 1 100%;
+  }
+
+  .liability-statement-payment button {
+    flex: 1 1 120px;
+    min-height: 40px;
+  }
+}
+
+/* Whole-page scrolling on shorter displays. */
+
+@media (max-height: 900px), (max-width: 1200px) {
+  .liabilities-responsive-page {
+    height: auto !important;
+    min-height: 100%;
+    overflow: visible !important;
+    grid-template-rows: none !important;
+    align-content: start;
+  }
+
+  .liabilities-responsive-page .liabilities-register-card {
+    height: auto !important;
+    overflow: visible !important;
+    grid-template-rows: none !important;
+  }
+
+  .liabilities-responsive-page .liabilities-body-scroll {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
+
+.app-main-scroll[data-page-sticky-enabled='false']
+  .liabilities-responsive-page
+  .liabilities-body-scroll {
+  height: auto !important;
+  overflow: visible !important;
+}
+
+@media (max-height: 750px) {
+  .liabilities-responsive-page > section {
+    padding: 10px !important;
+    gap: 8px !important;
+  }
+
+  .liability-metric-card {
+    padding: 8px 10px !important;
+    gap: 5px !important;
+  }
+
+  .liability-metric-card > strong {
+    font-size: 16px !important;
+  }
+
+  .liabilities-responsive-page
+    :is(.liability-responsive-dialog, .invoice-cancel-dialog) {
+    padding: 14px !important;
+    gap: 10px !important;
+  }
+}
