@@ -1062,6 +1062,7 @@ export default function CashPage() {
 
   return (
     <div
+      className="cash-responsive-page"
       style={{
         display: 'grid',
         gap: '12px',
@@ -1118,6 +1119,7 @@ export default function CashPage() {
       )}
 
       <div
+        className="cash-account-balances"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
@@ -1148,6 +1150,7 @@ export default function CashPage() {
       </div>
 
       <div
+        className="cash-summary-toolbar"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -1157,6 +1160,7 @@ export default function CashPage() {
         }}
       >
         <div
+          className="cash-filter-summary"
           style={{
             display: 'flex',
             gap: '8px',
@@ -1189,6 +1193,7 @@ export default function CashPage() {
         </div>
 
         <div
+          className="cash-toolbar-actions"
           style={{
             display: 'flex',
             gap: '8px',
@@ -1232,7 +1237,7 @@ export default function CashPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card cash-filter-card"
         style={{
           padding: '8px 10px',
           borderRadius: '14px',
@@ -1346,7 +1351,10 @@ export default function CashPage() {
           <span>إظهار الحركات المصححة</span>
         </label>
 
-        <div style={{ display: 'flex', gap: '6px' }}>
+        <div
+          className="cash-filter-actions"
+          style={{ display: 'flex', gap: '6px' }}
+        >
           {hasCashFilters && (
             <button
               type="button"
@@ -1390,7 +1398,7 @@ export default function CashPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card cash-movements-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
@@ -1424,24 +1432,43 @@ export default function CashPage() {
           }}
         >
           <table
+            className="cash-responsive-table"
             style={{
               width: '100%',
-              minWidth: '1150px',
+              minWidth: 0,
               borderCollapse: 'collapse',
               direction: 'rtl',
             }}
           >
             <thead>
               <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                <th style={thStyle}>النوع</th>
-                <th style={thStyle}>الحركة</th>
-                <th style={thStyle}>المبلغ</th>
-                <th style={thStyle}>الحساب المالي</th>
-                <th style={thStyle}>ملاحظات</th>
-                <th style={thStyle}>المستخدم</th>
-                <th style={thStyle}>التاريخ</th>
-                <th style={thStyle}>الحالة</th>
-                <th style={thStyle}>إجراءات</th>
+                <th data-column="type" style={thStyle}>
+                  النوع
+                </th>
+                <th data-column="direction" style={thStyle}>
+                  الحركة
+                </th>
+                <th data-column="amount" style={thStyle}>
+                  المبلغ
+                </th>
+                <th data-column="account" style={thStyle}>
+                  الحساب المالي
+                </th>
+                <th data-column="notes" style={thStyle}>
+                  ملاحظات
+                </th>
+                <th data-column="user" style={thStyle}>
+                  المستخدم
+                </th>
+                <th data-column="date" style={thStyle}>
+                  التاريخ
+                </th>
+                <th data-column="status" style={thStyle}>
+                  الحالة
+                </th>
+                <th data-column="actions" style={thStyle}>
+                  إجراءات
+                </th>
               </tr>
             </thead>
 
@@ -1466,6 +1493,8 @@ export default function CashPage() {
                     style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                   >
                     <td
+                      data-column="type"
+                      data-label="النوع"
                       style={{
                         ...tdStyle,
                         fontWeight: 800,
@@ -1474,7 +1503,11 @@ export default function CashPage() {
                       {getTypeLabel(item.type)}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="direction"
+                      data-label="الحركة"
+                      style={tdStyle}
+                    >
                       <span
                         style={{
                           display: 'inline-flex',
@@ -1500,6 +1533,8 @@ export default function CashPage() {
                     </td>
 
                     <td
+                      data-column="amount"
+                      data-label="المبلغ"
                       style={{
                         ...tdStyle,
                         fontWeight: 900,
@@ -1509,17 +1544,39 @@ export default function CashPage() {
                       {money(item.amount)}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="account"
+                      data-label="الحساب المالي"
+                      style={tdStyle}
+                    >
                       {getPaymentMethodLabel(item.payment_method)}
                     </td>
-                    <td style={tdStyle}>
+                    <td
+                      data-column="notes"
+                      data-label="ملاحظات"
+                      style={tdStyle}
+                    >
                       {item.display_notes || item.notes || '—'}
                     </td>
-                    <td style={tdStyle}>{item.created_by_name || '—'}</td>
-                    <td style={{ ...tdStyle, color: '#94a3b8' }}>
+                    <td
+                      data-column="user"
+                      data-label="المستخدم"
+                      style={tdStyle}
+                    >
+                      {item.created_by_name || '—'}
+                    </td>
+                    <td
+                      data-column="date"
+                      data-label="التاريخ"
+                      style={{ ...tdStyle, color: '#94a3b8' }}
+                    >
                       {formatDate(item.created_at)}
                     </td>
-                    <td style={tdStyle}>
+                    <td
+                      data-column="status"
+                      data-label="الحالة"
+                      style={tdStyle}
+                    >
                       {item.cancelled_at ? (
                         <div style={{ display: 'grid', gap: '4px' }}>
                           <strong
@@ -1555,7 +1612,11 @@ export default function CashPage() {
                       )}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="actions"
+                      data-label="إجراءات"
+                      style={tdStyle}
+                    >
                       {isAdmin && canManageCashMovement(item) ? (
                         <div
                           style={{
@@ -1659,8 +1720,14 @@ export default function CashPage() {
       </div>
 
       {manualModalOpen && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalCardStyle}>
+        <div
+          className="theme-modal-overlay cash-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card cash-responsive-dialog cash-entry-dialog"
+            style={modalCardStyle}
+          >
             <div style={modalHeaderStyle}>
               <h3 style={{ margin: 0 }}>إضافة حركة يدوية</h3>
               <button
@@ -1740,8 +1807,14 @@ export default function CashPage() {
       )}
 
       {transferModalOpen && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalCardStyle}>
+        <div
+          className="theme-modal-overlay cash-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card cash-responsive-dialog cash-entry-dialog"
+            style={modalCardStyle}
+          >
             <div style={modalHeaderStyle}>
               <h3 style={{ margin: 0 }}>نقل فلوس بين الحسابات</h3>
 
@@ -1848,13 +1921,16 @@ export default function CashPage() {
 
       {editMovementTarget && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay cash-dialog-overlay"
           style={{
             ...modalOverlayStyle,
             zIndex: 1000000,
           }}
         >
-          <div className="theme-modal-card" style={modalStyle}>
+          <div
+            className="theme-modal-card cash-responsive-dialog cash-edit-dialog"
+            style={modalStyle}
+          >
             <h3 style={{ margin: 0 }}>
               {editMovementTarget.type === 'transfer'
                 ? 'تعديل التحويل'
@@ -2044,7 +2120,7 @@ function SummaryCard({
 }) {
   return (
     <div
-      className="glass-card"
+      className="glass-card cash-summary-card"
       style={{
         width: compact ? '260px' : 'auto',
         minWidth: compact ? '220px' : undefined,
