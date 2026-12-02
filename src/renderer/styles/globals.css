@@ -10719,3 +10719,1617 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
     gap: 10px !important;
   }
 }
+
+/* Shift management responsive polish */
+
+.shifts-responsive-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  container-name: shifts-page;
+  container-type: inline-size;
+}
+
+.shifts-responsive-page > section {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Current shift and summary cards. */
+
+.shifts-summary-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  align-items: stretch;
+}
+
+.shifts-summary-grid > * {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.shift-summary-card {
+  height: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+
+.shift-summary-card > strong {
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.shift-summary-card > div {
+  line-height: 1.6;
+}
+
+.shift-current-info-grid {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 170px), 1fr)
+  ) !important;
+}
+
+.shift-current-info-grid > div {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+@container shifts-page (max-width: 950px) {
+  .shifts-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@container shifts-page (max-width: 650px) {
+  .shift-summary-card {
+    padding: 10px 12px !important;
+    gap: 5px !important;
+  }
+
+  .shift-summary-card > strong {
+    font-size: 19px !important;
+  }
+
+  .shift-current-info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+}
+
+/* Variance filters. */
+
+#cash-shift-variances {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  container-name: shift-variances;
+  container-type: inline-size;
+}
+
+.shift-variance-filters {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.shift-variance-filters > label {
+  min-width: 0;
+  flex: 1 1 145px;
+}
+
+.shift-variance-filters > button {
+  min-height: 42px;
+  white-space: normal;
+}
+
+.shift-variance-filters input,
+.shift-variance-filters select,
+.shift-variance-dialog input,
+.shift-variance-dialog select,
+.shift-variance-dialog textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@container shift-variances (max-width: 1050px) {
+  .shift-variance-filters {
+    display: grid !important;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    gap: 8px !important;
+  }
+}
+
+@container shift-variances (max-width: 600px) {
+  .shift-variance-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Variance register. */
+
+.shift-variance-table-wrap {
+  container-name: shift-variance-table;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: visible !important;
+}
+
+.shift-variance-responsive-table {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+}
+
+.shift-variance-responsive-table th,
+.shift-variance-responsive-table td {
+  min-width: 0;
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: center !important;
+  vertical-align: middle;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 10px 7px !important;
+}
+
+.shift-variance-responsive-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.shift-variance-responsive-table [data-column='resolution'] {
+  text-align: right !important;
+}
+
+.shift-variance-responsive-table td > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shift-variance-responsive-table th[data-column='shift'] {
+  width: 7%;
+}
+
+.shift-variance-responsive-table th[data-column='cashier'] {
+  width: 12%;
+}
+
+.shift-variance-responsive-table th[data-column='stage'] {
+  width: 9%;
+}
+
+.shift-variance-responsive-table th[data-column='kind'] {
+  width: 8%;
+}
+
+.shift-variance-responsive-table th[data-column='amount'] {
+  width: 10%;
+}
+
+.shift-variance-responsive-table th[data-column='date'] {
+  width: 12%;
+}
+
+.shift-variance-responsive-table th[data-column='status'] {
+  width: 10%;
+}
+
+.shift-variance-responsive-table th[data-column='resolution'] {
+  width: 22%;
+}
+
+.shift-variance-responsive-table th[data-column='actions'] {
+  width: 10%;
+}
+
+.shift-variance-responsive-table td[data-column='actions'] button {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: auto !important;
+  min-height: 36px;
+  padding: 8px 10px !important;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.app-main-scroll:not([data-page-sticky-enabled='false'])
+  .shift-variance-responsive-table
+  thead
+  th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Compact variance records. */
+
+@container shift-variance-table (max-width: 1000px) {
+  .shift-variance-responsive-table,
+  .shift-variance-responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .shift-variance-responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .shift-variance-responsive-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'shift cashier cashier status'
+      'stage kind amount date'
+      'resolution resolution resolution actions';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-sizing: border-box;
+  }
+
+  .shift-variance-responsive-table tbody td {
+    display: block;
+    padding: 7px !important;
+    border-bottom: 0;
+  }
+
+  .shift-variance-responsive-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .shift-variance-responsive-table td[data-column='shift'] {
+    grid-area: shift;
+  }
+
+  .shift-variance-responsive-table td[data-column='cashier'] {
+    grid-area: cashier;
+  }
+
+  .shift-variance-responsive-table td[data-column='stage'] {
+    grid-area: stage;
+  }
+
+  .shift-variance-responsive-table td[data-column='kind'] {
+    grid-area: kind;
+  }
+
+  .shift-variance-responsive-table td[data-column='amount'] {
+    grid-area: amount;
+  }
+
+  .shift-variance-responsive-table td[data-column='date'] {
+    grid-area: date;
+  }
+
+  .shift-variance-responsive-table td[data-column='status'] {
+    grid-area: status;
+  }
+
+  .shift-variance-responsive-table td[data-column='resolution'] {
+    grid-area: resolution;
+  }
+
+  .shift-variance-responsive-table td[data-column='actions'] {
+    grid-area: actions;
+  }
+
+  .shift-variance-responsive-table td[data-column='amount'] {
+    background: rgba(148, 163, 184, 0.07);
+    border-radius: 8px;
+  }
+
+  .shift-variance-responsive-table td[data-column='actions'] {
+    align-content: center;
+  }
+
+  .shift-variance-responsive-table td[data-column='actions'] button {
+    min-height: 40px;
+  }
+
+  .shift-variance-responsive-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .shift-variance-responsive-table td[colspan] {
+    grid-column: 1 / -1;
+    padding: 24px !important;
+    text-align: center !important;
+  }
+}
+
+@container shift-variance-table (max-width: 650px) {
+  .shift-variance-responsive-table tbody > tr:not(:has(> td[colspan])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'shift status'
+      'cashier cashier'
+      'stage kind'
+      'amount date'
+      'resolution resolution'
+      'actions actions';
+    padding: 10px;
+    gap: 6px;
+  }
+
+  .shift-variance-responsive-table td[data-column='actions'] {
+    border-top: 1px solid var(--border);
+  }
+
+  .shift-variance-responsive-table td[data-column='actions']::before {
+    display: none;
+  }
+}
+
+/* Variance review dialog. */
+
+.shifts-responsive-page .shift-variance-dialog-overlay {
+  padding: 12px !important;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.shifts-responsive-page .shift-variance-dialog {
+  width: min(680px, 100%) !important;
+  min-width: 0;
+  max-width: 100% !important;
+  max-height: calc(100vh - 24px) !important;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+  overflow-wrap: anywhere;
+}
+
+.shift-variance-dialog div,
+.shift-variance-dialog label {
+  min-width: 0;
+}
+
+.shift-variance-dialog label {
+  line-height: 1.6;
+}
+
+.shift-variance-dialog > div:first-child > button {
+  flex-shrink: 0;
+}
+
+.shift-variance-dialog > div:last-child > div:last-child {
+  flex-wrap: wrap;
+}
+
+.shift-variance-dialog > div:last-child > div:last-child > button {
+  flex: 1 1 120px !important;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal;
+  line-height: 1.5;
+  padding: 8px 12px !important;
+}
+
+.shift-variance-dialog :is(input, select, textarea):focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+@media (max-height: 750px) {
+  .shifts-responsive-page {
+    gap: 10px !important;
+  }
+
+  .shifts-responsive-page > section {
+    padding: 12px !important;
+  }
+
+  .shifts-responsive-page > .shifts-summary-grid {
+    padding: 0 !important;
+  }
+
+  .shift-current-info-grid > div {
+    padding: 9px !important;
+  }
+
+  .shifts-responsive-page .shift-variance-dialog {
+    padding: 14px !important;
+  }
+}
+
+/* Shift history responsive polish */
+
+.shifts-responsive-page .shift-history-section {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  container-name: shift-history-section;
+  container-type: inline-size;
+}
+
+.shift-history-filters {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.shift-history-filters > label {
+  min-width: 0;
+  flex: 1 1 145px;
+}
+
+.shift-history-filters input,
+.shift-history-filters select {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.shift-history-filters > button {
+  min-height: 38px;
+  white-space: normal;
+}
+
+@container shift-history-section (max-width: 1050px) {
+  .shift-history-filters {
+    display: grid !important;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  }
+}
+
+@container shift-history-section (max-width: 600px) {
+  .shift-history-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Shift details modal. */
+
+.shifts-responsive-page .shift-details-overlay {
+  padding: 12px !important;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.shifts-responsive-page .shift-details-dialog {
+  width: min(1500px, 100%) !important;
+  min-width: 0;
+  max-width: 100% !important;
+  max-height: calc(100vh - 24px) !important;
+  box-sizing: border-box;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+  overflow-wrap: anywhere;
+  container-name: shift-details;
+  container-type: inline-size;
+}
+
+.shift-details-dialog > div {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.shift-details-dialog > div:first-child {
+  flex-wrap: wrap;
+}
+
+.shift-details-dialog > div:first-child > div:last-child {
+  flex-wrap: wrap;
+}
+
+.shift-details-dialog button {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.shift-details-summary-grid {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 175px), 1fr)
+  ) !important;
+}
+
+.shift-detail-metric {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+
+.shift-detail-metric > span {
+  font-size: 12px !important;
+  line-height: 1.6;
+}
+
+.shift-detail-metric > strong {
+  font-size: 15px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+@container shift-details (max-width: 650px) {
+  .shift-details-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+}
+
+@container shift-details (max-width: 420px) {
+  .shift-details-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Shared shift table styling. */
+
+.shift-responsive-table {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+  direction: rtl;
+}
+
+.shift-responsive-table th,
+.shift-responsive-table td {
+  min-width: 0 !important;
+  max-width: none;
+  box-sizing: border-box;
+  overflow: visible !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: center;
+  vertical-align: middle;
+  font-size: 13px !important;
+  line-height: 1.6 !important;
+  padding: 10px 7px !important;
+}
+
+.shift-responsive-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.shift-responsive-table td > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shift-responsive-table td span {
+  overflow-wrap: anywhere;
+}
+
+.shift-responsive-table [data-column='details'],
+.shift-responsive-table [data-column='notes'] {
+  text-align: right;
+}
+
+.shift-responsive-table td[data-column='actions'] button {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 38px;
+  height: auto;
+  padding: 7px 10px !important;
+  font-size: 12px !important;
+  white-space: normal;
+}
+
+.app-main-scroll:not([data-page-sticky-enabled='false'])
+  .shift-history-table
+  thead
+  th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Individual table layouts. */
+
+.shift-history-table-wrap {
+  container-name: shift-history-table;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: visible !important;
+}
+
+.shift-history-table th[data-column='shift'] {
+  width: 5%;
+}
+
+.shift-history-table th[data-column='cashier'] {
+  width: 9%;
+}
+
+.shift-history-table th[data-column='status'] {
+  width: 7%;
+}
+
+.shift-history-table th[data-column='time'] {
+  width: 13%;
+}
+
+.shift-history-table th[data-column='opening'] {
+  width: 9%;
+}
+
+.shift-history-table th[data-column='drawer'] {
+  width: 11%;
+}
+
+.shift-history-table th[data-column='count'] {
+  width: 14%;
+}
+
+.shift-history-table th[data-column='delivery'] {
+  width: 13%;
+}
+
+.shift-history-table th[data-column='variance'] {
+  width: 11%;
+}
+
+.shift-history-table th[data-column='actions'] {
+  width: 8%;
+}
+
+@container shift-history-table (max-width: 1350px) {
+  .shift-history-table,
+  .shift-history-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .shift-history-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .shift-history-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'shift cashier cashier status'
+      'time time opening drawer'
+      'count count delivery delivery'
+      'variance variance variance actions';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .shift-history-table tbody td {
+    display: block;
+    border-bottom: 0;
+    padding: 7px !important;
+  }
+
+  .shift-history-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .shift-history-table td[data-column='shift'] {
+    grid-area: shift;
+  }
+
+  .shift-history-table td[data-column='cashier'] {
+    grid-area: cashier;
+  }
+
+  .shift-history-table td[data-column='status'] {
+    grid-area: status;
+  }
+
+  .shift-history-table td[data-column='time'] {
+    grid-area: time;
+  }
+
+  .shift-history-table td[data-column='opening'] {
+    grid-area: opening;
+  }
+
+  .shift-history-table td[data-column='drawer'] {
+    grid-area: drawer;
+  }
+
+  .shift-history-table td[data-column='count'] {
+    grid-area: count;
+  }
+
+  .shift-history-table td[data-column='delivery'] {
+    grid-area: delivery;
+  }
+
+  .shift-history-table td[data-column='variance'] {
+    grid-area: variance;
+  }
+
+  .shift-history-table td[data-column='actions'] {
+    grid-area: actions;
+  }
+
+  .shift-history-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .shift-history-table td[colspan] {
+    grid-column: 1 / -1;
+    padding: 24px !important;
+    text-align: center;
+  }
+}
+
+@container shift-history-table (max-width: 650px) {
+  .shift-history-table tbody > tr:not(:has(> td[colspan])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'shift status'
+      'cashier cashier'
+      'time time'
+      'opening drawer'
+      'count delivery'
+      'variance variance'
+      'actions actions';
+    gap: 6px;
+    padding: 10px;
+  }
+}
+
+.shift-sales-table-wrap {
+  container-name: shift-sales-table;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: visible !important;
+}
+
+.shift-sales-table th[data-column='invoice'] {
+  width: 7%;
+}
+
+.shift-sales-table th[data-column='customer'] {
+  width: 13%;
+}
+
+.shift-sales-table th[data-column='total'] {
+  width: 10%;
+}
+
+.shift-sales-table th[data-column='discount'] {
+  width: 8%;
+}
+
+.shift-sales-table th[data-column='paid'] {
+  width: 10%;
+}
+
+.shift-sales-table th[data-column='remaining'] {
+  width: 10%;
+}
+
+.shift-sales-table th[data-column='status'] {
+  width: 10%;
+}
+
+.shift-sales-table th[data-column='method'] {
+  width: 12%;
+}
+
+.shift-sales-table th[data-column='user'] {
+  width: 9%;
+}
+
+.shift-sales-table th[data-column='time'] {
+  width: 11%;
+}
+
+@container shift-sales-table (max-width: 1100px) {
+  .shift-sales-table,
+  .shift-sales-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .shift-sales-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .shift-sales-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'invoice customer customer status'
+      'total discount paid remaining'
+      'method method user time';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .shift-sales-table tbody td {
+    display: block;
+    border-bottom: 0;
+    padding: 7px !important;
+  }
+
+  .shift-sales-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .shift-sales-table td[data-column='invoice'] {
+    grid-area: invoice;
+  }
+
+  .shift-sales-table td[data-column='customer'] {
+    grid-area: customer;
+  }
+
+  .shift-sales-table td[data-column='total'] {
+    grid-area: total;
+  }
+
+  .shift-sales-table td[data-column='discount'] {
+    grid-area: discount;
+  }
+
+  .shift-sales-table td[data-column='paid'] {
+    grid-area: paid;
+  }
+
+  .shift-sales-table td[data-column='remaining'] {
+    grid-area: remaining;
+  }
+
+  .shift-sales-table td[data-column='status'] {
+    grid-area: status;
+  }
+
+  .shift-sales-table td[data-column='method'] {
+    grid-area: method;
+  }
+
+  .shift-sales-table td[data-column='user'] {
+    grid-area: user;
+  }
+
+  .shift-sales-table td[data-column='time'] {
+    grid-area: time;
+  }
+
+  .shift-sales-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .shift-sales-table td[colspan] {
+    grid-column: 1 / -1;
+    padding: 24px !important;
+    text-align: center;
+  }
+}
+
+@container shift-sales-table (max-width: 650px) {
+  .shift-sales-table tbody > tr:not(:has(> td[colspan])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'invoice status'
+      'customer customer'
+      'total discount'
+      'paid remaining'
+      'method method'
+      'user time';
+    gap: 6px;
+    padding: 10px;
+  }
+}
+
+.shift-timeline-table-wrap {
+  container-name: shift-timeline-table;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: visible !important;
+}
+
+.shift-timeline-table th[data-column='time'] {
+  width: 16%;
+}
+
+.shift-timeline-table th[data-column='operation'] {
+  width: 17%;
+}
+
+.shift-timeline-table th[data-column='details'] {
+  width: 41%;
+}
+
+.shift-timeline-table th[data-column='user'] {
+  width: 13%;
+}
+
+.shift-timeline-table th[data-column='approval'] {
+  width: 13%;
+}
+
+@container shift-timeline-table (max-width: 750px) {
+  .shift-timeline-table,
+  .shift-timeline-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .shift-timeline-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .shift-timeline-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'operation operation time time'
+      'details details details details'
+      'user user approval approval';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .shift-timeline-table tbody td {
+    display: block;
+    border-bottom: 0;
+    padding: 7px !important;
+  }
+
+  .shift-timeline-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .shift-timeline-table td[data-column='time'] {
+    grid-area: time;
+  }
+
+  .shift-timeline-table td[data-column='operation'] {
+    grid-area: operation;
+  }
+
+  .shift-timeline-table td[data-column='details'] {
+    grid-area: details;
+  }
+
+  .shift-timeline-table td[data-column='user'] {
+    grid-area: user;
+  }
+
+  .shift-timeline-table td[data-column='approval'] {
+    grid-area: approval;
+  }
+
+  .shift-timeline-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .shift-timeline-table td[colspan] {
+    grid-column: 1 / -1;
+    padding: 24px !important;
+    text-align: center;
+  }
+}
+
+@container shift-timeline-table (max-width: 650px) {
+  .shift-timeline-table tbody > tr:not(:has(> td[colspan])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'operation time'
+      'details details'
+      'user approval';
+    gap: 6px;
+    padding: 10px;
+  }
+}
+
+.shift-movements-table-wrap {
+  container-name: shift-movements-table;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: visible !important;
+}
+
+.shift-movements-table th[data-column='type'] {
+  width: 15%;
+}
+
+.shift-movements-table th[data-column='direction'] {
+  width: 9%;
+}
+
+.shift-movements-table th[data-column='amount'] {
+  width: 13%;
+}
+
+.shift-movements-table th[data-column='account'] {
+  width: 16%;
+}
+
+.shift-movements-table th[data-column='user'] {
+  width: 12%;
+}
+
+.shift-movements-table th[data-column='date'] {
+  width: 15%;
+}
+
+.shift-movements-table th[data-column='notes'] {
+  width: 20%;
+}
+
+@container shift-movements-table (max-width: 850px) {
+  .shift-movements-table,
+  .shift-movements-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .shift-movements-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .shift-movements-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'type type direction amount'
+      'account account user date'
+      'notes notes notes notes';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .shift-movements-table tbody td {
+    display: block;
+    border-bottom: 0;
+    padding: 7px !important;
+  }
+
+  .shift-movements-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .shift-movements-table td[data-column='type'] {
+    grid-area: type;
+  }
+
+  .shift-movements-table td[data-column='direction'] {
+    grid-area: direction;
+  }
+
+  .shift-movements-table td[data-column='amount'] {
+    grid-area: amount;
+  }
+
+  .shift-movements-table td[data-column='account'] {
+    grid-area: account;
+  }
+
+  .shift-movements-table td[data-column='user'] {
+    grid-area: user;
+  }
+
+  .shift-movements-table td[data-column='date'] {
+    grid-area: date;
+  }
+
+  .shift-movements-table td[data-column='notes'] {
+    grid-area: notes;
+  }
+
+  .shift-movements-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .shift-movements-table td[colspan] {
+    grid-column: 1 / -1;
+    padding: 24px !important;
+    text-align: center;
+  }
+}
+
+@container shift-movements-table (max-width: 650px) {
+  .shift-movements-table tbody > tr:not(:has(> td[colspan])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'type type'
+      'direction amount'
+      'account account'
+      'user date'
+      'notes notes';
+    gap: 6px;
+    padding: 10px;
+  }
+}
+
+/* Highlight accounting fields without changing values. */
+
+@container shift-history-table (max-width: 1350px) {
+  .shift-history-table
+    td:is(
+      [data-column='opening'],
+      [data-column='drawer'],
+      [data-column='count'],
+      [data-column='delivery']
+    ) {
+    background: rgba(148, 163, 184, 0.05);
+    border-radius: 8px;
+  }
+
+  .shift-history-table td[data-column='actions'] {
+    align-content: center;
+  }
+}
+
+@container shift-sales-table (max-width: 1100px) {
+  .shift-sales-table
+    td:is(
+      [data-column='total'],
+      [data-column='paid'],
+      [data-column='remaining']
+    ) {
+    background: rgba(148, 163, 184, 0.05);
+    border-radius: 8px;
+  }
+}
+
+@media (max-height: 750px) {
+  .shifts-responsive-page .shift-details-dialog {
+    padding: 14px !important;
+  }
+
+  .shift-detail-metric {
+    padding: 8px !important;
+    gap: 4px !important;
+  }
+
+  .shift-detail-metric > strong {
+    font-size: 14px;
+  }
+
+  .shift-details-summary-grid {
+    gap: 6px !important;
+  }
+}
+
+/* Cash drawer history responsive polish */
+
+.shifts-responsive-page .drawer-history-section {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  container-name: drawer-history;
+  container-type: inline-size;
+}
+
+/* Summary cards. */
+
+.drawer-history-summary {
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+.drawer-history-metric {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.drawer-history-metric > div {
+  line-height: 1.6;
+}
+
+.drawer-history-metric > div:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+@container drawer-history (max-width: 600px) {
+  .drawer-history-summary {
+    gap: 8px !important;
+  }
+
+  .drawer-history-metric {
+    padding: 9px !important;
+  }
+
+  .drawer-history-metric > div:last-child {
+    font-size: 19px !important;
+  }
+}
+
+@container drawer-history (max-width: 380px) {
+  .drawer-history-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .drawer-history-summary > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Filters. */
+
+.drawer-history-filters {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.drawer-history-filters > label {
+  min-width: 0;
+  flex: 1 1 145px;
+}
+
+.drawer-history-filters input,
+.drawer-history-filters select {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.drawer-history-filters > button {
+  min-width: 0 !important;
+  max-width: 100%;
+  min-height: 40px;
+  height: auto !important;
+  padding: 8px 12px !important;
+  white-space: normal;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+.drawer-history-filters :is(input, select):focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+@container drawer-history (max-width: 1050px) {
+  .drawer-history-filters {
+    display: grid !important;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    gap: 8px !important;
+  }
+}
+
+@container drawer-history (max-width: 600px) {
+  .drawer-history-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container drawer-history (max-width: 340px) {
+  .drawer-history-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Main drawer history table. */
+
+.drawer-history-table-wrap {
+  container-name: drawer-history-table;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: visible !important;
+}
+
+.drawer-history-responsive-table {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+  direction: rtl;
+}
+
+.drawer-history-responsive-table th,
+.drawer-history-responsive-table td {
+  min-width: 0;
+  max-width: none !important;
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: center !important;
+  font-size: 13px;
+  line-height: 1.6;
+  vertical-align: middle;
+  padding: 10px 7px !important;
+}
+
+.drawer-history-responsive-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.drawer-history-responsive-table td[data-column='error'] {
+  text-align: right !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.drawer-history-responsive-table th[data-column='shift'] {
+  width: 7%;
+}
+
+.drawer-history-responsive-table th[data-column='owner'] {
+  width: 12%;
+}
+
+.drawer-history-responsive-table th[data-column='actor'] {
+  width: 12%;
+}
+
+.drawer-history-responsive-table th[data-column='reason'] {
+  width: 12%;
+}
+
+.drawer-history-responsive-table th[data-column='status'] {
+  width: 10%;
+}
+
+.drawer-history-responsive-table th[data-column='time'] {
+  width: 14%;
+}
+
+.drawer-history-responsive-table th[data-column='printer'] {
+  width: 14%;
+}
+
+.drawer-history-responsive-table th[data-column='error'] {
+  width: 19%;
+}
+
+.app-main-scroll:not([data-page-sticky-enabled='false'])
+  .drawer-history-responsive-table
+  thead
+  th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Compact drawer records. */
+
+@container drawer-history-table (max-width: 1000px) {
+  .drawer-history-responsive-table,
+  .drawer-history-responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .drawer-history-responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .drawer-history-responsive-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'shift owner actor status'
+      'reason reason time time'
+      'printer printer error error';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .drawer-history-responsive-table tbody td {
+    display: block;
+    min-width: 0;
+    padding: 7px !important;
+    border-bottom: 0;
+  }
+
+  .drawer-history-responsive-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .drawer-history-responsive-table td[data-column='shift'] {
+    grid-area: shift;
+  }
+
+  .drawer-history-responsive-table td[data-column='owner'] {
+    grid-area: owner;
+  }
+
+  .drawer-history-responsive-table td[data-column='actor'] {
+    grid-area: actor;
+  }
+
+  .drawer-history-responsive-table td[data-column='reason'] {
+    grid-area: reason;
+  }
+
+  .drawer-history-responsive-table td[data-column='status'] {
+    grid-area: status;
+  }
+
+  .drawer-history-responsive-table td[data-column='time'] {
+    grid-area: time;
+  }
+
+  .drawer-history-responsive-table td[data-column='printer'] {
+    grid-area: printer;
+  }
+
+  .drawer-history-responsive-table td[data-column='error'] {
+    grid-area: error;
+  }
+
+  .drawer-history-responsive-table td[data-column='status'] {
+    background: rgba(148, 163, 184, 0.06);
+    border-radius: 8px;
+  }
+
+  .drawer-history-responsive-table td[data-column='error'] {
+    background: rgba(148, 163, 184, 0.04);
+    border-radius: 8px;
+  }
+
+  .drawer-history-responsive-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .drawer-history-responsive-table td[colspan] {
+    grid-column: 1 / -1;
+    text-align: center !important;
+    padding: 24px !important;
+  }
+}
+
+@container drawer-history-table (max-width: 650px) {
+  .drawer-history-responsive-table tbody > tr:not(:has(> td[colspan])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'shift status'
+      'owner actor'
+      'reason time'
+      'printer printer'
+      'error error';
+    padding: 10px;
+    gap: 6px;
+  }
+}
+
+@media (max-height: 750px) {
+  .drawer-history-section {
+    padding: 12px !important;
+    gap: 10px !important;
+  }
+}

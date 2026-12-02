@@ -133,7 +133,7 @@ export default function CashDrawerHistorySection({ users }: Props) {
 
   return (
     <section
-      className="glass-card"
+      className="glass-card drawer-history-section"
       style={{
         padding: '16px',
 
@@ -169,6 +169,7 @@ export default function CashDrawerHistorySection({ users }: Props) {
       </div>
 
       <div
+        className="drawer-history-summary"
         style={{
           display: 'grid',
 
@@ -185,6 +186,7 @@ export default function CashDrawerHistorySection({ users }: Props) {
       </div>
 
       <div
+        className="drawer-history-filters"
         style={{
           display: 'flex',
 
@@ -281,6 +283,7 @@ export default function CashDrawerHistorySection({ users }: Props) {
       </div>
 
       <div
+        className="drawer-history-table-wrap"
         style={{
           overflow: 'auto',
 
@@ -290,10 +293,11 @@ export default function CashDrawerHistorySection({ users }: Props) {
         }}
       >
         <table
+          className="drawer-history-responsive-table"
           style={{
             width: '100%',
 
-            minWidth: '1000px',
+            minWidth: 0,
 
             borderCollapse: 'collapse',
 
@@ -302,21 +306,37 @@ export default function CashDrawerHistorySection({ users }: Props) {
         >
           <thead>
             <tr>
-              <th style={thStyle}>الشفت</th>
+              <th data-column="shift" style={thStyle}>
+                الشفت
+              </th>
 
-              <th style={thStyle}>صاحب الشفت</th>
+              <th data-column="owner" style={thStyle}>
+                صاحب الشفت
+              </th>
 
-              <th style={thStyle}>فتح بواسطة</th>
+              <th data-column="actor" style={thStyle}>
+                فتح بواسطة
+              </th>
 
-              <th style={thStyle}>السبب</th>
+              <th data-column="reason" style={thStyle}>
+                السبب
+              </th>
 
-              <th style={thStyle}>النتيجة</th>
+              <th data-column="status" style={thStyle}>
+                النتيجة
+              </th>
 
-              <th style={thStyle}>الوقت</th>
+              <th data-column="time" style={thStyle}>
+                الوقت
+              </th>
 
-              <th style={thStyle}>الطابعة</th>
+              <th data-column="printer" style={thStyle}>
+                الطابعة
+              </th>
 
-              <th style={thStyle}>الخطأ</th>
+              <th data-column="error" style={thStyle}>
+                الخطأ
+              </th>
             </tr>
           </thead>
 
@@ -329,17 +349,31 @@ export default function CashDrawerHistorySection({ users }: Props) {
                     borderTop: '1px solid rgba(255,255,255,0.06)',
                   }}
                 >
-                  <td style={tdStyle}>#{row.shift_id}</td>
+                  <td data-column="shift" data-label="الشفت" style={tdStyle}>
+                    #{row.shift_id}
+                  </td>
 
-                  <td style={tdStyle}>{row.shift_opened_by_name || '—'}</td>
+                  <td
+                    data-column="owner"
+                    data-label="صاحب الشفت"
+                    style={tdStyle}
+                  >
+                    {row.shift_opened_by_name || '—'}
+                  </td>
 
-                  <td style={tdStyle}>
+                  <td
+                    data-column="actor"
+                    data-label="فتح بواسطة"
+                    style={tdStyle}
+                  >
                     {row.user_name || row.username || '—'}
                   </td>
 
-                  <td style={tdStyle}>{getReasonLabel(row.reason)}</td>
+                  <td data-column="reason" data-label="السبب" style={tdStyle}>
+                    {getReasonLabel(row.reason)}
+                  </td>
 
-                  <td style={tdStyle}>
+                  <td data-column="status" data-label="النتيجة" style={tdStyle}>
                     <strong
                       style={{
                         color: row.status === 'success' ? '#34d399' : '#f87171',
@@ -349,11 +383,21 @@ export default function CashDrawerHistorySection({ users }: Props) {
                     </strong>
                   </td>
 
-                  <td style={tdStyle}>{formatDate(row.created_at)}</td>
-
-                  <td style={tdStyle}>{row.printer_name || '—'}</td>
+                  <td data-column="time" data-label="الوقت" style={tdStyle}>
+                    {formatDate(row.created_at)}
+                  </td>
 
                   <td
+                    data-column="printer"
+                    data-label="الطابعة"
+                    style={tdStyle}
+                  >
+                    {row.printer_name || '—'}
+                  </td>
+
+                  <td
+                    data-column="error"
+                    data-label="الخطأ"
                     style={{
                       ...tdStyle,
 
@@ -410,6 +454,7 @@ function Metric({
 }) {
   return (
     <div
+      className="drawer-history-metric"
       style={{
         padding: '13px',
 

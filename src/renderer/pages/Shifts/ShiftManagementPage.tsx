@@ -398,6 +398,7 @@ export default function ShiftManagementPage() {
 
   return (
     <div
+      className="shifts-responsive-page"
       style={{
         display: 'grid',
         gap: '16px',
@@ -476,6 +477,7 @@ export default function ShiftManagementPage() {
       </section>
 
       <section
+        className="shifts-summary-grid"
         style={{
           display: 'grid',
 
@@ -557,6 +559,7 @@ export default function ShiftManagementPage() {
           }}
         >
           <div
+            className="shift-current-info-grid"
             style={{
               display: 'grid',
 
@@ -663,6 +666,7 @@ export default function ShiftManagementPage() {
           </div>
 
           <div
+            className="shift-variance-filters"
             style={{
               display: 'flex',
               gap: '8px',
@@ -740,6 +744,7 @@ export default function ShiftManagementPage() {
         </div>
 
         <div
+          className="shift-variance-table-wrap"
           style={{
             overflow: 'auto',
 
@@ -749,10 +754,11 @@ export default function ShiftManagementPage() {
           }}
         >
           <table
+            className="shift-variance-responsive-table"
             style={{
               width: '100%',
 
-              minWidth: '950px',
+              minWidth: 0,
 
               borderCollapse: 'collapse',
 
@@ -761,23 +767,41 @@ export default function ShiftManagementPage() {
           >
             <thead>
               <tr>
-                <th style={thStyle}>الشفت</th>
+                <th data-column="shift" style={thStyle}>
+                  الشفت
+                </th>
 
-                <th style={thStyle}>الكاشير</th>
+                <th data-column="cashier" style={thStyle}>
+                  الكاشير
+                </th>
 
-                <th style={thStyle}>المرحلة</th>
+                <th data-column="stage" style={thStyle}>
+                  المرحلة
+                </th>
 
-                <th style={thStyle}>الفرق</th>
+                <th data-column="kind" style={thStyle}>
+                  الفرق
+                </th>
 
-                <th style={thStyle}>المبلغ</th>
+                <th data-column="amount" style={thStyle}>
+                  المبلغ
+                </th>
 
-                <th style={thStyle}>التاريخ</th>
+                <th data-column="date" style={thStyle}>
+                  التاريخ
+                </th>
 
-                <th style={thStyle}>الحالة</th>
+                <th data-column="status" style={thStyle}>
+                  الحالة
+                </th>
 
-                <th style={thStyle}>نتيجة المراجعة</th>
+                <th data-column="resolution" style={thStyle}>
+                  نتيجة المراجعة
+                </th>
 
-                <th style={thStyle}>إجراء</th>
+                <th data-column="actions" style={thStyle}>
+                  إجراء
+                </th>
               </tr>
             </thead>
 
@@ -807,15 +831,27 @@ export default function ShiftManagementPage() {
                       borderTop: '1px solid rgba(255,255,255,0.06)',
                     }}
                   >
-                    <td style={tdStyle}>#{variance.shift_id}</td>
+                    <td data-column="shift" data-label="الشفت" style={tdStyle}>
+                      #{variance.shift_id}
+                    </td>
 
-                    <td style={tdStyle}>{variance.opened_by_name || '—'}</td>
+                    <td
+                      data-column="cashier"
+                      data-label="الكاشير"
+                      style={tdStyle}
+                    >
+                      {variance.opened_by_name || '—'}
+                    </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="stage"
+                      data-label="المرحلة"
+                      style={tdStyle}
+                    >
                       {getCashShiftVarianceStageLabel(variance.stage)}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td data-column="kind" data-label="الفرق" style={tdStyle}>
                       <strong
                         style={{
                           color:
@@ -829,6 +865,8 @@ export default function ShiftManagementPage() {
                     </td>
 
                     <td
+                      data-column="amount"
+                      data-label="المبلغ"
                       style={{
                         ...tdStyle,
 
@@ -838,9 +876,15 @@ export default function ShiftManagementPage() {
                       {money(variance.amount)}
                     </td>
 
-                    <td style={tdStyle}>{formatDate(variance.created_at)}</td>
+                    <td data-column="date" data-label="التاريخ" style={tdStyle}>
+                      {formatDate(variance.created_at)}
+                    </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="status"
+                      data-label="الحالة"
+                      style={tdStyle}
+                    >
                       <span
                         style={{
                           color:
@@ -855,7 +899,11 @@ export default function ShiftManagementPage() {
                       </span>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="resolution"
+                      data-label="نتيجة المراجعة"
+                      style={tdStyle}
+                    >
                       {variance.status === 'resolved' ? (
                         <div
                           style={{
@@ -901,7 +949,11 @@ export default function ShiftManagementPage() {
                       )}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="actions"
+                      data-label="إجراء"
+                      style={tdStyle}
+                    >
                       {isAdmin && canResolveCashShiftVariance(variance) ? (
                         <button
                           type="button"
@@ -957,8 +1009,14 @@ export default function ShiftManagementPage() {
       </section>
 
       {isAdmin && resolveTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalCardStyle}>
+        <div
+          className="theme-modal-overlay shift-variance-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card shift-variance-dialog"
+            style={modalCardStyle}
+          >
             <div
               style={{
                 display: 'flex',
@@ -1241,7 +1299,7 @@ function SummaryCard({
 }) {
   return (
     <div
-      className="glass-card"
+      className="glass-card shift-summary-card"
       style={{
         padding: '16px',
 

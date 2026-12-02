@@ -302,7 +302,7 @@ export default function ShiftHistorySection({ users }: Props) {
   return (
     <>
       <section
-        className="glass-card"
+        className="glass-card shift-history-section"
         style={{
           padding: '16px',
           borderRadius: '20px',
@@ -341,6 +341,7 @@ export default function ShiftHistorySection({ users }: Props) {
           </div>
 
           <div
+            className="shift-history-filters"
             style={{
               display: 'flex',
               gap: '8px',
@@ -429,6 +430,7 @@ export default function ShiftHistorySection({ users }: Props) {
         ) : null}
 
         <div
+          className="shift-history-table-wrap"
           style={{
             width: '100%',
             maxWidth: '100%',
@@ -438,6 +440,7 @@ export default function ShiftHistorySection({ users }: Props) {
           }}
         >
           <table
+            className="shift-responsive-table shift-history-table"
             style={{
               width: '100%',
               borderCollapse: 'collapse',
@@ -445,31 +448,38 @@ export default function ShiftHistorySection({ users }: Props) {
               tableLayout: 'fixed',
             }}
           >
-            <colgroup>
-              <col style={{ width: '4%' }} />
-              <col style={{ width: '9%' }} />
-              <col style={{ width: '6%' }} />
-              <col style={{ width: '13%' }} />
-              <col style={{ width: '7%' }} />
-              <col style={{ width: '11%' }} />
-              <col style={{ width: '18%' }} />
-              <col style={{ width: '14%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '10%' }} />
-            </colgroup>
-
             <thead>
               <tr>
-                <th style={thStyle}>الشفت</th>
-                <th style={thStyle}>الكاشير</th>
-                <th style={thStyle}>الحالة</th>
-                <th style={thStyle}>وقت الشفت</th>
-                <th style={thStyle}>الافتتاح</th>
-                <th style={thStyle}>حركة الدرج</th>
-                <th style={thStyle}>الجرد</th>
-                <th style={thStyle}>التسليم</th>
-                <th style={thStyle}>الفروق والمراجعة</th>
-                <th style={thStyle}>إجراء</th>
+                <th data-column="shift" style={thStyle}>
+                  الشفت
+                </th>
+                <th data-column="cashier" style={thStyle}>
+                  الكاشير
+                </th>
+                <th data-column="status" style={thStyle}>
+                  الحالة
+                </th>
+                <th data-column="time" style={thStyle}>
+                  وقت الشفت
+                </th>
+                <th data-column="opening" style={thStyle}>
+                  الافتتاح
+                </th>
+                <th data-column="drawer" style={thStyle}>
+                  حركة الدرج
+                </th>
+                <th data-column="count" style={thStyle}>
+                  الجرد
+                </th>
+                <th data-column="delivery" style={thStyle}>
+                  التسليم
+                </th>
+                <th data-column="variance" style={thStyle}>
+                  الفروق والمراجعة
+                </th>
+                <th data-column="actions" style={thStyle}>
+                  إجراء
+                </th>
               </tr>
             </thead>
 
@@ -497,13 +507,23 @@ export default function ShiftHistorySection({ users }: Props) {
                       borderTop: '1px solid rgba(255,255,255,0.06)',
                     }}
                   >
-                    <td style={tdStyle}>
+                    <td data-column="shift" data-label="الشفت" style={tdStyle}>
                       <strong>#{row.id}</strong>
                     </td>
 
-                    <td style={tdStyle}>{row.opened_by_name || '—'}</td>
+                    <td
+                      data-column="cashier"
+                      data-label="الكاشير"
+                      style={tdStyle}
+                    >
+                      {row.opened_by_name || '—'}
+                    </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="status"
+                      data-label="الحالة"
+                      style={tdStyle}
+                    >
                       <strong
                         style={{
                           color: row.status === 'open' ? '#34d399' : '#94a3b8',
@@ -513,7 +533,11 @@ export default function ShiftHistorySection({ users }: Props) {
                       </strong>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="time"
+                      data-label="وقت الشفت"
+                      style={tdStyle}
+                    >
                       <div style={stackStyle}>
                         <span>{formatDate(row.opened_at)}</span>
 
@@ -535,7 +559,11 @@ export default function ShiftHistorySection({ users }: Props) {
                       </div>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="opening"
+                      data-label="الافتتاح"
+                      style={tdStyle}
+                    >
                       <div style={stackStyle}>
                         <strong>
                           {tableMoney(row.opening_counted_amount)}
@@ -566,7 +594,11 @@ export default function ShiftHistorySection({ users }: Props) {
                       </div>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="drawer"
+                      data-label="حركة الدرج"
+                      style={tdStyle}
+                    >
                       <div style={stackStyle}>
                         <span>
                           <span style={labelStyle}>داخل:</span>{' '}
@@ -592,7 +624,7 @@ export default function ShiftHistorySection({ users }: Props) {
                       </div>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td data-column="count" data-label="الجرد" style={tdStyle}>
                       <div style={stackStyle}>
                         <span>
                           <span style={labelStyle}>المتوقع:</span>{' '}
@@ -634,7 +666,11 @@ export default function ShiftHistorySection({ users }: Props) {
                       </div>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="delivery"
+                      data-label="التسليم"
+                      style={tdStyle}
+                    >
                       <div style={stackStyle}>
                         <span>
                           <span style={labelStyle}>التالي:</span>{' '}
@@ -656,7 +692,11 @@ export default function ShiftHistorySection({ users }: Props) {
                       </div>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="variance"
+                      data-label="الفروق والمراجعة"
+                      style={tdStyle}
+                    >
                       <div style={stackStyle}>
                         <span
                           style={{
@@ -728,7 +768,11 @@ export default function ShiftHistorySection({ users }: Props) {
                       </div>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="actions"
+                      data-label="إجراء"
+                      style={tdStyle}
+                    >
                       <button
                         type="button"
                         disabled={detailsLoading}
@@ -1384,9 +1428,12 @@ function ShiftDetailsModal({
   }
 
   return (
-    <div className="theme-modal-overlay" style={modalOverlayStyle}>
+    <div
+      className="theme-modal-overlay shift-details-overlay"
+      style={modalOverlayStyle}
+    >
       <div
-        className="theme-modal-card"
+        className="theme-modal-card shift-details-dialog"
         style={{
           ...modalCardStyle,
           width: '1050px',
@@ -1450,6 +1497,7 @@ function ShiftDetailsModal({
         </div>
 
         <div
+          className="shift-details-summary-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
@@ -1556,6 +1604,7 @@ function ShiftDetailsModal({
         </h4>
 
         <div
+          className="shift-details-summary-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
@@ -1678,30 +1727,52 @@ function ShiftDetailsModal({
         <h4>فواتير الشفت</h4>
 
         <div
+          className="shift-sales-table-wrap"
           style={{
             overflow: 'auto',
             marginBottom: '18px',
           }}
         >
           <table
+            className="shift-responsive-table shift-sales-table"
             style={{
               width: '100%',
-              minWidth: '950px',
+              minWidth: 0,
               borderCollapse: 'collapse',
             }}
           >
             <thead>
               <tr>
-                <th style={thStyle}>الفاتورة</th>
-                <th style={thStyle}>العميل</th>
-                <th style={thStyle}>الإجمالي</th>
-                <th style={thStyle}>الخصم</th>
-                <th style={thStyle}>المدفوع</th>
-                <th style={thStyle}>الباقي</th>
-                <th style={thStyle}>الحالة</th>
-                <th style={thStyle}>طريقة الدفع</th>
-                <th style={thStyle}>المستخدم</th>
-                <th style={thStyle}>الوقت</th>
+                <th data-column="invoice" style={thStyle}>
+                  الفاتورة
+                </th>
+                <th data-column="customer" style={thStyle}>
+                  العميل
+                </th>
+                <th data-column="total" style={thStyle}>
+                  الإجمالي
+                </th>
+                <th data-column="discount" style={thStyle}>
+                  الخصم
+                </th>
+                <th data-column="paid" style={thStyle}>
+                  المدفوع
+                </th>
+                <th data-column="remaining" style={thStyle}>
+                  الباقي
+                </th>
+                <th data-column="status" style={thStyle}>
+                  الحالة
+                </th>
+                <th data-column="method" style={thStyle}>
+                  طريقة الدفع
+                </th>
+                <th data-column="user" style={thStyle}>
+                  المستخدم
+                </th>
+                <th data-column="time" style={thStyle}>
+                  الوقت
+                </th>
               </tr>
             </thead>
 
@@ -1724,19 +1795,47 @@ function ShiftDetailsModal({
                       opacity: sale.cancelled_at ? 0.6 : 1,
                     }}
                   >
-                    <td style={tdStyle}>
+                    <td
+                      data-column="invoice"
+                      data-label="الفاتورة"
+                      style={tdStyle}
+                    >
                       <strong>#{sale.id}</strong>
                     </td>
 
-                    <td style={tdStyle}>{sale.customer_name || 'عميل نقدي'}</td>
+                    <td
+                      data-column="customer"
+                      data-label="العميل"
+                      style={tdStyle}
+                    >
+                      {sale.customer_name || 'عميل نقدي'}
+                    </td>
 
-                    <td style={tdStyle}>{money(sale.grand_total)}</td>
+                    <td
+                      data-column="total"
+                      data-label="الإجمالي"
+                      style={tdStyle}
+                    >
+                      {money(sale.grand_total)}
+                    </td>
 
-                    <td style={tdStyle}>{money(sale.discount_total)}</td>
+                    <td
+                      data-column="discount"
+                      data-label="الخصم"
+                      style={tdStyle}
+                    >
+                      {money(sale.discount_total)}
+                    </td>
 
-                    <td style={tdStyle}>{money(sale.paid_amount)}</td>
+                    <td data-column="paid" data-label="المدفوع" style={tdStyle}>
+                      {money(sale.paid_amount)}
+                    </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="remaining"
+                      data-label="الباقي"
+                      style={tdStyle}
+                    >
                       <strong
                         style={{
                           color: remaining > 0 ? '#fbbf24' : '#86efac',
@@ -1746,7 +1845,11 @@ function ShiftDetailsModal({
                       </strong>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="status"
+                      data-label="الحالة"
+                      style={tdStyle}
+                    >
                       <strong
                         style={{
                           color: sale.cancelled_at
@@ -1760,13 +1863,25 @@ function ShiftDetailsModal({
                       </strong>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="method"
+                      data-label="طريقة الدفع"
+                      style={tdStyle}
+                    >
                       {getPaymentMethodLabel(sale.payment_method)}
                     </td>
 
-                    <td style={tdStyle}>{sale.created_by_name || '—'}</td>
+                    <td
+                      data-column="user"
+                      data-label="المستخدم"
+                      style={tdStyle}
+                    >
+                      {sale.created_by_name || '—'}
+                    </td>
 
-                    <td style={tdStyle}>{formatDate(sale.created_at)}</td>
+                    <td data-column="time" data-label="الوقت" style={tdStyle}>
+                      {formatDate(sale.created_at)}
+                    </td>
                   </tr>
                 );
               })}
@@ -1793,50 +1908,78 @@ function ShiftDetailsModal({
         <h4>سجل أحداث الشفت</h4>
 
         <div
+          className="shift-timeline-table-wrap"
           style={{
             overflow: 'auto',
             marginBottom: '20px',
           }}
         >
           <table
+            className="shift-responsive-table shift-timeline-table"
             style={{
               width: '100%',
-              minWidth: '1000px',
+              minWidth: 0,
               borderCollapse: 'collapse',
             }}
           >
             <thead>
               <tr>
-                <th style={thStyle}>الوقت</th>
-                <th style={thStyle}>العملية</th>
-                <th style={thStyle}>التفاصيل</th>
-                <th style={thStyle}>المستخدم</th>
-                <th style={thStyle}>موافقة المدير</th>
+                <th data-column="time" style={thStyle}>
+                  الوقت
+                </th>
+                <th data-column="operation" style={thStyle}>
+                  العملية
+                </th>
+                <th data-column="details" style={thStyle}>
+                  التفاصيل
+                </th>
+                <th data-column="user" style={thStyle}>
+                  المستخدم
+                </th>
+                <th data-column="approval" style={thStyle}>
+                  موافقة المدير
+                </th>
               </tr>
             </thead>
 
             <tbody>
               {details.timeline.map((item) => (
                 <tr key={item.id}>
-                  <td style={tdStyle}>{formatDate(item.created_at)}</td>
+                  <td data-column="time" data-label="الوقت" style={tdStyle}>
+                    {formatDate(item.created_at)}
+                  </td>
 
-                  <td style={tdStyle}>
+                  <td
+                    data-column="operation"
+                    data-label="العملية"
+                    style={tdStyle}
+                  >
                     <strong>{getActivityActionLabel(item.action)}</strong>
                   </td>
 
                   <td
+                    data-column="details"
+                    data-label="التفاصيل"
                     style={{
                       ...tdStyle,
-                      minWidth: '420px',
+                      minWidth: 0,
                       lineHeight: 1.8,
                     }}
                   >
                     {getShiftTimelineSummary(item)}
                   </td>
 
-                  <td style={tdStyle}>{item.user_name || '—'}</td>
+                  <td data-column="user" data-label="المستخدم" style={tdStyle}>
+                    {item.user_name || '—'}
+                  </td>
 
-                  <td style={tdStyle}>{item.approved_by_name || '—'}</td>
+                  <td
+                    data-column="approval"
+                    data-label="موافقة المدير"
+                    style={tdStyle}
+                  >
+                    {item.approved_by_name || '—'}
+                  </td>
                 </tr>
               ))}
 
@@ -1862,55 +2005,85 @@ function ShiftDetailsModal({
         <h4>حركات الشفت</h4>
 
         <div
+          className="shift-movements-table-wrap"
           style={{
             overflow: 'auto',
           }}
         >
           <table
+            className="shift-responsive-table shift-movements-table"
             style={{
               width: '100%',
-              minWidth: '850px',
+              minWidth: 0,
               borderCollapse: 'collapse',
             }}
           >
             <thead>
               <tr>
-                <th style={thStyle}>النوع</th>
+                <th data-column="type" style={thStyle}>
+                  النوع
+                </th>
 
-                <th style={thStyle}>الاتجاه</th>
+                <th data-column="direction" style={thStyle}>
+                  الاتجاه
+                </th>
 
-                <th style={thStyle}>المبلغ</th>
+                <th data-column="amount" style={thStyle}>
+                  المبلغ
+                </th>
 
-                <th style={thStyle}>الحساب</th>
+                <th data-column="account" style={thStyle}>
+                  الحساب
+                </th>
 
-                <th style={thStyle}>المستخدم</th>
+                <th data-column="user" style={thStyle}>
+                  المستخدم
+                </th>
 
-                <th style={thStyle}>التاريخ</th>
+                <th data-column="date" style={thStyle}>
+                  التاريخ
+                </th>
 
-                <th style={thStyle}>ملاحظات</th>
+                <th data-column="notes" style={thStyle}>
+                  ملاحظات
+                </th>
               </tr>
             </thead>
 
             <tbody>
               {details.movements.map((movement) => (
                 <tr key={movement.id}>
-                  <td style={tdStyle}>{getMovementTypeLabel(movement.type)}</td>
+                  <td data-column="type" data-label="النوع" style={tdStyle}>
+                    {getMovementTypeLabel(movement.type)}
+                  </td>
 
-                  <td style={tdStyle}>
+                  <td
+                    data-column="direction"
+                    data-label="الاتجاه"
+                    style={tdStyle}
+                  >
                     {movement.direction === 'in' ? 'داخل' : 'خارج'}
                   </td>
 
-                  <td style={tdStyle}>{money(movement.amount)}</td>
+                  <td data-column="amount" data-label="المبلغ" style={tdStyle}>
+                    {money(movement.amount)}
+                  </td>
 
-                  <td style={tdStyle}>
+                  <td data-column="account" data-label="الحساب" style={tdStyle}>
                     {getPaymentMethodLabel(movement.payment_method)}
                   </td>
 
-                  <td style={tdStyle}>{movement.created_by_name || '—'}</td>
+                  <td data-column="user" data-label="المستخدم" style={tdStyle}>
+                    {movement.created_by_name || '—'}
+                  </td>
 
-                  <td style={tdStyle}>{formatDate(movement.created_at)}</td>
+                  <td data-column="date" data-label="التاريخ" style={tdStyle}>
+                    {formatDate(movement.created_at)}
+                  </td>
 
-                  <td style={tdStyle}>{movement.notes || '—'}</td>
+                  <td data-column="notes" data-label="ملاحظات" style={tdStyle}>
+                    {movement.notes || '—'}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -2224,6 +2397,7 @@ function Field({
 function InfoCard({ title, value }: { title: string; value: string }) {
   return (
     <div
+      className="shift-detail-metric"
       style={{
         padding: '12px',
         borderRadius: '12px',
