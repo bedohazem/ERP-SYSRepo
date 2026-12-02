@@ -377,6 +377,7 @@ export default function ReportsPage() {
 
   return (
     <div
+      className="reports-responsive-page"
       style={{
         display: 'grid',
         gap: '12px',
@@ -425,7 +426,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <div className="glass-card" style={cardStyle}>
+      <div className="glass-card reports-header-card" style={cardStyle}>
         <div
           style={{
             display: 'flex',
@@ -443,7 +444,10 @@ export default function ReportsPage() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div
+            className="reports-filter-actions"
+            style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}
+          >
             <input
               type="month"
               value={monthFilter}
@@ -570,6 +574,7 @@ export default function ReportsPage() {
       </div>
 
       <div
+        className="reports-stat-grid"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
@@ -754,6 +759,7 @@ export default function ReportsPage() {
         }}
       >
         <div
+          className="reports-content-grid reports-primary-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'minmax(320px, 1.3fr) minmax(300px, 1fr)',
@@ -836,6 +842,7 @@ export default function ReportsPage() {
         </div>
 
         <div
+          className="reports-content-grid reports-secondary-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'minmax(320px, 1fr) minmax(320px, 1fr)',
@@ -908,7 +915,7 @@ function StatCard({
         : '#e5e7eb';
 
   return (
-    <div className="glass-card" style={statCardStyle}>
+    <div className="glass-card reports-stat-card" style={statCardStyle}>
       <div style={{ color: '#94a3b8', fontWeight: 800 }}>{title}</div>
       <strong style={{ color, fontSize: '24px' }}>{value}</strong>
     </div>
@@ -919,7 +926,7 @@ function DailySalesBars({ rows }: { rows: any[] }) {
   const maxValue = Math.max(...rows.map((row) => Number(row.total || 0)), 0);
 
   return (
-    <div className="glass-card" style={cardStyle}>
+    <div className="glass-card reports-daily-card" style={cardStyle}>
       <div
         style={{
           display: 'flex',
@@ -972,6 +979,7 @@ function DailySalesBars({ rows }: { rows: any[] }) {
         </div>
       ) : (
         <div
+          className="reports-daily-list"
           style={{
             display: 'grid',
             gap: '12px',
@@ -988,6 +996,7 @@ function DailySalesBars({ rows }: { rows: any[] }) {
 
             return (
               <div
+                className="reports-daily-row"
                 key={row.day}
                 style={{
                   display: 'grid',
@@ -1069,7 +1078,7 @@ function ReportTable({
   const endItem = Math.min(safePage * pageSize, rows.length);
 
   return (
-    <div className="glass-card" style={cardStyle}>
+    <div className="glass-card reports-table-card" style={cardStyle}>
       <div
         style={{
           display: 'flex',
@@ -1096,8 +1105,10 @@ function ReportTable({
         )}
       </div>
 
-      <div style={{ overflowX: 'auto' }}>
+      <div className="reports-table-wrap">
         <table
+          className="reports-responsive-table"
+          data-columns={columns.length}
           style={{
             width: '100%',
             borderCollapse: 'collapse',
@@ -1144,7 +1155,11 @@ function ReportTable({
                 }}
               >
                 {row.map((cell, cellIndex) => (
-                  <td key={cellIndex} style={tdStyle}>
+                  <td
+                    key={cellIndex}
+                    data-label={columns[cellIndex]}
+                    style={tdStyle}
+                  >
                     {cell}
                   </td>
                 ))}
