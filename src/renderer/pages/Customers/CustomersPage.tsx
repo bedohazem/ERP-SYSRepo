@@ -870,6 +870,7 @@ export default function CustomersPage() {
   function MiniDebtCard({ title, value }: { title: string; value: string }) {
     return (
       <div
+        className="customer-debt-card"
         style={{
           padding: '10px 12px',
           borderRadius: '12px',
@@ -937,6 +938,8 @@ export default function CustomersPage() {
 
   return (
     <div
+      className="customers-responsive-page"
+      data-manage={canManageCustomers}
       style={{
         display: 'grid',
         gap: '18px',
@@ -970,7 +973,7 @@ export default function CustomersPage() {
       )}
 
       <div
-        className="glass-card table-scroll"
+        className="glass-card customer-filter-card"
         style={{
           padding: '16px',
           borderRadius: '18px',
@@ -1000,9 +1003,10 @@ export default function CustomersPage() {
         </div>
 
         <div
+          className="customer-filter-layout"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'minmax(260px, 1fr) auto minmax(520px, 2fr)',
+            gridTemplateColumns: 'minmax(0, 1fr) auto',
             gap: '12px',
             alignItems: 'stretch',
             direction: 'rtl',
@@ -1029,9 +1033,11 @@ export default function CustomersPage() {
           </button>
 
           <div
+            className="customer-debt-summary"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
+              gridTemplateColumns:
+                'repeat(auto-fit, minmax(min(100%, 145px), 1fr))',
               gap: '8px',
             }}
           >
@@ -1095,7 +1101,7 @@ export default function CustomersPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card customer-form-card"
         style={{
           padding: '18px',
           borderRadius: '18px',
@@ -1111,7 +1117,8 @@ export default function CustomersPage() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
             gap: '12px',
           }}
         >
@@ -1186,6 +1193,7 @@ export default function CustomersPage() {
         </div>
 
         <div
+          className="customer-form-actions"
           style={{ display: 'flex', gap: '10px', justifyContent: 'flex-start' }}
         >
           <button
@@ -1218,33 +1226,54 @@ export default function CustomersPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card customer-list-card"
         style={{
           padding: '18px',
           borderRadius: '18px',
-          overflowX: 'auto',
+          overflowX: 'visible',
         }}
       >
         <table
+          className="customer-responsive-table"
           style={{
             width: '100%',
-            minWidth: '1100px',
+            minWidth: 0,
             borderCollapse: 'collapse',
             direction: 'rtl',
           }}
         >
           <thead>
             <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-              <th style={thStyle}>العميل</th>
-              <th style={thStyle}>الهاتف</th>
-              <th style={thStyle}>النقاط</th>
-              <th style={thStyle}>إجمالي المشتريات</th>
-              <th style={thStyle}>الرصيد</th>
-              <th style={thStyle}>الحد الائتماني</th>
-              <th style={thStyle}>مدة الائتمان</th>
-              <th style={thStyle}>عدد الفواتير</th>
-              <th style={thStyle}>آخر شراء</th>
-              <th style={thStyle}>إجراءات</th>
+              <th data-column="customer" style={thStyle}>
+                العميل
+              </th>
+              <th data-column="phone" style={thStyle}>
+                الهاتف
+              </th>
+              <th data-column="points" style={thStyle}>
+                النقاط
+              </th>
+              <th data-column="spent" style={thStyle}>
+                إجمالي المشتريات
+              </th>
+              <th data-column="balance" style={thStyle}>
+                الرصيد
+              </th>
+              <th data-column="limit" style={thStyle}>
+                الحد الائتماني
+              </th>
+              <th data-column="days" style={thStyle}>
+                مدة الائتمان
+              </th>
+              <th data-column="invoices" style={thStyle}>
+                عدد الفواتير
+              </th>
+              <th data-column="date" style={thStyle}>
+                آخر شراء
+              </th>
+              <th data-column="actions" style={thStyle}>
+                إجراءات
+              </th>
             </tr>
           </thead>
 
@@ -1254,12 +1283,12 @@ export default function CustomersPage() {
                 key={customer.id}
                 style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
               >
-                <td style={tdStyle}>
+                <td data-column="customer" data-label="العميل" style={tdStyle}>
                   <div
                     style={{
                       display: 'grid',
                       gap: '5px',
-                      minWidth: '150px',
+                      minWidth: 0,
                     }}
                   >
                     <strong>{customer.name}</strong>
@@ -1281,10 +1310,22 @@ export default function CustomersPage() {
                     )}
                   </div>
                 </td>
-                <td style={tdStyle}>{customer.phone || '—'}</td>
-                <td style={tdStyle}>{customer.points_balance || 0}</td>
-                <td style={tdStyle}>{money(customer.total_spent)}</td>
+                <td data-column="phone" data-label="الهاتف" style={tdStyle}>
+                  {customer.phone || '—'}
+                </td>
+                <td data-column="points" data-label="النقاط" style={tdStyle}>
+                  {customer.points_balance || 0}
+                </td>
                 <td
+                  data-column="spent"
+                  data-label="إجمالي المشتريات"
+                  style={tdStyle}
+                >
+                  {money(customer.total_spent)}
+                </td>
+                <td
+                  data-column="balance"
+                  data-label="الرصيد"
                   style={{
                     ...tdStyle,
                     color:
@@ -1294,21 +1335,37 @@ export default function CustomersPage() {
                 >
                   {money(customer.balance || 0)}
                 </td>
-                <td style={tdStyle}>
+                <td
+                  data-column="limit"
+                  data-label="الحد الائتماني"
+                  style={tdStyle}
+                >
                   {customer.credit_limit == null
                     ? 'بدون حد'
                     : `${money(customer.credit_limit)} ج.م`}
                 </td>
-                <td style={tdStyle}>
+                <td
+                  data-column="days"
+                  data-label="مدة الائتمان"
+                  style={tdStyle}
+                >
                   {customer.credit_days == null
                     ? 'بدون موعد'
                     : customer.credit_days === 0
                       ? 'نفس اليوم'
                       : `${customer.credit_days} يوم`}
                 </td>
-                <td style={tdStyle}>{customer.sales_count || 0}</td>
-                <td style={tdStyle}>{customer.last_sale_at || '—'}</td>
-                <td style={tdStyle}>
+                <td
+                  data-column="invoices"
+                  data-label="عدد الفواتير"
+                  style={tdStyle}
+                >
+                  {customer.sales_count || 0}
+                </td>
+                <td data-column="date" data-label="آخر شراء" style={tdStyle}>
+                  {customer.last_sale_at || '—'}
+                </td>
+                <td data-column="actions" data-label="إجراءات" style={tdStyle}>
                   <div
                     style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
                   >
@@ -1394,7 +1451,7 @@ export default function CustomersPage() {
 
       {selectedCustomer && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay customer-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1407,7 +1464,7 @@ export default function CustomersPage() {
           }}
         >
           <div
-            className="theme-modal-card customer-history-modal"
+            className="theme-modal-card customer-responsive-dialog customer-history-modal"
             style={{
               width: '850px',
               maxWidth: '100%',
@@ -1427,7 +1484,8 @@ export default function CustomersPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
                 gap: '12px',
                 marginBottom: '18px',
               }}
@@ -1458,6 +1516,7 @@ export default function CustomersPage() {
               <>
                 <h4>تعديل النقاط يدويًا</h4>
                 <div
+                  className="customer-points-adjustment"
                   style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}
                 >
                   <input
@@ -1491,7 +1550,7 @@ export default function CustomersPage() {
                 .map((sale: any) => (
                   <div
                     key={sale.id}
-                    className="customer-history-row"
+                    className="customer-history-row customer-sales-history-row"
                     title={
                       sale.cancelled_at
                         ? `فاتورة ملغاة${
@@ -1559,7 +1618,7 @@ export default function CustomersPage() {
                 .map((tx: any) => (
                   <div
                     key={tx.id}
-                    className="customer-history-row"
+                    className="customer-history-row customer-loyalty-history-row"
                     style={historyRowStyle}
                   >
                     <strong>{tx.type}</strong>
@@ -1590,9 +1649,12 @@ export default function CustomersPage() {
       )}
 
       {statementData && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay customer-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card customer-statement-modal"
+            className="theme-modal-card customer-responsive-dialog customer-statement-modal"
             style={{
               ...modalStyle,
 
@@ -1638,7 +1700,8 @@ export default function CustomersPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 170px), 1fr))',
                 gap: '12px',
                 marginBottom: '18px',
               }}
@@ -1686,7 +1749,8 @@ export default function CustomersPage() {
                 style={{
                   display: 'grid',
 
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
 
                   gap: '10px',
                 }}
@@ -1737,7 +1801,8 @@ export default function CustomersPage() {
                   style={{
                     display: 'grid',
 
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                    gridTemplateColumns:
+                      'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
 
                     gap: '10px',
                   }}
@@ -1820,12 +1885,14 @@ export default function CustomersPage() {
             )}
 
             <div
+              className="customer-statement-table-wrap"
               style={{
                 width: '100%',
                 overflowX: 'hidden',
               }}
             >
               <table
+                className="customer-statement-responsive-table"
                 style={{
                   width: '100%',
                   borderCollapse: 'collapse',
@@ -1835,14 +1902,30 @@ export default function CustomersPage() {
               >
                 <thead>
                   <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                    <th style={statementThStyle}>التاريخ</th>
-                    <th style={statementThStyle}>الاستحقاق</th>
-                    <th style={statementThStyle}>البيان</th>
-                    <th style={statementThStyle}>مدين</th>
-                    <th style={statementThStyle}>دائن</th>
-                    <th style={statementThStyle}>طريقة الدفع</th>
-                    <th style={statementThStyle}>ملاحظات</th>
-                    <th style={statementThStyle}>إجراءات</th>
+                    <th data-column="date" style={statementThStyle}>
+                      التاريخ
+                    </th>
+                    <th data-column="due" style={statementThStyle}>
+                      الاستحقاق
+                    </th>
+                    <th data-column="description" style={statementThStyle}>
+                      البيان
+                    </th>
+                    <th data-column="debit" style={statementThStyle}>
+                      مدين
+                    </th>
+                    <th data-column="credit" style={statementThStyle}>
+                      دائن
+                    </th>
+                    <th data-column="method" style={statementThStyle}>
+                      طريقة الدفع
+                    </th>
+                    <th data-column="notes" style={statementThStyle}>
+                      ملاحظات
+                    </th>
+                    <th data-column="actions" style={statementThStyle}>
+                      إجراءات
+                    </th>
                   </tr>
                 </thead>
 
@@ -1872,10 +1955,16 @@ export default function CustomersPage() {
                             borderTop: '1px solid rgba(255,255,255,0.06)',
                           }}
                         >
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="date"
+                            data-label="التاريخ"
+                            style={statementTdStyle}
+                          >
                             {formatDate(entry.created_at)}
                           </td>
                           <td
+                            data-column="due"
+                            data-label="الاستحقاق"
                             style={{
                               ...statementTdStyle,
 
@@ -1884,7 +1973,11 @@ export default function CustomersPage() {
                           >
                             {formatDateOnly(entry.due_date)}
                           </td>
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="description"
+                            data-label="البيان"
+                            style={statementTdStyle}
+                          >
                             <strong>{entry.title}</strong>
 
                             {entry.allocations_text && (
@@ -1902,6 +1995,8 @@ export default function CustomersPage() {
                             )}
                           </td>
                           <td
+                            data-column="debit"
+                            data-label="مدين"
                             style={{
                               ...statementTdStyle,
                               color: entry.debit > 0 ? '#fca5a5' : '#e5e7eb',
@@ -1910,6 +2005,8 @@ export default function CustomersPage() {
                             {entry.debit > 0 ? money(entry.debit) : '—'}
                           </td>
                           <td
+                            data-column="credit"
+                            data-label="دائن"
                             style={{
                               ...statementTdStyle,
                               color: entry.credit > 0 ? '#6ee7b7' : '#e5e7eb',
@@ -1917,13 +2014,27 @@ export default function CustomersPage() {
                           >
                             {entry.credit > 0 ? money(entry.credit) : '—'}
                           </td>
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="method"
+                            data-label="طريقة الدفع"
+                            style={statementTdStyle}
+                          >
                             {entry.payment_method
                               ? getPaymentMethodLabel(entry.payment_method)
                               : '—'}
                           </td>
-                          <td style={statementTdStyle}>{entry.notes || '—'}</td>
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="notes"
+                            data-label="ملاحظات"
+                            style={statementTdStyle}
+                          >
+                            {entry.notes || '—'}
+                          </td>
+                          <td
+                            data-column="actions"
+                            data-label="إجراءات"
+                            style={statementTdStyle}
+                          >
                             {canManageStatementPayment(entry) ? (
                               <div
                                 style={{
@@ -1996,7 +2107,7 @@ export default function CustomersPage() {
 
       {paymentAction && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay customer-dialog-overlay"
           style={{
             ...modalOverlayStyle,
             zIndex: 999999,
@@ -2004,7 +2115,7 @@ export default function CustomersPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card customer-responsive-dialog customer-payment-action-modal"
             style={{
               ...modalStyle,
               width: '500px',
@@ -2253,9 +2364,12 @@ export default function CustomersPage() {
       )}
 
       {paymentCustomer && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay customer-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card customer-payment-modal"
+            className="theme-modal-card customer-responsive-dialog customer-payment-modal"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 8px' }}>تسجيل دفعة من العميل</h3>
@@ -2352,9 +2466,12 @@ export default function CustomersPage() {
       )}
 
       {deleteTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay customer-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card customer-delete-modal"
+            className="theme-modal-card customer-responsive-dialog customer-delete-modal"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 10px' }}>تأكيد حذف العميل</h3>

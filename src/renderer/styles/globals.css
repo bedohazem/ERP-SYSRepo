@@ -7387,3 +7387,814 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
     padding: 7px 6px !important;
   }
 }
+
+/* Customers main responsive polish */
+
+.customers-responsive-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.customers-responsive-page[data-manage='false'] {
+  grid-template-rows: auto minmax(0, 1fr) !important;
+}
+
+.customers-responsive-page > .glass-card {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.customer-filter-card,
+.customer-form-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.customer-filter-card {
+  container-name: customer-filters;
+  container-type: inline-size;
+}
+
+.customer-filter-layout,
+.customer-form-card > div {
+  min-width: 0;
+}
+
+.customer-filter-layout > *,
+.customer-form-card input {
+  min-width: 0 !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.customer-filter-layout > input,
+.customer-form-card input {
+  width: 100%;
+}
+
+.customer-filter-layout > button,
+.customer-form-actions > button {
+  height: auto !important;
+  min-height: 44px;
+  padding: 8px 12px !important;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.customer-form-actions {
+  flex-wrap: wrap;
+}
+
+.customer-form-actions > button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.customer-filter-card input:focus-visible,
+.customer-form-card input:focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+/* Debt summary. */
+
+.customer-debt-summary {
+  grid-column: 1 / -1;
+  min-width: 0;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+}
+
+.customer-debt-card {
+  min-width: 0;
+  box-sizing: border-box;
+  align-content: start;
+  padding: 9px 10px !important;
+  min-height: 0 !important;
+}
+
+.customer-debt-card > span {
+  color: var(--muted) !important;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.customer-debt-card > strong {
+  color: var(--text) !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  overflow-wrap: anywhere;
+  text-overflow: clip !important;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+@container customer-filters (max-width: 1050px) {
+  .customer-debt-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+@container customer-filters (max-width: 650px) {
+  .customer-debt-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@container customer-filters (max-width: 420px) {
+  .customer-filter-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .customer-debt-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Customer register. */
+
+.customer-list-card {
+  container-name: customer-list;
+  container-type: inline-size;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+}
+
+.customer-responsive-table {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+}
+
+.customer-responsive-table th,
+.customer-responsive-table td {
+  min-width: 0;
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 10px 6px !important;
+  vertical-align: middle;
+}
+
+.customer-responsive-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.customer-responsive-table td > div {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.customer-responsive-table [data-column='customer'] {
+  text-align: right;
+}
+
+.customer-responsive-table td[data-column='phone'] {
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+}
+
+.customer-responsive-table th[data-column='customer'] {
+  width: 14%;
+}
+
+.customer-responsive-table th[data-column='phone'] {
+  width: 10%;
+}
+
+.customer-responsive-table th[data-column='points'] {
+  width: 5%;
+}
+
+.customer-responsive-table th[data-column='spent'],
+.customer-responsive-table th[data-column='balance'],
+.customer-responsive-table th[data-column='limit'] {
+  width: 10%;
+}
+
+.customer-responsive-table th[data-column='days'] {
+  width: 7%;
+}
+
+.customer-responsive-table th[data-column='invoices'] {
+  width: 6%;
+}
+
+.customer-responsive-table th[data-column='date'] {
+  width: 10%;
+}
+
+.customer-responsive-table th[data-column='actions'] {
+  width: 18%;
+}
+
+.customer-responsive-table td[data-column='actions'] > div {
+  justify-content: center;
+  gap: 6px !important;
+}
+
+.customer-responsive-table td[data-column='actions'] button {
+  flex: 1 1 70px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 7px 5px !important;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.app-main-scroll:not([data-page-sticky-enabled='false'])
+  .customer-responsive-table
+  thead
+  th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Compact customer records. */
+
+@container customer-list (max-width: 1150px) {
+  .customer-responsive-table,
+  .customer-responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .customer-responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .customer-responsive-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'customer customer phone balance'
+      'spent points limit days'
+      'invoices date date date'
+      'actions actions actions actions';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .customer-responsive-table tbody td {
+    display: block;
+    min-width: 0;
+    padding: 7px !important;
+    border-bottom: 0;
+  }
+
+  .customer-responsive-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .customer-responsive-table td[data-column='customer'] {
+    grid-area: customer;
+  }
+
+  .customer-responsive-table td[data-column='phone'] {
+    grid-area: phone;
+  }
+
+  .customer-responsive-table td[data-column='phone']::before {
+    direction: rtl;
+  }
+
+  .customer-responsive-table td[data-column='points'] {
+    grid-area: points;
+  }
+
+  .customer-responsive-table td[data-column='spent'] {
+    grid-area: spent;
+  }
+
+  .customer-responsive-table td[data-column='balance'] {
+    grid-area: balance;
+    background: rgba(148, 163, 184, 0.06);
+    border-radius: 8px;
+  }
+
+  .customer-responsive-table td[data-column='limit'] {
+    grid-area: limit;
+  }
+
+  .customer-responsive-table td[data-column='days'] {
+    grid-area: days;
+  }
+
+  .customer-responsive-table td[data-column='invoices'] {
+    grid-area: invoices;
+  }
+
+  .customer-responsive-table td[data-column='date'] {
+    grid-area: date;
+  }
+
+  .customer-responsive-table td[data-column='actions'] {
+    grid-area: actions;
+    border-top: 1px solid var(--border);
+  }
+
+  .customer-responsive-table td[data-column='actions']::before {
+    display: none;
+  }
+
+  .customer-responsive-table td[data-column='actions'] button {
+    flex: 1 1 100px;
+    min-height: 38px;
+  }
+
+  .customer-responsive-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .customer-responsive-table td[colspan] {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 24px !important;
+  }
+}
+
+@container customer-list (max-width: 650px) {
+  .customer-responsive-table tbody > tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'customer customer'
+      'phone balance'
+      'spent points'
+      'limit days'
+      'invoices date'
+      'actions actions';
+  }
+
+  .customer-responsive-table td[data-column='actions'] button {
+    flex-basis: 120px;
+  }
+}
+
+/* Keep the customer list accessible on short screens. */
+
+@media (max-height: 900px), (max-width: 1200px) {
+  .customers-responsive-page,
+  .customers-responsive-page[data-manage='false'] {
+    height: auto !important;
+    min-height: 100%;
+    overflow: visible !important;
+    grid-template-rows: none !important;
+    align-content: start;
+    gap: 12px !important;
+  }
+
+  .customers-responsive-page > .customer-list-card {
+    height: auto;
+    overflow: visible !important;
+  }
+}
+
+.app-main-scroll[data-page-sticky-enabled='false']
+  .customers-responsive-page[data-manage] {
+  grid-template-rows: none !important;
+}
+
+.app-main-scroll[data-page-sticky-enabled='false']
+  .customers-responsive-page
+  > .customer-list-card {
+  overflow: visible !important;
+}
+
+@media (max-height: 750px) {
+  .customers-responsive-page > .glass-card {
+    padding: 12px !important;
+    gap: 10px !important;
+  }
+
+  .customer-debt-card {
+    padding: 7px 8px !important;
+  }
+
+  .customer-debt-summary {
+    gap: 6px !important;
+  }
+}
+
+/* Customer dialogs responsive polish */
+
+.customers-responsive-page .customer-dialog-overlay {
+  box-sizing: border-box;
+  padding: 12px !important;
+  overflow: hidden;
+}
+
+.customers-responsive-page .customer-responsive-dialog {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100% !important;
+  max-height: calc(100vh - 24px) !important;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+  container-name: customer-dialog;
+  container-type: inline-size;
+}
+
+.customers-responsive-page .customer-history-modal {
+  width: min(1050px, 100%) !important;
+}
+
+.customers-responsive-page .customer-statement-modal {
+  width: min(1360px, 100%) !important;
+}
+
+.customer-responsive-dialog div {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.customer-responsive-dialog input,
+.customer-responsive-dialog select,
+.customer-responsive-dialog textarea {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.customer-responsive-dialog input:focus-visible,
+.customer-responsive-dialog select:focus-visible,
+.customer-responsive-dialog textarea:focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+.customer-responsive-dialog label {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.customer-responsive-dialog button {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.customer-responsive-dialog > div:first-child > button {
+  flex-shrink: 0;
+}
+
+.customer-responsive-dialog > div:last-child {
+  flex-wrap: wrap;
+}
+
+.customer-responsive-dialog > div:last-child > button {
+  min-height: 42px;
+  height: auto !important;
+  padding: 9px 12px !important;
+  flex: 1 1 120px;
+}
+
+.customer-responsive-dialog > button:last-child {
+  min-height: 42px;
+  height: auto;
+  padding: 8px 18px;
+}
+
+/* Financial cards. */
+
+.customer-responsive-dialog .customer-info-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.customer-responsive-dialog .customer-info-card > span {
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.customer-responsive-dialog .customer-info-card > strong {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+/* History and points adjustment. */
+
+.customer-points-adjustment {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: stretch;
+}
+
+.customer-points-adjustment > button {
+  min-height: 44px;
+  height: auto !important;
+}
+
+.customer-history-modal .customer-history-row {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  align-items: center;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  font-size: 13px;
+}
+
+.customer-history-row > * {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container customer-dialog (max-width: 700px) {
+  .customer-history-modal .customer-history-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px;
+    padding: 10px !important;
+  }
+
+  .customer-sales-history-row > :first-child,
+  .customer-loyalty-history-row > :first-child {
+    grid-column: span 2;
+  }
+
+  .customer-sales-history-row > :last-child,
+  .customer-loyalty-history-row > :last-child {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .customer-loyalty-history-row > :nth-child(4) {
+    grid-column: span 2;
+  }
+}
+
+@container customer-dialog (max-width: 420px) {
+  .customer-points-adjustment {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .customer-history-modal .customer-history-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .customer-history-row > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Customer statement table. */
+
+.customer-statement-table-wrap {
+  container-name: customer-statement-table;
+  container-type: inline-size;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible !important;
+}
+
+.customer-statement-responsive-table {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+}
+
+.customer-statement-responsive-table th,
+.customer-statement-responsive-table td {
+  min-width: 0;
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  padding: 10px 7px !important;
+  font-size: 13px;
+  line-height: 1.6;
+  vertical-align: middle;
+  text-align: center;
+}
+
+.customer-statement-responsive-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.customer-statement-responsive-table [data-column='description'],
+.customer-statement-responsive-table [data-column='notes'] {
+  text-align: right;
+}
+
+.customer-statement-responsive-table th[data-column='date'] {
+  width: 12%;
+}
+
+.customer-statement-responsive-table th[data-column='due'] {
+  width: 10%;
+}
+
+.customer-statement-responsive-table th[data-column='description'] {
+  width: 20%;
+}
+
+.customer-statement-responsive-table th[data-column='debit'],
+.customer-statement-responsive-table th[data-column='credit'] {
+  width: 10%;
+}
+
+.customer-statement-responsive-table th[data-column='method'] {
+  width: 10%;
+}
+
+.customer-statement-responsive-table th[data-column='notes'] {
+  width: 16%;
+}
+
+.customer-statement-responsive-table th[data-column='actions'] {
+  width: 12%;
+}
+
+.customer-statement-responsive-table td[data-column='actions'] > div {
+  justify-content: center;
+}
+
+.customer-statement-responsive-table td[data-column='actions'] button {
+  flex: 1 1 50px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 7px 5px !important;
+}
+
+/* Compact statement records. */
+
+@container customer-statement-table (max-width: 950px) {
+  .customer-statement-responsive-table,
+  .customer-statement-responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .customer-statement-responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .customer-statement-responsive-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'description description date due'
+      'debit credit method method'
+      'notes notes actions actions';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-sizing: border-box;
+  }
+
+  .customer-statement-responsive-table tbody td {
+    display: block;
+    min-width: 0;
+    border-bottom: 0;
+    padding: 7px !important;
+  }
+
+  .customer-statement-responsive-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .customer-statement-responsive-table td[data-column='date'] {
+    grid-area: date;
+  }
+
+  .customer-statement-responsive-table td[data-column='due'] {
+    grid-area: due;
+  }
+
+  .customer-statement-responsive-table td[data-column='description'] {
+    grid-area: description;
+  }
+
+  .customer-statement-responsive-table td[data-column='debit'] {
+    grid-area: debit;
+    background: rgba(239, 68, 68, 0.05);
+    border-radius: 8px;
+  }
+
+  .customer-statement-responsive-table td[data-column='credit'] {
+    grid-area: credit;
+    background: rgba(16, 185, 129, 0.05);
+    border-radius: 8px;
+  }
+
+  .customer-statement-responsive-table td[data-column='method'] {
+    grid-area: method;
+  }
+
+  .customer-statement-responsive-table td[data-column='notes'] {
+    grid-area: notes;
+  }
+
+  .customer-statement-responsive-table td[data-column='actions'] {
+    grid-area: actions;
+    align-content: center;
+  }
+
+  .customer-statement-responsive-table td[data-column='actions'] button {
+    min-height: 38px;
+  }
+
+  .customer-statement-responsive-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .customer-statement-responsive-table td[colspan] {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 20px !important;
+  }
+}
+
+@container customer-statement-table (max-width: 650px) {
+  .customer-statement-responsive-table tbody > tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'description description'
+      'date due'
+      'debit credit'
+      'method method'
+      'notes notes'
+      'actions actions';
+    gap: 6px;
+    padding: 10px;
+  }
+}
+
+/* Short screens. */
+
+@media (max-height: 750px) {
+  .customers-responsive-page .customer-responsive-dialog {
+    padding: 14px !important;
+  }
+
+  .customer-responsive-dialog .customer-info-card {
+    padding: 10px !important;
+    gap: 5px !important;
+  }
+
+  .customer-responsive-dialog .customer-info-card > strong {
+    font-size: 16px !important;
+  }
+
+  .customer-responsive-dialog > div:last-child {
+    gap: 8px !important;
+  }
+}
