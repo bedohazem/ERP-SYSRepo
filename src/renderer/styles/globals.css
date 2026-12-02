@@ -13681,3 +13681,470 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
     padding: 9px 10px !important;
   }
 }
+
+/* Settings responsive polish */
+
+.settings-responsive-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.settings-responsive-page > div {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Navigation tabs. */
+
+.settings-responsive-page .settings-navigation-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  width: 100%;
+  min-width: 0;
+  gap: 8px !important;
+  padding: 10px !important;
+}
+
+.settings-navigation-tabs > button {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  height: auto;
+  padding: 9px 10px !important;
+  line-height: 1.5;
+  white-space: normal;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1450px) {
+  .settings-responsive-page .settings-navigation-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .settings-responsive-page .settings-navigation-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Main settings panels. */
+
+.settings-responsive-page .settings-content-scroll {
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+}
+
+.settings-tab-panel {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  container-name: settings-panel;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.settings-tab-panel :is(div, label, p, h2, h3, span, strong, small) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.settings-tab-panel h2,
+.settings-tab-panel h3 {
+  line-height: 1.6;
+}
+
+.settings-tab-panel p {
+  line-height: 1.8;
+}
+
+.settings-tab-panel label {
+  line-height: 1.6;
+}
+
+.settings-tab-panel
+  :is(input, select, textarea):not([type='checkbox']):not([type='radio']) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.settings-tab-panel :is(input, select, textarea):focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+.settings-tab-panel button:not([role='switch']) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  height: auto !important;
+  white-space: normal;
+  line-height: 1.6;
+  padding-top: 9px !important;
+  padding-bottom: 9px !important;
+  box-sizing: border-box;
+}
+
+.settings-tab-panel :is(input[type='checkbox'], input[type='radio']) {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  flex: 0 0 20px;
+  margin: 0;
+}
+
+.settings-tab-panel button[role='switch'] {
+  flex: 0 0 54px;
+  min-width: 54px;
+  box-sizing: border-box;
+}
+
+.settings-tab-panel img {
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.settings-tab-panel [style*='display: grid'] {
+  min-width: 0;
+}
+
+.settings-tab-panel [style*='display: flex'] {
+  min-width: 0;
+}
+
+.settings-tab-panel
+  div[style*='display: flex']:has(> button:not([role='switch'])) {
+  flex-wrap: wrap;
+}
+
+/* Shared field and action layouts. */
+
+.settings-action-fields {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.settings-action-fields > div {
+  min-width: 0;
+}
+
+.settings-action-fields-double {
+  grid-template-columns: minmax(0, 1fr) auto auto !important;
+}
+
+.settings-action-fields-single {
+  grid-template-columns: minmax(0, 1fr) auto !important;
+}
+
+.settings-contact-fields {
+  grid-template-columns:
+    minmax(0, 0.8fr)
+    minmax(0, 1.2fr)
+    auto !important;
+}
+
+.settings-action-fields > button {
+  align-self: end;
+}
+
+@container settings-panel (max-width: 800px) {
+  .settings-contact-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .settings-contact-fields > button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+@container settings-panel (max-width: 650px) {
+  .settings-action-fields-double {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .settings-action-fields-double > div:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .settings-action-fields-double > button:nth-child(2):last-child {
+    grid-column: 1 / -1;
+  }
+
+  .settings-action-fields-single {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .settings-action-fields-single > button {
+    width: 100%;
+  }
+
+  .settings-contact-fields > button {
+    width: 100%;
+  }
+
+  .settings-tab-panel
+    div[style*='display: flex']:has(> button:not([role='switch']))
+    > button:not([role='switch']) {
+    flex-grow: 1;
+  }
+}
+
+@container settings-panel (max-width: 380px) {
+  .settings-contact-fields,
+  .settings-action-fields-double {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Backup paths and saved files. */
+
+.settings-panel-backup [dir='ltr'],
+.settings-panel-cashDrawer [dir='ltr'] {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow-x: visible !important;
+}
+
+.settings-backup-file {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.settings-backup-file > strong {
+  min-width: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.settings-backup-file > span {
+  min-width: 0;
+  line-height: 1.7;
+}
+
+.settings-backup-file > span[dir='ltr'] {
+  text-align: left;
+  user-select: text;
+}
+
+.settings-panel-backup label:has(input[type='checkbox']) {
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
+.settings-panel-backup label:has(input[type='checkbox']) > span {
+  min-width: 0;
+  line-height: 1.7;
+}
+
+/* Store activation and license information. */
+
+.settings-panel-store [dir='ltr'] {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.settings-panel-store > div:has(> img) {
+  flex-wrap: wrap;
+}
+
+.settings-panel-store > div:has(> img) > div {
+  flex: 1 1 160px;
+}
+
+/* Barcode settings and all six item editors. */
+
+.settings-panel-barcode {
+  direction: rtl;
+}
+
+.settings-barcode-editors {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.settings-barcode-item-card {
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+}
+
+.settings-barcode-item-card > div:first-child {
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.6;
+}
+
+.settings-barcode-item-card > div:last-child {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+.settings-barcode-item-card input,
+.settings-barcode-item-card select {
+  width: 100%;
+}
+
+@container settings-panel (min-width: 1100px) {
+  .settings-barcode-editors {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container settings-panel (max-width: 540px) {
+  .settings-barcode-item-card > div:last-child {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .settings-barcode-item-card > div:last-child > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container settings-panel (max-width: 350px) {
+  .settings-barcode-item-card > div:last-child {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Loyalty and session security. */
+
+.settings-panel-loyalty > div:first-child > div {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.settings-panel-session label:has(input[type='checkbox']) {
+  min-width: 0;
+  align-items: center;
+}
+
+.settings-panel-session label:has(input[type='checkbox']) > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-panel-session #session-idle-minutes {
+  min-height: 44px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Deactivation confirmation dialog. */
+
+.settings-responsive-page .settings-deactivate-overlay {
+  padding: 12px !important;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.settings-responsive-page .settings-deactivate-dialog {
+  width: min(520px, 100%) !important;
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(100vh - 24px);
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+  overflow-wrap: anywhere;
+}
+
+.settings-deactivate-dialog > div:last-child {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.settings-deactivate-dialog > div:last-child > button {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  height: auto !important;
+  padding: 9px 12px !important;
+  line-height: 1.6;
+  white-space: normal;
+  box-sizing: border-box;
+}
+
+/* Natural page scrolling on compact screens. */
+
+@media (max-width: 1200px), (max-height: 900px) {
+  .settings-responsive-page {
+    height: auto !important;
+    min-height: 100% !important;
+    overflow: visible !important;
+    grid-template-rows: none !important;
+    align-content: start;
+  }
+
+  .settings-responsive-page .settings-content-scroll {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
+
+@media (max-height: 750px) {
+  .settings-responsive-page {
+    gap: 10px !important;
+  }
+
+  .settings-responsive-page .settings-navigation-tabs {
+    padding: 8px !important;
+    gap: 6px !important;
+  }
+
+  .settings-navigation-tabs > button {
+    min-height: 40px;
+    padding: 7px 9px !important;
+    font-size: 13px;
+  }
+
+  .settings-responsive-page .settings-tab-panel {
+    padding: 14px !important;
+    gap: 14px !important;
+    border-radius: 16px !important;
+  }
+
+  .settings-tab-panel
+    :is(input, select):not([type='checkbox']):not([type='radio']) {
+    min-height: 40px;
+  }
+
+  .settings-tab-panel button:not([role='switch']) {
+    min-height: 42px;
+  }
+
+  .settings-barcode-editors {
+    gap: 10px !important;
+  }
+
+  .settings-barcode-item-card {
+    padding: 12px !important;
+  }
+
+  .settings-deactivate-dialog {
+    padding: 16px !important;
+  }
+}

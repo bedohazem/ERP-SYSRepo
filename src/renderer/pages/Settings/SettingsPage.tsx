@@ -1239,6 +1239,7 @@ export default function SettingsPage() {
 
   return (
     <div
+      className="settings-responsive-page"
       style={{
         display: 'grid',
         gap: '12px',
@@ -1287,7 +1288,7 @@ export default function SettingsPage() {
       )}
 
       <div
-        className="glass-card"
+        className="glass-card settings-navigation-tabs"
         style={{
           borderRadius: '18px',
           padding: '10px',
@@ -1367,7 +1368,7 @@ export default function SettingsPage() {
       >
         {activeTab === 'session' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-session"
             style={{
               borderRadius: '24px',
               padding: '24px',
@@ -1563,7 +1564,7 @@ export default function SettingsPage() {
 
         {activeTab === 'backup' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-backup"
             style={{
               borderRadius: '24px',
               padding: '24px',
@@ -1624,8 +1625,9 @@ export default function SettingsPage() {
                   border: '1px solid rgba(148,163,184,0.18)',
                   color: '#e5e7eb',
                   fontWeight: 800,
-                  overflowX: 'auto',
-                  whiteSpace: 'nowrap',
+                  overflowX: 'visible',
+                  whiteSpace: 'normal',
+                  overflowWrap: 'anywhere',
                 }}
               >
                 {autoBackupInfo?.dir || '—'}
@@ -1701,6 +1703,7 @@ export default function SettingsPage() {
                 ) : (
                   (autoBackupInfo?.files || []).map((file) => (
                     <div
+                      className="settings-backup-file"
                       key={file.fullPath}
                       style={{
                         padding: '10px',
@@ -1781,7 +1784,8 @@ export default function SettingsPage() {
                 style={{
                   display: 'grid',
 
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
 
                   gap: '10px',
                 }}
@@ -1957,7 +1961,7 @@ export default function SettingsPage() {
                       display: 'grid',
 
                       gridTemplateColumns:
-                        'repeat(auto-fit, minmax(220px, 1fr))',
+                        'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
 
                       gap: '8px',
                     }}
@@ -2091,7 +2095,7 @@ export default function SettingsPage() {
         )}
         {activeTab === 'store' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-store"
             style={{
               borderRadius: '24px',
               padding: '24px',
@@ -2110,7 +2114,8 @@ export default function SettingsPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
                 gap: '12px',
               }}
             >
@@ -2199,6 +2204,7 @@ export default function SettingsPage() {
             </div>
 
             <div
+              className="settings-action-fields settings-action-fields-double"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'minmax(220px, 1fr) auto auto',
@@ -2245,6 +2251,7 @@ export default function SettingsPage() {
             </div>
 
             <div
+              className="settings-action-fields settings-action-fields-single"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'minmax(220px, 1fr) auto',
@@ -2277,6 +2284,7 @@ export default function SettingsPage() {
             </div>
 
             <div
+              className="settings-action-fields settings-contact-fields"
               style={{
                 display: 'grid',
                 gridTemplateColumns:
@@ -2349,7 +2357,8 @@ export default function SettingsPage() {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
                   gap: '12px',
                 }}
               >
@@ -2391,6 +2400,7 @@ export default function SettingsPage() {
             </div>
 
             <div
+              className="settings-action-fields settings-action-fields-double"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'minmax(220px, 1fr) auto auto',
@@ -2475,7 +2485,7 @@ export default function SettingsPage() {
         )}
         {activeTab === 'cashDrawer' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-cashDrawer"
             style={{
               borderRadius: '24px',
               padding: '24px',
@@ -2508,6 +2518,7 @@ export default function SettingsPage() {
             </div>
 
             <div
+              className="settings-action-fields settings-action-fields-single"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'minmax(240px, 1fr) auto',
@@ -2604,8 +2615,9 @@ export default function SettingsPage() {
                 border: '1px solid rgba(148,163,184,0.18)',
                 color: '#e5e7eb',
                 fontWeight: 800,
-                overflowX: 'auto',
-                whiteSpace: 'nowrap',
+                overflowX: 'visible',
+                whiteSpace: 'normal',
+                overflowWrap: 'anywhere',
               }}
             >
               {cashDrawerSettings.printer_name || 'لم يتم اختيار طابعة بعد'}
@@ -2614,7 +2626,7 @@ export default function SettingsPage() {
         )}
         {activeTab === 'barcode' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-barcode"
             style={{ borderRadius: '24px', padding: '24px' }}
           >
             <h2 style={{ marginTop: 0 }}>إعدادات طباعة الباركود</h2>
@@ -2625,7 +2637,8 @@ export default function SettingsPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
                 gap: '16px',
                 marginTop: '20px',
               }}
@@ -2728,7 +2741,10 @@ export default function SettingsPage() {
               </label>
             </div>
 
-            <div style={{ marginTop: '24px', display: 'grid', gap: '16px' }}>
+            <div
+              className="settings-barcode-editors"
+              style={{ marginTop: '24px', display: 'grid', gap: '16px' }}
+            >
               <BarcodeItemEditor
                 title="اسم المحل"
                 fontSize={settings.barcode_store_name_font_size}
@@ -2835,7 +2851,7 @@ export default function SettingsPage() {
 
         {activeTab === 'receiptPrint' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-receiptPrint"
             style={{
               borderRadius: '24px',
               padding: '24px',
@@ -2915,7 +2931,8 @@ export default function SettingsPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 190px), 1fr))',
                 gap: '12px',
               }}
             >
@@ -3068,7 +3085,7 @@ export default function SettingsPage() {
 
         {activeTab === 'loyalty' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-loyalty"
             style={{
               padding: '22px',
               borderRadius: '18px',
@@ -3137,7 +3154,8 @@ export default function SettingsPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
                 gap: '14px',
               }}
             >
@@ -3248,7 +3266,7 @@ export default function SettingsPage() {
 
         {showDeactivateModal && (
           <div
-            className="theme-modal-overlay"
+            className="theme-modal-overlay settings-deactivate-overlay"
             style={{
               position: 'fixed',
               inset: 0,
@@ -3260,7 +3278,7 @@ export default function SettingsPage() {
             }}
           >
             <div
-              className="glass-card"
+              className="glass-card settings-deactivate-dialog"
               style={{
                 width: 'min(460px, 100%)',
                 borderRadius: '22px',
@@ -3342,7 +3360,7 @@ function BarcodeItemEditor(props: {
 }) {
   return (
     <div
-      className="glass-card"
+      className="glass-card settings-barcode-item-card"
       style={{
         borderRadius: '18px',
         padding: '16px',
@@ -3355,7 +3373,8 @@ function BarcodeItemEditor(props: {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          gridTemplateColumns:
+            'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
           gap: '12px',
         }}
       >
