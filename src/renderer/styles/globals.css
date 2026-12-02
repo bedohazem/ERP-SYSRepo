@@ -9576,3 +9576,522 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
     padding: 14px !important;
   }
 }
+
+/* Expenses responsive polish */
+
+.expenses-responsive-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.expenses-responsive-page[data-manage='false'] {
+  grid-template-rows: auto minmax(0, 1fr) !important;
+}
+
+.expenses-responsive-page > .glass-card {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.expenses-summary-card > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.expenses-summary-card strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.expenses-form-card,
+.expenses-register-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.expenses-entry-fields > div {
+  min-width: 0;
+}
+
+.expenses-responsive-page :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.expenses-responsive-page :is(input, select, textarea):focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+.expenses-responsive-page button {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.expenses-form-card > div:last-child > button {
+  height: auto !important;
+  min-height: 42px;
+  padding: 8px 16px !important;
+}
+
+.expenses-register-card {
+  container-name: expenses-register;
+  container-type: inline-size;
+}
+
+/* Search and filters. */
+
+.expenses-register-filters {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.expenses-register-filters > label {
+  min-width: 0;
+}
+
+.expenses-register-filters > label > :is(input, select) {
+  max-width: 100%;
+}
+
+.expenses-register-filters > button {
+  min-height: 44px;
+  height: auto !important;
+  padding: 8px 12px !important;
+}
+
+@container expenses-register (max-width: 1100px) {
+  .expenses-register-filters {
+    display: grid !important;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+    gap: 8px !important;
+  }
+
+  .expenses-register-filters > label > :is(input, select) {
+    width: 100% !important;
+  }
+}
+
+@container expenses-register (max-width: 600px) {
+  .expenses-register-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .expenses-register-filters > label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Expense register table. */
+
+.expenses-responsive-page .expenses-body-scroll {
+  container-name: expenses-table;
+  container-type: inline-size;
+  min-width: 0;
+  width: 100%;
+  overflow-x: hidden !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+}
+
+.expenses-responsive-page .expenses-body-scroll::-webkit-scrollbar {
+  display: block !important;
+  width: 6px;
+}
+
+.expenses-responsive-table {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+}
+
+.expenses-responsive-table th,
+.expenses-responsive-table td {
+  min-width: 0;
+  max-width: none !important;
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: center;
+  vertical-align: middle;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 10px 7px !important;
+}
+
+.expenses-responsive-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.expenses-responsive-table [data-column='title'],
+.expenses-responsive-table [data-column='notes'] {
+  text-align: right;
+}
+
+.expenses-responsive-table th[data-column='id'] {
+  width: 7%;
+}
+
+.expenses-responsive-table th[data-column='title'] {
+  width: 13%;
+}
+
+.expenses-responsive-table th[data-column='category'] {
+  width: 9%;
+}
+
+.expenses-responsive-table th[data-column='amount'] {
+  width: 10%;
+}
+
+.expenses-responsive-table th[data-column='account'] {
+  width: 11%;
+}
+
+.expenses-responsive-table th[data-column='user'] {
+  width: 9%;
+}
+
+.expenses-responsive-table th[data-column='date'] {
+  width: 11%;
+}
+
+.expenses-responsive-table th[data-column='notes'] {
+  width: 12%;
+}
+
+.expenses-responsive-table th[data-column='status'] {
+  width: 7%;
+}
+
+.expenses-responsive-table th[data-column='actions'] {
+  width: 11%;
+}
+
+.expenses-responsive-table td[data-column='actions'] > button {
+  width: 100%;
+  margin: 0 0 6px !important;
+}
+
+.expenses-responsive-table td[data-column='actions'] > div {
+  justify-content: center;
+  min-width: 0;
+}
+
+.expenses-responsive-table td[data-column='actions'] button {
+  flex: 1 1 45px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  height: auto !important;
+  padding: 7px 5px !important;
+  white-space: normal !important;
+}
+
+.app-main-scroll:not([data-page-sticky-enabled='false'])
+  .expenses-responsive-table
+  thead
+  th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Compact expense records. */
+
+@container expenses-table (max-width: 1200px) {
+  .expenses-responsive-table,
+  .expenses-responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .expenses-responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .expenses-responsive-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'id title title amount'
+      'category account account status'
+      'user date notes notes'
+      'actions actions actions actions';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .expenses-responsive-table tbody td {
+    display: block;
+    border-bottom: 0;
+    padding: 7px !important;
+  }
+
+  .expenses-responsive-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+    direction: rtl;
+  }
+
+  .expenses-responsive-table td[data-column='id'] {
+    grid-area: id;
+  }
+
+  .expenses-responsive-table td[data-column='title'] {
+    grid-area: title;
+  }
+
+  .expenses-responsive-table td[data-column='category'] {
+    grid-area: category;
+  }
+
+  .expenses-responsive-table td[data-column='amount'] {
+    grid-area: amount;
+  }
+
+  .expenses-responsive-table td[data-column='account'] {
+    grid-area: account;
+  }
+
+  .expenses-responsive-table td[data-column='user'] {
+    grid-area: user;
+  }
+
+  .expenses-responsive-table td[data-column='date'] {
+    grid-area: date;
+  }
+
+  .expenses-responsive-table td[data-column='notes'] {
+    grid-area: notes;
+  }
+
+  .expenses-responsive-table td[data-column='status'] {
+    grid-area: status;
+  }
+
+  .expenses-responsive-table td[data-column='actions'] {
+    grid-area: actions;
+  }
+
+  .expenses-responsive-table td[data-column='amount'] {
+    background: rgba(239, 68, 68, 0.06);
+    border-radius: 8px;
+  }
+
+  .expenses-responsive-table td[data-column='actions'] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  .expenses-responsive-table td[data-column='actions']::before {
+    display: none;
+  }
+
+  .expenses-responsive-table td[data-column='actions'] > button {
+    width: auto;
+    flex: 1 1 150px;
+    margin: 0 !important;
+  }
+
+  .expenses-responsive-table td[data-column='actions'] > div {
+    flex: 1 1 200px;
+  }
+
+  .expenses-responsive-table td[data-column='actions'] button {
+    min-height: 38px;
+  }
+
+  .expenses-responsive-table td[data-column='actions'] > span {
+    width: 100%;
+    text-align: center;
+  }
+
+  .expenses-responsive-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .expenses-responsive-table td[colspan] {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 24px !important;
+  }
+}
+
+@container expenses-table (max-width: 650px) {
+  .expenses-responsive-table tbody > tr:not(:has(> td[colspan])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'id amount'
+      'title title'
+      'category status'
+      'account account'
+      'user date'
+      'notes notes'
+      'actions actions';
+  }
+}
+
+/* Responsive edit, history and cancellation dialogs. */
+
+.expenses-responsive-page
+  :is(.expenses-dialog-overlay, .invoice-dialog-overlay) {
+  padding: 12px !important;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.expenses-responsive-page
+  :is(.expenses-responsive-dialog, .invoice-cancel-dialog) {
+  min-width: 0;
+  max-width: 100% !important;
+  max-height: calc(100vh - 24px) !important;
+  box-sizing: border-box;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+}
+
+.expenses-responsive-page .expenses-edit-dialog {
+  width: min(720px, 100%) !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.expenses-edit-dialog > div {
+  min-width: 0;
+}
+
+.expenses-edit-dialog > div:first-child,
+.expenses-edit-dialog > div:last-child,
+.expenses-edit-dialog > div:has(textarea),
+.expenses-edit-dialog > div:has(input[type='password']) {
+  grid-column: 1 / -1;
+}
+
+.expenses-edit-dialog > div:first-child > button,
+.expenses-history-dialog > div:first-child > button {
+  flex-shrink: 0;
+}
+
+.expenses-edit-dialog > div:last-child,
+.expenses-responsive-page .invoice-cancel-dialog > div:last-child {
+  flex-wrap: wrap;
+}
+
+.expenses-edit-dialog > div:last-child > button,
+.expenses-responsive-page .invoice-cancel-dialog > div:last-child > button {
+  flex: 1 1 120px;
+  min-height: 42px;
+  height: auto !important;
+  padding: 8px 12px !important;
+}
+
+.expenses-responsive-page .expenses-history-dialog {
+  width: min(900px, 100%) !important;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto !important;
+  align-content: start;
+}
+
+.expenses-history-content {
+  min-width: 0;
+  overflow: visible !important;
+}
+
+.expenses-history-content div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .expenses-responsive-page .expenses-edit-dialog {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Keep the register accessible on short screens. */
+
+@media (max-height: 900px), (max-width: 1200px) {
+  .expenses-responsive-page,
+  .expenses-responsive-page[data-manage='false'] {
+    height: auto !important;
+    min-height: 100%;
+    overflow: visible !important;
+    grid-template-rows: none !important;
+    align-content: start;
+  }
+
+  .expenses-responsive-page .expenses-register-card {
+    height: auto !important;
+    overflow: visible !important;
+    grid-template-rows: none !important;
+  }
+
+  .expenses-responsive-page .expenses-body-scroll {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
+
+.app-main-scroll[data-page-sticky-enabled='false']
+  .expenses-responsive-page[data-manage] {
+  grid-template-rows: none !important;
+}
+
+.app-main-scroll[data-page-sticky-enabled='false']
+  .expenses-responsive-page
+  .expenses-body-scroll {
+  height: auto !important;
+  overflow: visible !important;
+}
+
+@media (max-height: 750px) {
+  .expenses-responsive-page > .glass-card {
+    padding: 10px !important;
+    gap: 8px !important;
+  }
+
+  .expenses-responsive-page
+    :is(.expenses-responsive-dialog, .invoice-cancel-dialog) {
+    padding: 14px !important;
+    gap: 10px !important;
+  }
+
+  .expenses-form-card textarea {
+    height: 56px !important;
+    min-height: 56px;
+    padding-top: 8px !important;
+  }
+}

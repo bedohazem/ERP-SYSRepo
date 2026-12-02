@@ -716,6 +716,8 @@ export default function ExpensesPage() {
 
   return (
     <div
+      className="expenses-responsive-page"
+      data-manage={canManageExpenses}
       style={{
         display: 'grid',
         gap: '12px',
@@ -767,7 +769,7 @@ export default function ExpensesPage() {
 
       {/* Header + Total */}
       <div
-        className="glass-card"
+        className="glass-card expenses-summary-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
@@ -830,7 +832,7 @@ export default function ExpensesPage() {
 
       {/* Add Expense Form */}
       <div
-        className="glass-card"
+        className="glass-card expenses-form-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
@@ -854,9 +856,11 @@ export default function ExpensesPage() {
         </div>
 
         <div
+          className="expenses-entry-fields"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
             gap: '12px',
           }}
         >
@@ -946,7 +950,7 @@ export default function ExpensesPage() {
 
       {/* Expenses Table */}
       <div
-        className="glass-card"
+        className="glass-card expenses-register-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
@@ -971,6 +975,7 @@ export default function ExpensesPage() {
           <h3 style={{ margin: 0, textAlign: 'right' }}>سجل المصروفات</h3>
 
           <div
+            className="expenses-register-filters"
             style={{
               display: 'flex',
               gap: '10px',
@@ -1118,25 +1123,46 @@ export default function ExpensesPage() {
           }}
         >
           <table
+            className="expenses-responsive-table"
             style={{
               width: '100%',
-              minWidth: '1200px',
+              minWidth: 0,
               borderCollapse: 'collapse',
               direction: 'rtl',
             }}
           >
             <thead>
               <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                <th style={thStyle}>رقم المصروف</th>
-                <th style={thStyle}>المصروف</th>
-                <th style={thStyle}>التصنيف</th>
-                <th style={thStyle}>المبلغ</th>
-                <th style={thStyle}>الحساب المالي</th>
-                <th style={thStyle}>المستخدم</th>
-                <th style={thStyle}>التاريخ</th>
-                <th style={thStyle}>ملاحظات</th>
-                <th style={thStyle}>الحالة</th>
-                <th style={thStyle}>إجراءات</th>
+                <th data-column="id" style={thStyle}>
+                  رقم المصروف
+                </th>
+                <th data-column="title" style={thStyle}>
+                  المصروف
+                </th>
+                <th data-column="category" style={thStyle}>
+                  التصنيف
+                </th>
+                <th data-column="amount" style={thStyle}>
+                  المبلغ
+                </th>
+                <th data-column="account" style={thStyle}>
+                  الحساب المالي
+                </th>
+                <th data-column="user" style={thStyle}>
+                  المستخدم
+                </th>
+                <th data-column="date" style={thStyle}>
+                  التاريخ
+                </th>
+                <th data-column="notes" style={thStyle}>
+                  ملاحظات
+                </th>
+                <th data-column="status" style={thStyle}>
+                  الحالة
+                </th>
+                <th data-column="actions" style={thStyle}>
+                  إجراءات
+                </th>
               </tr>
             </thead>
 
@@ -1156,6 +1182,8 @@ export default function ExpensesPage() {
                     style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                   >
                     <td
+                      data-column="id"
+                      data-label="رقم المصروف"
                       style={{
                         ...tdStyle,
                         color: '#fbbf24',
@@ -1167,23 +1195,51 @@ export default function ExpensesPage() {
                       #{expense.id}
                     </td>
 
-                    <td style={{ ...tdStyle, fontWeight: 700 }}>
+                    <td
+                      data-column="title"
+                      data-label="المصروف"
+                      style={{ ...tdStyle, fontWeight: 700 }}
+                    >
                       {expense.title}
                     </td>
-                    <td style={tdStyle}>{expense.category || '—'}</td>
                     <td
+                      data-column="category"
+                      data-label="التصنيف"
+                      style={tdStyle}
+                    >
+                      {expense.category || '—'}
+                    </td>
+                    <td
+                      data-column="amount"
+                      data-label="المبلغ"
                       style={{ ...tdStyle, color: '#f87171', fontWeight: 900 }}
                     >
                       {money(expense.amount)}
                     </td>
-                    <td style={tdStyle}>
+                    <td
+                      data-column="account"
+                      data-label="الحساب المالي"
+                      style={tdStyle}
+                    >
                       {getPaymentMethodLabel(expense.payment_method)}
                     </td>
-                    <td style={tdStyle}>{expense.created_by_name || '—'}</td>
-                    <td style={{ ...tdStyle, color: '#94a3b8' }}>
+                    <td
+                      data-column="user"
+                      data-label="المستخدم"
+                      style={tdStyle}
+                    >
+                      {expense.created_by_name || '—'}
+                    </td>
+                    <td
+                      data-column="date"
+                      data-label="التاريخ"
+                      style={{ ...tdStyle, color: '#94a3b8' }}
+                    >
                       {formatDate(expense.created_at)}
                     </td>
                     <td
+                      data-column="notes"
+                      data-label="ملاحظات"
                       style={{
                         ...tdStyle,
                         maxWidth: '280px',
@@ -1194,7 +1250,11 @@ export default function ExpensesPage() {
                     >
                       {expense.notes?.trim() || '—'}
                     </td>
-                    <td style={tdStyle}>
+                    <td
+                      data-column="status"
+                      data-label="الحالة"
+                      style={tdStyle}
+                    >
                       {expense.cancelled_at ? (
                         <div style={{ display: 'grid', gap: '4px' }}>
                           <strong
@@ -1230,7 +1290,11 @@ export default function ExpensesPage() {
                       )}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="actions"
+                      data-label="إجراءات"
+                      style={tdStyle}
+                    >
                       {Number(expense.update_count || 0) > 0 && (
                         <button
                           type="button"
@@ -1347,7 +1411,7 @@ export default function ExpensesPage() {
 
       {editExpenseTarget && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay expenses-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1359,7 +1423,7 @@ export default function ExpensesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card expenses-responsive-dialog expenses-edit-dialog"
             style={{
               width: '520px',
               maxWidth: '96vw',
@@ -1525,7 +1589,7 @@ export default function ExpensesPage() {
 
       {historyExpense && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay expenses-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1537,7 +1601,7 @@ export default function ExpensesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card expenses-responsive-dialog expenses-history-dialog"
             style={{
               width: '720px',
               maxWidth: '96vw',
@@ -1597,6 +1661,7 @@ export default function ExpensesPage() {
             </div>
 
             <div
+              className="expenses-history-content"
               style={{
                 overflowY: 'auto',
                 minHeight: 0,
