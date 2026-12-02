@@ -8198,3 +8198,842 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
     gap: 8px !important;
   }
 }
+
+/* Suppliers main responsive polish */
+
+.suppliers-responsive-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.suppliers-responsive-page > .glass-card {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.supplier-filter-card,
+.supplier-form-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.supplier-filter-card {
+  container-name: supplier-filters;
+  container-type: inline-size;
+}
+
+.supplier-filter-card input,
+.supplier-form-card input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.supplier-form-card > div {
+  min-width: 0;
+}
+
+.supplier-filter-card input:focus-visible,
+.supplier-form-card input:focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+.supplier-form-actions {
+  flex-wrap: wrap;
+}
+
+.supplier-form-actions > button {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  height: auto !important;
+  padding: 8px 14px !important;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+/* Compact financial summary. */
+
+.supplier-debt-summary {
+  min-width: 0;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+}
+
+.supplier-debt-summary .supplier-info-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: 9px 10px !important;
+  gap: 5px !important;
+}
+
+.supplier-debt-summary .supplier-info-card > span {
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.supplier-debt-summary .supplier-info-card > strong {
+  font-size: 15px !important;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+@container supplier-filters (max-width: 1050px) {
+  .supplier-debt-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+@container supplier-filters (max-width: 650px) {
+  .supplier-debt-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@container supplier-filters (max-width: 420px) {
+  .supplier-debt-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Supplier register. */
+
+.supplier-list-card {
+  container-name: supplier-list;
+  container-type: inline-size;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+}
+
+.supplier-responsive-table {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+}
+
+.supplier-responsive-table th,
+.supplier-responsive-table td {
+  min-width: 0;
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+  vertical-align: middle;
+  padding: 10px 7px !important;
+}
+
+.supplier-responsive-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.supplier-responsive-table td > div {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.supplier-responsive-table [data-column='supplier'],
+.supplier-responsive-table [data-column='address'] {
+  text-align: right;
+}
+
+.supplier-responsive-table td[data-column='phone'],
+.supplier-responsive-table td[data-column='email'] {
+  direction: ltr;
+}
+
+.supplier-responsive-table th[data-column='supplier'] {
+  width: 15%;
+}
+
+.supplier-responsive-table th[data-column='phone'] {
+  width: 10%;
+}
+
+.supplier-responsive-table th[data-column='email'] {
+  width: 12%;
+}
+
+.supplier-responsive-table th[data-column='address'] {
+  width: 13%;
+}
+
+.supplier-responsive-table th[data-column='purchased'] {
+  width: 10%;
+}
+
+.supplier-responsive-table th[data-column='balance'] {
+  width: 10%;
+}
+
+.supplier-responsive-table th[data-column='days'] {
+  width: 8%;
+}
+
+.supplier-responsive-table th[data-column='actions'] {
+  width: 22%;
+}
+
+.supplier-responsive-table td[data-column='actions'] > div {
+  justify-content: center;
+  gap: 6px !important;
+}
+
+.supplier-responsive-table td[data-column='actions'] button {
+  flex: 1 1 85px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  box-sizing: border-box;
+  white-space: normal;
+  line-height: 1.5;
+  padding: 7px 5px !important;
+}
+
+.app-main-scroll:not([data-page-sticky-enabled='false'])
+  .supplier-responsive-table
+  thead
+  th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Compact supplier records. */
+
+@container supplier-list (max-width: 1100px) {
+  .supplier-responsive-table,
+  .supplier-responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .supplier-responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .supplier-responsive-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'supplier supplier phone balance'
+      'email email address address'
+      'purchased purchased days days'
+      'actions actions actions actions';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .supplier-responsive-table tbody td {
+    display: block;
+    min-width: 0;
+    padding: 7px !important;
+    border-bottom: 0;
+  }
+
+  .supplier-responsive-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+    direction: rtl;
+  }
+
+  .supplier-responsive-table td[data-column='supplier'] {
+    grid-area: supplier;
+  }
+
+  .supplier-responsive-table td[data-column='phone'] {
+    grid-area: phone;
+  }
+
+  .supplier-responsive-table td[data-column='email'] {
+    grid-area: email;
+  }
+
+  .supplier-responsive-table td[data-column='address'] {
+    grid-area: address;
+  }
+
+  .supplier-responsive-table td[data-column='purchased'] {
+    grid-area: purchased;
+  }
+
+  .supplier-responsive-table td[data-column='balance'] {
+    grid-area: balance;
+    background: rgba(148, 163, 184, 0.06);
+    border-radius: 8px;
+  }
+
+  .supplier-responsive-table td[data-column='days'] {
+    grid-area: days;
+  }
+
+  .supplier-responsive-table td[data-column='actions'] {
+    grid-area: actions;
+    border-top: 1px solid var(--border);
+  }
+
+  .supplier-responsive-table td[data-column='actions']::before {
+    display: none;
+  }
+
+  .supplier-responsive-table td[data-column='actions'] button {
+    flex: 1 1 115px;
+    min-height: 38px;
+  }
+
+  .supplier-responsive-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .supplier-responsive-table td[colspan] {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 24px !important;
+  }
+}
+
+@container supplier-list (max-width: 650px) {
+  .supplier-responsive-table tbody > tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'supplier supplier'
+      'phone balance'
+      'email email'
+      'address address'
+      'purchased days'
+      'actions actions';
+  }
+}
+
+/* Allow full-page scrolling on shorter screens. */
+
+@media (max-height: 900px), (max-width: 1200px) {
+  .suppliers-responsive-page {
+    height: auto !important;
+    min-height: 100%;
+    overflow: visible !important;
+    grid-template-rows: none !important;
+    align-content: start;
+    gap: 12px !important;
+  }
+
+  .suppliers-responsive-page > .supplier-list-card {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
+
+.app-main-scroll[data-page-sticky-enabled='false'] .suppliers-responsive-page {
+  grid-template-rows: none !important;
+}
+
+.app-main-scroll[data-page-sticky-enabled='false']
+  .suppliers-responsive-page
+  > .supplier-list-card {
+  height: auto !important;
+  overflow: visible !important;
+}
+
+@media (max-height: 750px) {
+  .suppliers-responsive-page > .glass-card {
+    padding: 12px !important;
+    gap: 10px !important;
+  }
+
+  .supplier-debt-summary {
+    gap: 6px !important;
+  }
+
+  .supplier-debt-summary .supplier-info-card {
+    padding: 7px 8px !important;
+  }
+}
+
+/* Supplier dialogs responsive polish */
+
+.suppliers-responsive-page .supplier-dialog-overlay {
+  box-sizing: border-box;
+  padding: 12px !important;
+  overflow: hidden;
+}
+
+.suppliers-responsive-page .supplier-responsive-dialog {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100% !important;
+  max-height: calc(100vh - 24px) !important;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+  container-name: supplier-dialog;
+  container-type: inline-size;
+}
+
+.suppliers-responsive-page .supplier-statement-modal {
+  width: min(1360px, 100%) !important;
+}
+
+.suppliers-responsive-page .supplier-financial-trace-modal {
+  width: min(880px, 100%) !important;
+}
+
+.suppliers-responsive-page
+  :is(
+    .supplier-payment-action-modal,
+    .supplier-balance-action-modal,
+    .supplier-opening-modal,
+    .supplier-advance-modal,
+    .supplier-payment-modal
+  ) {
+  width: min(520px, 100%) !important;
+}
+
+.supplier-responsive-dialog div {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.supplier-responsive-dialog input:not([type='checkbox']),
+.supplier-responsive-dialog select,
+.supplier-responsive-dialog textarea {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.supplier-responsive-dialog input[type='checkbox'] {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.supplier-responsive-dialog input:focus-visible,
+.supplier-responsive-dialog select:focus-visible,
+.supplier-responsive-dialog textarea:focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+.supplier-responsive-dialog label {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.supplier-responsive-dialog button {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+/* Headers and action bars scroll normally. */
+
+.supplier-responsive-dialog > div:first-child {
+  flex-wrap: wrap;
+}
+
+.supplier-responsive-dialog > div:first-child > button {
+  flex-shrink: 0;
+}
+
+.supplier-statement-modal > div:first-child > div:last-child {
+  flex-wrap: wrap;
+}
+
+.supplier-statement-modal > div:first-child > div:last-child > button {
+  flex-shrink: 0;
+}
+
+.supplier-responsive-dialog:not(.supplier-statement-modal) > div:last-child {
+  flex-wrap: wrap;
+}
+
+.supplier-responsive-dialog:not(.supplier-statement-modal)
+  > div:last-child
+  > button {
+  flex: 1 1 120px;
+  min-height: 42px;
+  height: auto !important;
+  padding: 9px 12px !important;
+}
+
+/* Financial summary cards. */
+
+.supplier-responsive-dialog .supplier-info-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.supplier-responsive-dialog .supplier-info-card > span {
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.supplier-responsive-dialog .supplier-info-card > strong {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Financial trace. */
+
+.supplier-financial-trace-sections {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.supplier-financial-trace-sections > div {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.04);
+  overflow-wrap: anywhere;
+}
+
+.supplier-financial-trace-sections > div > strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+
+.supplier-financial-trace-sections > div > div {
+  line-height: 1.9;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* Supplier statement table. */
+
+.supplier-statement-table-wrap {
+  container-name: supplier-statement-table;
+  container-type: inline-size;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible !important;
+}
+
+.supplier-statement-responsive-table {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+}
+
+.supplier-statement-responsive-table th,
+.supplier-statement-responsive-table td {
+  min-width: 0;
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: center;
+  padding: 10px 7px !important;
+  font-size: 13px;
+  line-height: 1.6;
+  vertical-align: middle;
+}
+
+.supplier-statement-responsive-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.supplier-statement-responsive-table [data-column='description'],
+.supplier-statement-responsive-table [data-column='notes'] {
+  text-align: right;
+}
+
+.supplier-statement-responsive-table th[data-column='date'] {
+  width: 12%;
+}
+
+.supplier-statement-responsive-table th[data-column='due'] {
+  width: 10%;
+}
+
+.supplier-statement-responsive-table th[data-column='description'] {
+  width: 22%;
+}
+
+.supplier-statement-responsive-table th[data-column='debit'],
+.supplier-statement-responsive-table th[data-column='credit'] {
+  width: 10%;
+}
+
+.supplier-statement-responsive-table th[data-column='method'] {
+  width: 10%;
+}
+
+.supplier-statement-responsive-table th[data-column='notes'] {
+  width: 14%;
+}
+
+.supplier-statement-responsive-table th[data-column='actions'] {
+  width: 12%;
+}
+
+.supplier-statement-responsive-table td[data-column='description'] button {
+  min-height: 34px;
+  padding: 7px 9px !important;
+  font-size: 12px;
+}
+
+.supplier-statement-responsive-table td[data-column='actions'] > div {
+  justify-content: center;
+}
+
+.supplier-statement-responsive-table td[data-column='actions'] button {
+  flex: 1 1 50px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 7px 5px !important;
+}
+
+/* Compact statement records. */
+
+@container supplier-statement-table (max-width: 950px) {
+  .supplier-statement-responsive-table,
+  .supplier-statement-responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .supplier-statement-responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .supplier-statement-responsive-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'description description date due'
+      'debit credit method method'
+      'notes notes actions actions';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-sizing: border-box;
+  }
+
+  .supplier-statement-responsive-table tbody td {
+    display: block;
+    min-width: 0;
+    padding: 7px !important;
+    border-bottom: 0;
+  }
+
+  .supplier-statement-responsive-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .supplier-statement-responsive-table td[data-column='date'] {
+    grid-area: date;
+  }
+
+  .supplier-statement-responsive-table td[data-column='due'] {
+    grid-area: due;
+  }
+
+  .supplier-statement-responsive-table td[data-column='description'] {
+    grid-area: description;
+  }
+
+  .supplier-statement-responsive-table td[data-column='debit'] {
+    grid-area: debit;
+  }
+
+  .supplier-statement-responsive-table td[data-column='credit'] {
+    grid-area: credit;
+  }
+
+  .supplier-statement-responsive-table td[data-column='method'] {
+    grid-area: method;
+  }
+
+  .supplier-statement-responsive-table td[data-column='notes'] {
+    grid-area: notes;
+  }
+
+  .supplier-statement-responsive-table td[data-column='actions'] {
+    grid-area: actions;
+  }
+
+  .supplier-statement-responsive-table td[data-column='debit'] {
+    background: rgba(239, 68, 68, 0.06);
+    border-radius: 8px;
+  }
+
+  .supplier-statement-responsive-table td[data-column='credit'] {
+    background: rgba(16, 185, 129, 0.06);
+    border-radius: 8px;
+  }
+
+  .supplier-statement-responsive-table td[data-column='actions'] {
+    align-content: center;
+  }
+
+  .supplier-statement-responsive-table td[data-column='actions'] button {
+    min-height: 38px;
+  }
+
+  .supplier-statement-responsive-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .supplier-statement-responsive-table td[colspan] {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 20px !important;
+  }
+}
+
+@container supplier-statement-table (max-width: 650px) {
+  .supplier-statement-responsive-table tbody > tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'description description'
+      'date due'
+      'debit credit'
+      'method method'
+      'notes notes'
+      'actions actions';
+    gap: 6px;
+    padding: 10px;
+  }
+
+  .supplier-statement-responsive-table td[data-column='description'] button {
+    width: 100%;
+  }
+}
+
+/* Short displays. */
+
+@media (max-height: 750px) {
+  .suppliers-responsive-page .supplier-responsive-dialog {
+    padding: 14px !important;
+  }
+
+  .supplier-responsive-dialog .supplier-info-card {
+    padding: 10px !important;
+    gap: 5px !important;
+  }
+
+  .supplier-responsive-dialog .supplier-info-card > strong {
+    font-size: 16px !important;
+  }
+
+  .supplier-financial-trace-sections > div {
+    padding: 10px 12px;
+  }
+
+  .supplier-responsive-dialog > div:last-child {
+    gap: 8px !important;
+  }
+}
+
+/* Supplier dialog final refinements */
+
+.suppliers-responsive-page .supplier-payment-action-modal {
+  width: min(680px, 100%) !important;
+}
+
+.supplier-payment-edit-fields {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container supplier-dialog (min-width: 520px) {
+  .supplier-payment-edit-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .supplier-payment-edit-fields > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+}
+
+.supplier-payment-edit-fields textarea {
+  padding: 12px !important;
+  line-height: 1.7;
+}
+
+.supplier-financial-trace-sections > div:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px 18px;
+}
+
+.supplier-financial-trace-sections > div:first-child > strong {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+}
+
+@container supplier-dialog (min-width: 580px) {
+  .supplier-financial-trace-sections > div:first-child {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.supplier-responsive-dialog input[type='number']::-webkit-inner-spin-button,
+.supplier-responsive-dialog input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}

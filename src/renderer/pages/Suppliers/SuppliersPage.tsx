@@ -1387,6 +1387,7 @@ export default function SuppliersPage() {
 
   return (
     <div
+      className="suppliers-responsive-page"
       style={{
         display: 'grid',
         gap: '18px',
@@ -1419,7 +1420,7 @@ export default function SuppliersPage() {
         </div>
       )}
 
-      <div className="glass-card" style={cardStyle}>
+      <div className="glass-card supplier-filter-card" style={cardStyle}>
         <div
           style={{
             display: 'flex',
@@ -1446,10 +1447,12 @@ export default function SuppliersPage() {
         />
 
         <div
+          className="supplier-debt-summary"
           style={{
             display: 'grid',
 
-            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 145px), 1fr))',
 
             gap: '8px',
           }}
@@ -1505,7 +1508,7 @@ export default function SuppliersPage() {
         </div>
       </div>
 
-      <div className="glass-card" style={cardStyle}>
+      <div className="glass-card supplier-form-card" style={cardStyle}>
         <h3 style={{ margin: 0, textAlign: 'right' }}>
           {editingId ? `تعديل: ${editingSupplier?.name || ''}` : 'إضافة مورد'}
         </h3>
@@ -1513,7 +1516,8 @@ export default function SuppliersPage() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 230px), 1fr))',
             gap: '12px',
           }}
         >
@@ -1569,6 +1573,7 @@ export default function SuppliersPage() {
         </div>
 
         <div
+          className="supplier-form-actions"
           style={{ display: 'flex', gap: '10px', justifyContent: 'flex-start' }}
         >
           <button
@@ -1601,7 +1606,7 @@ export default function SuppliersPage() {
       </div>
 
       <div
-        className="glass-card table-scroll"
+        className="glass-card supplier-list-card"
         style={{
           padding: '18px',
           borderRadius: '18px',
@@ -1613,23 +1618,40 @@ export default function SuppliersPage() {
         }}
       >
         <table
+          className="supplier-responsive-table"
           style={{
             width: '100%',
-            minWidth: '1080px',
+            minWidth: 0,
             borderCollapse: 'collapse',
             direction: 'rtl',
           }}
         >
           <thead>
             <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-              <th style={thStyle}>المورد</th>
-              <th style={thStyle}>الهاتف</th>
-              <th style={thStyle}>الإيميل</th>
-              <th style={thStyle}>العنوان</th>
-              <th style={thStyle}>إجمالي المشتريات</th>
-              <th style={thStyle}>الرصيد</th>
-              <th style={thStyle}>مدة الائتمان</th>
-              <th style={thStyle}>إجراءات</th>
+              <th data-column="supplier" style={thStyle}>
+                المورد
+              </th>
+              <th data-column="phone" style={thStyle}>
+                الهاتف
+              </th>
+              <th data-column="email" style={thStyle}>
+                الإيميل
+              </th>
+              <th data-column="address" style={thStyle}>
+                العنوان
+              </th>
+              <th data-column="purchased" style={thStyle}>
+                إجمالي المشتريات
+              </th>
+              <th data-column="balance" style={thStyle}>
+                الرصيد
+              </th>
+              <th data-column="days" style={thStyle}>
+                مدة الائتمان
+              </th>
+              <th data-column="actions" style={thStyle}>
+                إجراءات
+              </th>
             </tr>
           </thead>
 
@@ -1648,7 +1670,11 @@ export default function SuppliersPage() {
                   key={supplier.id}
                   style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                 >
-                  <td style={tdStyle}>
+                  <td
+                    data-column="supplier"
+                    data-label="المورد"
+                    style={tdStyle}
+                  >
                     <strong>{supplier.name}</strong>
                     {supplier.notes && (
                       <div
@@ -1662,11 +1688,29 @@ export default function SuppliersPage() {
                       </div>
                     )}
                   </td>
-                  <td style={tdStyle}>{supplier.phone || '—'}</td>
-                  <td style={tdStyle}>{supplier.email || '—'}</td>
-                  <td style={tdStyle}>{supplier.address || '—'}</td>
-                  <td style={tdStyle}>{money(supplier.total_purchased)}</td>
+                  <td data-column="phone" data-label="الهاتف" style={tdStyle}>
+                    {supplier.phone || '—'}
+                  </td>
+                  <td data-column="email" data-label="الإيميل" style={tdStyle}>
+                    {supplier.email || '—'}
+                  </td>
                   <td
+                    data-column="address"
+                    data-label="العنوان"
+                    style={tdStyle}
+                  >
+                    {supplier.address || '—'}
+                  </td>
+                  <td
+                    data-column="purchased"
+                    data-label="إجمالي المشتريات"
+                    style={tdStyle}
+                  >
+                    {money(supplier.total_purchased)}
+                  </td>
+                  <td
+                    data-column="balance"
+                    data-label="الرصيد"
                     style={{
                       ...tdStyle,
                       color: hasPositivePreciseAmount(supplier.balance)
@@ -1679,14 +1723,22 @@ export default function SuppliersPage() {
                   >
                     {money(supplier.balance)}
                   </td>
-                  <td style={tdStyle}>
+                  <td
+                    data-column="days"
+                    data-label="مدة الائتمان"
+                    style={tdStyle}
+                  >
                     {supplier.credit_days == null
                       ? 'بدون موعد سداد'
                       : supplier.credit_days === 0
                         ? 'نفس اليوم'
                         : `${supplier.credit_days} يوم`}
                   </td>
-                  <td style={tdStyle}>
+                  <td
+                    data-column="actions"
+                    data-label="إجراءات"
+                    style={tdStyle}
+                  >
                     <div
                       style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
                     >
@@ -1792,9 +1844,12 @@ export default function SuppliersPage() {
         />
       </div>
       {statementData && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card supplier-statement-modal"
+            className="theme-modal-card supplier-responsive-dialog supplier-statement-modal"
             style={{
               ...modalStyle,
 
@@ -1863,7 +1918,8 @@ export default function SuppliersPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 170px), 1fr))',
                 gap: '12px',
                 marginBottom: '18px',
               }}
@@ -1915,7 +1971,8 @@ export default function SuppliersPage() {
                 style={{
                   display: 'grid',
 
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
 
                   gap: '10px',
                 }}
@@ -1984,7 +2041,8 @@ export default function SuppliersPage() {
                 style={{
                   display: 'grid',
 
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
 
                   gap: '10px',
                 }}
@@ -2048,12 +2106,14 @@ export default function SuppliersPage() {
             )}
 
             <div
+              className="supplier-statement-table-wrap"
               style={{
                 width: '100%',
                 overflowX: 'hidden',
               }}
             >
               <table
+                className="supplier-statement-responsive-table"
                 style={{
                   width: '100%',
                   borderCollapse: 'collapse',
@@ -2063,14 +2123,30 @@ export default function SuppliersPage() {
               >
                 <thead>
                   <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                    <th style={statementThStyle}>التاريخ</th>
-                    <th style={statementThStyle}>الاستحقاق</th>
-                    <th style={statementThStyle}>البيان</th>
-                    <th style={statementThStyle}>مدين</th>
-                    <th style={statementThStyle}>دائن</th>
-                    <th style={statementThStyle}>طريقة الدفع</th>
-                    <th style={statementThStyle}>ملاحظات</th>
-                    <th style={statementThStyle}>إجراءات</th>
+                    <th data-column="date" style={statementThStyle}>
+                      التاريخ
+                    </th>
+                    <th data-column="due" style={statementThStyle}>
+                      الاستحقاق
+                    </th>
+                    <th data-column="description" style={statementThStyle}>
+                      البيان
+                    </th>
+                    <th data-column="debit" style={statementThStyle}>
+                      مدين
+                    </th>
+                    <th data-column="credit" style={statementThStyle}>
+                      دائن
+                    </th>
+                    <th data-column="method" style={statementThStyle}>
+                      طريقة الدفع
+                    </th>
+                    <th data-column="notes" style={statementThStyle}>
+                      ملاحظات
+                    </th>
+                    <th data-column="actions" style={statementThStyle}>
+                      إجراءات
+                    </th>
                   </tr>
                 </thead>
 
@@ -2101,10 +2177,16 @@ export default function SuppliersPage() {
                             borderTop: '1px solid rgba(255,255,255,0.06)',
                           }}
                         >
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="date"
+                            data-label="التاريخ"
+                            style={statementTdStyle}
+                          >
                             {formatDate(entry.created_at)}
                           </td>
                           <td
+                            data-column="due"
+                            data-label="الاستحقاق"
                             style={{
                               ...statementTdStyle,
 
@@ -2113,7 +2195,11 @@ export default function SuppliersPage() {
                           >
                             {formatDateOnly(entry.due_date)}
                           </td>
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="description"
+                            data-label="البيان"
+                            style={statementTdStyle}
+                          >
                             <strong>{entry.title}</strong>
 
                             {((entry.type === 'supplier_account_credit' &&
@@ -2165,6 +2251,8 @@ export default function SuppliersPage() {
                             )}
                           </td>
                           <td
+                            data-column="debit"
+                            data-label="مدين"
                             style={{
                               ...statementTdStyle,
                               color: entry.debit > 0 ? '#fca5a5' : '#e5e7eb',
@@ -2173,6 +2261,8 @@ export default function SuppliersPage() {
                             {entry.debit > 0 ? money(entry.debit) : '—'}
                           </td>
                           <td
+                            data-column="credit"
+                            data-label="دائن"
                             style={{
                               ...statementTdStyle,
                               color: entry.credit > 0 ? '#6ee7b7' : '#e5e7eb',
@@ -2180,13 +2270,27 @@ export default function SuppliersPage() {
                           >
                             {entry.credit > 0 ? money(entry.credit) : '—'}
                           </td>
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="method"
+                            data-label="طريقة الدفع"
+                            style={statementTdStyle}
+                          >
                             {paymentMethodLabel(entry.payment_method)}
                           </td>
 
-                          <td style={statementTdStyle}>{entry.notes || '—'}</td>
+                          <td
+                            data-column="notes"
+                            data-label="ملاحظات"
+                            style={statementTdStyle}
+                          >
+                            {entry.notes || '—'}
+                          </td>
 
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="actions"
+                            data-label="إجراءات"
+                            style={statementTdStyle}
+                          >
                             {canManageStatementPayment(entry) ||
                             canManageBalanceAction(entry) ? (
                               <div
@@ -2268,11 +2372,11 @@ export default function SuppliersPage() {
 
       {financialTraceKey && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay supplier-dialog-overlay"
           style={{ ...modalOverlayStyle, zIndex: 1000002 }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card supplier-responsive-dialog supplier-financial-trace-modal"
             role="dialog"
             aria-label="سجل تتبع الحركة المالية"
             style={{
@@ -2303,6 +2407,7 @@ export default function SuppliersPage() {
 
             {selectedFinancialTrace ? (
               <div
+                className="supplier-financial-trace-sections"
                 style={{
                   display: 'grid',
                   gap: '15px',
@@ -2447,7 +2552,7 @@ export default function SuppliersPage() {
 
       {paymentAction && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay supplier-dialog-overlay"
           style={{
             ...modalOverlayStyle,
             zIndex: 999999,
@@ -2455,7 +2560,7 @@ export default function SuppliersPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card supplier-responsive-dialog supplier-payment-action-modal"
             style={{
               ...modalStyle,
               width: '500px',
@@ -2523,6 +2628,7 @@ export default function SuppliersPage() {
 
             {paymentAction.mode === 'edit' ? (
               <div
+                className="supplier-payment-edit-fields"
                 style={{
                   display: 'grid',
                   gap: '14px',
@@ -2753,7 +2859,7 @@ export default function SuppliersPage() {
 
       {balanceAction && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay supplier-dialog-overlay"
           style={{
             ...modalOverlayStyle,
             zIndex: 999999,
@@ -2761,7 +2867,7 @@ export default function SuppliersPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card supplier-responsive-dialog supplier-balance-action-modal"
             style={{
               ...modalStyle,
               width: 'min(480px, calc(100vw - 32px))',
@@ -2905,9 +3011,12 @@ export default function SuppliersPage() {
       )}
 
       {openingSupplier && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card supplier-responsive-dialog supplier-opening-modal"
             style={{
               ...modalStyle,
               direction: 'rtl',
@@ -3026,9 +3135,12 @@ export default function SuppliersPage() {
       )}
 
       {advanceSupplier && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card supplier-responsive-dialog supplier-advance-modal"
             style={{
               ...modalStyle,
               direction: 'rtl',
@@ -3136,9 +3248,12 @@ export default function SuppliersPage() {
       )}
 
       {paymentSupplier && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card supplier-payment-modal"
+            className="theme-modal-card supplier-responsive-dialog supplier-payment-modal"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 8px' }}>تسجيل دفعة للمورد</h3>
@@ -3301,9 +3416,12 @@ export default function SuppliersPage() {
       )}
 
       {deleteTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card supplier-delete-modal"
+            className="theme-modal-card supplier-responsive-dialog supplier-delete-modal"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 10px' }}>تأكيد حذف المورد</h3>
