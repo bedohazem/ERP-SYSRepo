@@ -291,6 +291,11 @@ export default function UsersPage() {
       role: user.role === 'admin' ? 'admin' : 'cashier',
       is_active: user.is_active ? 1 : 0,
     });
+
+    document.getElementById('users-entry-form')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
   }
 
   function resetForm() {
@@ -392,7 +397,7 @@ export default function UsersPage() {
 
   if (!isAdmin) {
     return (
-      <div className="glass-card" style={accessDeniedStyle}>
+      <div className="glass-card users-access-denied" style={accessDeniedStyle}>
         <div style={{ fontSize: '42px' }}>🔒</div>
         <h2 style={{ margin: 0 }}>غير مصرح</h2>
         <p style={{ margin: 0, color: '#94a3b8', fontWeight: 700 }}>
@@ -403,7 +408,10 @@ export default function UsersPage() {
   }
 
   return (
-    <div className="fade-slide-in" style={{ display: 'grid', gap: '18px' }}>
+    <div
+      className="fade-slide-in users-responsive-page"
+      style={{ display: 'grid', gap: '18px' }}
+    >
       {pageMessage && (
         <div
           style={{
@@ -428,7 +436,7 @@ export default function UsersPage() {
         </div>
       )}
       <section
-        className="glass-card"
+        className="glass-card users-header-card"
         style={{
           ...headerStyle,
           display: 'grid',
@@ -461,13 +469,17 @@ export default function UsersPage() {
         </div>
       </section>
 
-      <section style={layoutStyle}>
-        <div className="glass-card" style={cardStyle}>
+      <section className="users-management-layout" style={layoutStyle}>
+        <div
+          id="users-entry-form"
+          className="glass-card users-entry-card"
+          style={cardStyle}
+        >
           <h3 style={{ margin: 0 }}>
             {editing ? 'تعديل مستخدم' : 'إضافة مستخدم جديد'}
           </h3>
 
-          <div style={formGridStyle}>
+          <div className="users-entry-fields" style={formGridStyle}>
             <Field label="الاسم">
               <input
                 value={form.name}
@@ -536,7 +548,10 @@ export default function UsersPage() {
             ) : null}
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div
+            className="users-entry-actions"
+            style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}
+          >
             <button
               type="button"
               onClick={handleSave}
@@ -562,19 +577,34 @@ export default function UsersPage() {
           </div>
         </div>
 
-        <div className="glass-card" style={cardStyle}>
+        <div className="glass-card users-register-card" style={cardStyle}>
           <h3 style={{ margin: 0 }}>قائمة المستخدمين</h3>
 
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <div className="users-table-wrap">
+            <table
+              className="users-responsive-table"
+              style={{ width: '100%', borderCollapse: 'collapse' }}
+            >
               <thead>
                 <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                  <th style={thStyle}>#</th>
-                  <th style={thStyle}>الاسم</th>
-                  <th style={thStyle}>Username</th>
-                  <th style={thStyle}>الصلاحية</th>
-                  <th style={thStyle}>الحالة</th>
-                  <th style={thStyle}>إجراءات</th>
+                  <th data-column="id" style={thStyle}>
+                    #
+                  </th>
+                  <th data-column="name" style={thStyle}>
+                    الاسم
+                  </th>
+                  <th data-column="username" style={thStyle}>
+                    Username
+                  </th>
+                  <th data-column="role" style={thStyle}>
+                    الصلاحية
+                  </th>
+                  <th data-column="status" style={thStyle}>
+                    الحالة
+                  </th>
+                  <th data-column="actions" style={thStyle}>
+                    إجراءات
+                  </th>
                 </tr>
               </thead>
 
@@ -599,10 +629,24 @@ export default function UsersPage() {
                       key={user.id}
                       style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                     >
-                      <td style={tdStyle}>{user.id}</td>
-                      <td style={tdStyle}>{user.name}</td>
-                      <td style={tdStyle}>{user.username}</td>
-                      <td style={tdStyle}>
+                      <td data-column="id" data-label="#" style={tdStyle}>
+                        {user.id}
+                      </td>
+                      <td data-column="name" data-label="الاسم" style={tdStyle}>
+                        {user.name}
+                      </td>
+                      <td
+                        data-column="username"
+                        data-label="Username"
+                        style={tdStyle}
+                      >
+                        {user.username}
+                      </td>
+                      <td
+                        data-column="role"
+                        data-label="الصلاحية"
+                        style={tdStyle}
+                      >
                         <span
                           style={
                             user.role === 'admin'
@@ -613,7 +657,11 @@ export default function UsersPage() {
                           {user.role === 'admin' ? 'مدير' : 'كاشير'}
                         </span>
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="status"
+                        data-label="الحالة"
+                        style={tdStyle}
+                      >
                         <span
                           style={
                             user.is_active
@@ -624,8 +672,13 @@ export default function UsersPage() {
                           {user.is_active ? 'مفعل' : 'متوقف'}
                         </span>
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="actions"
+                        data-label="إجراءات"
+                        style={tdStyle}
+                      >
                         <div
+                          className="users-row-actions"
                           style={{
                             display: 'flex',
                             gap: '8px',
@@ -690,9 +743,12 @@ export default function UsersPage() {
       </section>
 
       {permissionUser && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay users-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card users-responsive-dialog users-permissions-dialog"
             style={{
               ...modalStyle,
 
@@ -752,6 +808,7 @@ export default function UsersPage() {
               new Set(PERMISSION_DEFINITIONS.map((item) => item.group)),
             ).map((group) => (
               <section
+                className="users-permission-group"
                 key={group}
                 style={{
                   marginBottom: '18px',
@@ -766,6 +823,7 @@ export default function UsersPage() {
                 </h4>
 
                 <div
+                  className="users-permission-grid"
                   style={{
                     display: 'grid',
 
@@ -778,6 +836,7 @@ export default function UsersPage() {
                     (item) => item.group === group,
                   ).map((item) => (
                     <label
+                      className="users-permission-option"
                       key={item.key}
                       style={{
                         display: 'flex',
@@ -862,9 +921,12 @@ export default function UsersPage() {
       )}
 
       {passwordUser && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay users-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card user-password-modal"
+            className="theme-modal-card user-password-modal users-responsive-dialog"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 8px' }}>تغيير كلمة المرور</h3>
@@ -937,9 +999,12 @@ export default function UsersPage() {
       )}
 
       {activeConfirmUser && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay users-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card user-active-modal"
+            className="theme-modal-card user-active-modal users-responsive-dialog"
             style={modalStyle}
           >
             <h3
@@ -1077,7 +1142,7 @@ const inputStyle: CSSProperties = {
   textAlign: 'right',
   direction: 'rtl',
   boxSizing: 'border-box',
-  minWidth: '220px',
+  minWidth: 0,
 };
 
 const primaryButtonStyle: CSSProperties = {
