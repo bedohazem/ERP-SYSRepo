@@ -259,9 +259,9 @@ export default function SalespeoplePage() {
 
     setFormName(row.name);
 
-    window.scrollTo({
-      top: 0,
+    document.getElementById('salesperson-entry-form')?.scrollIntoView({
       behavior: 'smooth',
+      block: 'center',
     });
   }
 
@@ -464,7 +464,7 @@ export default function SalespeoplePage() {
 
   return (
     <div
-      className="fade-slide-in"
+      className="fade-slide-in salespeople-responsive-page"
       style={{
         display: 'grid',
         gap: '18px',
@@ -505,7 +505,7 @@ export default function SalespeoplePage() {
         </div>
       )}
 
-      <section className="glass-card" style={headerStyle}>
+      <section className="glass-card salespeople-header" style={headerStyle}>
         <div>
           <h2
             style={{
@@ -530,6 +530,7 @@ export default function SalespeoplePage() {
         </div>
 
         <div
+          className="salespeople-filters"
           style={{
             display: 'flex',
             gap: '10px',
@@ -628,7 +629,7 @@ export default function SalespeoplePage() {
         </div>
       </section>
 
-      <section style={summaryGridStyle}>
+      <section className="salespeople-summary-grid" style={summaryGridStyle}>
         <SummaryCard
           label="إجمالي التارجت"
           value={formatMoney(summary.target)}
@@ -648,7 +649,7 @@ export default function SalespeoplePage() {
       </section>
 
       <section
-        className="glass-card"
+        className="glass-card salespeople-management-card"
         style={{
           ...cardStyle,
 
@@ -660,6 +661,8 @@ export default function SalespeoplePage() {
         }}
       >
         <div
+          id="salesperson-entry-form"
+          className="salesperson-entry-form"
           style={{
             display: 'grid',
 
@@ -740,6 +743,7 @@ export default function SalespeoplePage() {
         </div>
 
         <div
+          className="salespeople-register"
           style={{
             minWidth: 0,
             overflowX: 'visible',
@@ -747,27 +751,48 @@ export default function SalespeoplePage() {
             paddingRight: '18px',
           }}
         >
-          <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
-            <table style={tableStyle}>
+          <div className="salespeople-table-wrap">
+            <table
+              className="salesperson-responsive-table salespeople-table"
+              style={tableStyle}
+            >
               <thead>
                 <tr>
-                  <th style={thStyle}>البائع</th>
+                  <th data-column="name" style={thStyle}>
+                    البائع
+                  </th>
 
-                  <th style={thStyle}>الحالة</th>
+                  <th data-column="status" style={thStyle}>
+                    الحالة
+                  </th>
 
-                  <th style={thStyle}>التارجت</th>
+                  <th data-column="target" style={thStyle}>
+                    التارجت
+                  </th>
 
-                  <th style={thStyle}>صافي المبيعات</th>
+                  <th data-column="net" style={thStyle}>
+                    صافي المبيعات
+                  </th>
 
-                  <th style={thStyle}>الفواتير</th>
+                  <th data-column="invoices" style={thStyle}>
+                    الفواتير
+                  </th>
 
-                  <th style={thStyle}>المرتجعات</th>
+                  <th data-column="returns" style={thStyle}>
+                    المرتجعات
+                  </th>
 
-                  <th style={thStyle}>تحقيق التارجت</th>
+                  <th data-column="achievement" style={thStyle}>
+                    تحقيق التارجت
+                  </th>
 
-                  <th style={thStyle}>المتبقي</th>
+                  <th data-column="remaining" style={thStyle}>
+                    المتبقي
+                  </th>
 
-                  <th style={thStyle}>إجراءات</th>
+                  <th data-column="actions" style={thStyle}>
+                    إجراءات
+                  </th>
                 </tr>
               </thead>
 
@@ -792,11 +817,19 @@ export default function SalespeoplePage() {
                         borderTop: '1px solid rgba(255,255,255,0.06)',
                       }}
                     >
-                      <td style={tdStyle}>
+                      <td
+                        data-column="name"
+                        data-label="البائع"
+                        style={tdStyle}
+                      >
                         <strong>{row.name}</strong>
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="status"
+                        data-label="الحالة"
+                        style={tdStyle}
+                      >
                         <span
                           style={
                             row.is_active
@@ -808,14 +841,19 @@ export default function SalespeoplePage() {
                         </span>
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="target"
+                        data-label="التارجت"
+                        style={tdStyle}
+                      >
                         <div
+                          className="salesperson-target-editor"
                           style={{
                             display: 'flex',
 
                             gap: '6px',
 
-                            minWidth: '180px',
+                            minWidth: 0,
                           }}
                         >
                           <input
@@ -848,6 +886,8 @@ export default function SalespeoplePage() {
                       </td>
 
                       <td
+                        data-column="net"
+                        data-label="صافي المبيعات"
                         style={{
                           ...tdStyle,
 
@@ -859,9 +899,19 @@ export default function SalespeoplePage() {
                         {formatMoney(row.net_sales)}
                       </td>
 
-                      <td style={tdStyle}>{row.sales_count}</td>
+                      <td
+                        data-column="invoices"
+                        data-label="الفواتير"
+                        style={tdStyle}
+                      >
+                        {row.sales_count}
+                      </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="returns"
+                        data-label="المرتجعات"
+                        style={tdStyle}
+                      >
                         <div
                           style={{
                             display: 'grid',
@@ -883,15 +933,20 @@ export default function SalespeoplePage() {
                         </div>
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="achievement"
+                        data-label="تحقيق التارجت"
+                        style={tdStyle}
+                      >
                         {row.target_amount > 0 ? (
                           <div
+                            className="salesperson-target-progress"
                             style={{
                               display: 'grid',
 
                               gap: '5px',
 
-                              minWidth: '110px',
+                              minWidth: 0,
                             }}
                           >
                             <strong
@@ -944,7 +999,11 @@ export default function SalespeoplePage() {
                         )}
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="remaining"
+                        data-label="المتبقي"
+                        style={tdStyle}
+                      >
                         {row.target_amount <= 0 ? (
                           '—'
                         ) : row.exceeded_target > 0 ? (
@@ -960,8 +1019,13 @@ export default function SalespeoplePage() {
                         )}
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="actions"
+                        data-label="إجراءات"
+                        style={tdStyle}
+                      >
                         <div
+                          className="salesperson-row-actions"
                           style={{
                             display: 'flex',
 
@@ -969,7 +1033,7 @@ export default function SalespeoplePage() {
 
                             flexWrap: 'wrap',
 
-                            minWidth: '210px',
+                            minWidth: 0,
                           }}
                         >
                           <button
@@ -1028,7 +1092,10 @@ export default function SalespeoplePage() {
       </section>
 
       {selectedSalesperson && (
-        <section className="glass-card" style={cardStyle}>
+        <section
+          className="glass-card salesperson-invoices-card"
+          style={cardStyle}
+        >
           <div
             style={{
               display: 'flex',
@@ -1074,28 +1141,48 @@ export default function SalespeoplePage() {
           </div>
 
           <div
+            className="salesperson-invoices-table-wrap"
             style={{
               overflowX: 'auto',
             }}
           >
-            <table style={tableStyle}>
+            <table
+              className="salesperson-responsive-table salesperson-invoices-table"
+              style={tableStyle}
+            >
               <thead>
                 <tr>
-                  <th style={thStyle}>#</th>
+                  <th data-column="id" style={thStyle}>
+                    #
+                  </th>
 
-                  <th style={thStyle}>التاريخ</th>
+                  <th data-column="date" style={thStyle}>
+                    التاريخ
+                  </th>
 
-                  <th style={thStyle}>العميل</th>
+                  <th data-column="customer" style={thStyle}>
+                    العميل
+                  </th>
 
-                  <th style={thStyle}>الكاشير</th>
+                  <th data-column="cashier" style={thStyle}>
+                    الكاشير
+                  </th>
 
-                  <th style={thStyle}>الإجمالي</th>
+                  <th data-column="total" style={thStyle}>
+                    الإجمالي
+                  </th>
 
-                  <th style={thStyle}>المرتجعات</th>
+                  <th data-column="returns" style={thStyle}>
+                    المرتجعات
+                  </th>
 
-                  <th style={thStyle}>الصافي الحالي</th>
+                  <th data-column="net" style={thStyle}>
+                    الصافي الحالي
+                  </th>
 
-                  <th style={thStyle}>الحالة</th>
+                  <th data-column="status" style={thStyle}>
+                    الحالة
+                  </th>
                 </tr>
               </thead>
 
@@ -1120,23 +1207,47 @@ export default function SalespeoplePage() {
                         borderTop: '1px solid rgba(255,255,255,0.06)',
                       }}
                     >
-                      <td style={tdStyle}>#{sale.id}</td>
+                      <td data-column="id" data-label="#" style={tdStyle}>
+                        #{sale.id}
+                      </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="date"
+                        data-label="التاريخ"
+                        style={tdStyle}
+                      >
                         {sale.business_date ||
                           String(sale.created_at || '').slice(0, 10) ||
                           '—'}
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="customer"
+                        data-label="العميل"
+                        style={tdStyle}
+                      >
                         {sale.customer_name || 'عميل نقدي'}
                       </td>
 
-                      <td style={tdStyle}>{sale.cashier_name || '—'}</td>
-
-                      <td style={tdStyle}>{formatMoney(sale.grand_total)}</td>
+                      <td
+                        data-column="cashier"
+                        data-label="الكاشير"
+                        style={tdStyle}
+                      >
+                        {sale.cashier_name || '—'}
+                      </td>
 
                       <td
+                        data-column="total"
+                        data-label="الإجمالي"
+                        style={tdStyle}
+                      >
+                        {formatMoney(sale.grand_total)}
+                      </td>
+
+                      <td
+                        data-column="returns"
+                        data-label="المرتجعات"
                         style={{
                           ...tdStyle,
 
@@ -1150,6 +1261,8 @@ export default function SalespeoplePage() {
                       </td>
 
                       <td
+                        data-column="net"
+                        data-label="الصافي الحالي"
                         style={{
                           ...tdStyle,
 
@@ -1163,7 +1276,11 @@ export default function SalespeoplePage() {
                         )}
                       </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="status"
+                        data-label="الحالة"
+                        style={tdStyle}
+                      >
                         {sale.cancelled_at ? (
                           <span style={inactiveBadgeStyle}>ملغاة</span>
                         ) : (
@@ -1193,7 +1310,7 @@ export default function SalespeoplePage() {
 function SummaryCard({ label, value }: { label: string; value: string }) {
   return (
     <div
-      className="glass-card"
+      className="glass-card salesperson-metric-card"
       style={{
         padding: '18px',
 
@@ -1360,7 +1477,7 @@ const tableStyle: CSSProperties = {
 
   direction: 'rtl',
 
-  minWidth: '1050px',
+  minWidth: 0,
 };
 
 const thStyle: CSSProperties = {

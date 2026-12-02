@@ -12333,3 +12333,697 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
     gap: 10px !important;
   }
 }
+
+/* Salespeople responsive polish */
+
+.salespeople-responsive-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  container-name: salespeople-page;
+  container-type: inline-size;
+}
+
+.salespeople-responsive-page > section {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.salespeople-responsive-page :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.salespeople-responsive-page :is(input, select):focus-visible {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+.salespeople-responsive-page button {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+/* Header and filters. */
+
+.salespeople-header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.salespeople-filters {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.salespeople-filters > label {
+  min-width: 0;
+}
+
+.salespeople-filters > button {
+  min-height: 42px;
+  padding: 8px 14px !important;
+}
+
+@container salespeople-page (max-width: 1200px) {
+  .salespeople-filters {
+    display: grid !important;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+    gap: 8px !important;
+  }
+
+  .salespeople-filters :is(input, select) {
+    width: 100% !important;
+  }
+}
+
+@container salespeople-page (max-width: 650px) {
+  .salespeople-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .salespeople-filters > label:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .salespeople-filters > button {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Performance summary. */
+
+.salespeople-summary-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+.salesperson-metric-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+
+.salesperson-metric-card > span {
+  line-height: 1.6;
+}
+
+.salesperson-metric-card > strong {
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+@container salespeople-page (max-width: 900px) {
+  .salespeople-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@container salespeople-page (max-width: 600px) {
+  .salespeople-summary-grid {
+    gap: 8px !important;
+  }
+
+  .salesperson-metric-card {
+    padding: 10px 12px !important;
+    gap: 5px !important;
+  }
+
+  .salesperson-metric-card > strong {
+    font-size: 18px !important;
+  }
+}
+
+/* Add/edit salesperson above the full-width register. */
+
+.salespeople-management-card {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.salesperson-entry-form {
+  grid-template-columns:
+    minmax(220px, 1fr)
+    minmax(180px, 1fr)
+    auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 0 16px !important;
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: 16px;
+}
+
+.salesperson-entry-form > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.salesperson-entry-form > input {
+  width: 100%;
+}
+
+.salesperson-entry-form > div:last-child > button {
+  flex: 1 1 auto;
+  min-height: 42px;
+  padding: 8px 14px !important;
+}
+
+.salespeople-register {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  border: 0 !important;
+  padding: 0 !important;
+}
+
+@container salespeople-page (max-width: 1100px) {
+  .salesperson-entry-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .salesperson-entry-form > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container salespeople-page (max-width: 600px) {
+  .salesperson-entry-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px !important;
+  }
+
+  .salesperson-entry-form > div:last-child {
+    width: 100%;
+  }
+}
+
+/* Target editor and achievement indicator. */
+
+.salesperson-target-editor {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0 !important;
+  width: 100%;
+}
+
+.salesperson-target-editor > input {
+  width: 100% !important;
+  min-width: 0;
+  max-width: 100%;
+  height: 36px !important;
+}
+
+.salesperson-target-editor > button {
+  width: 100%;
+  min-height: 34px;
+  height: auto !important;
+  padding: 6px 9px !important;
+  white-space: normal !important;
+}
+
+.salesperson-target-editor input::-webkit-inner-spin-button,
+.salesperson-target-editor input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.salesperson-target-editor input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.salesperson-target-progress {
+  min-width: 0 !important;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.salesperson-target-progress > div {
+  min-width: 0;
+  height: 8px !important;
+  background: rgba(148, 163, 184, 0.18) !important;
+}
+
+.salesperson-row-actions {
+  min-width: 0 !important;
+  width: 100%;
+  justify-content: center;
+}
+
+.salesperson-row-actions > button {
+  flex: 1 1 60px;
+  min-height: 36px;
+  height: auto !important;
+  padding: 6px 8px !important;
+  font-size: 12px;
+  white-space: normal !important;
+}
+
+/* Invoice section. */
+
+.salesperson-invoices-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.salesperson-invoices-card > div {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.salesperson-invoices-card > div:first-child > button {
+  min-height: 40px;
+  padding: 8px 16px !important;
+}
+
+/* Shared table styling. */
+
+.salesperson-responsive-table {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate !important;
+  border-spacing: 0;
+  direction: rtl;
+}
+
+.salesperson-responsive-table th,
+.salesperson-responsive-table td {
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: center;
+  vertical-align: middle;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 10px 7px !important;
+}
+
+.salesperson-responsive-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.salesperson-responsive-table td > div {
+  min-width: 0 !important;
+  max-width: 100%;
+}
+
+.salesperson-responsive-table td[data-column='name'],
+.salesperson-responsive-table td[data-column='customer'] {
+  text-align: right;
+}
+
+.salesperson-responsive-table td[data-column='status'] > span {
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 4px 7px !important;
+}
+
+.app-main-scroll:not([data-page-sticky-enabled='false'])
+  .salesperson-responsive-table
+  thead
+  th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Responsive table layouts. */
+
+.salespeople-table-wrap {
+  container-name: salespeople-table;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: visible !important;
+}
+
+.salespeople-table th[data-column='name'] {
+  width: 13%;
+}
+
+.salespeople-table th[data-column='status'] {
+  width: 8%;
+}
+
+.salespeople-table th[data-column='target'] {
+  width: 15%;
+}
+
+.salespeople-table th[data-column='net'] {
+  width: 12%;
+}
+
+.salespeople-table th[data-column='invoices'] {
+  width: 7%;
+}
+
+.salespeople-table th[data-column='returns'] {
+  width: 10%;
+}
+
+.salespeople-table th[data-column='achievement'] {
+  width: 12%;
+}
+
+.salespeople-table th[data-column='remaining'] {
+  width: 10%;
+}
+
+.salespeople-table th[data-column='actions'] {
+  width: 13%;
+}
+
+@container salespeople-table (max-width: 1250px) {
+  .salespeople-table,
+  .salespeople-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .salespeople-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .salespeople-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'name name name status'
+      'target target net net'
+      'invoices returns achievement remaining'
+      'actions actions actions actions';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .salespeople-table tbody td {
+    display: block;
+    min-width: 0;
+    border-bottom: 0;
+    padding: 7px !important;
+  }
+
+  .salespeople-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .salespeople-table td[data-column='name'] {
+    grid-area: name;
+  }
+
+  .salespeople-table td[data-column='status'] {
+    grid-area: status;
+  }
+
+  .salespeople-table td[data-column='target'] {
+    grid-area: target;
+  }
+
+  .salespeople-table td[data-column='net'] {
+    grid-area: net;
+  }
+
+  .salespeople-table td[data-column='invoices'] {
+    grid-area: invoices;
+  }
+
+  .salespeople-table td[data-column='returns'] {
+    grid-area: returns;
+  }
+
+  .salespeople-table td[data-column='achievement'] {
+    grid-area: achievement;
+  }
+
+  .salespeople-table td[data-column='remaining'] {
+    grid-area: remaining;
+  }
+
+  .salespeople-table td[data-column='actions'] {
+    grid-area: actions;
+  }
+
+  .salespeople-table td[data-column='net'] {
+    background: rgba(16, 185, 129, 0.06);
+    border-radius: 8px;
+    align-content: center;
+  }
+
+  .salespeople-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .salespeople-table td[colspan] {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 24px !important;
+  }
+}
+
+@container salespeople-table (max-width: 650px) {
+  .salespeople-table tbody > tr:not(:has(> td[colspan])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'name status'
+      'target target'
+      'net net'
+      'invoices returns'
+      'achievement remaining'
+      'actions actions';
+    gap: 6px;
+    padding: 10px;
+  }
+}
+
+.salesperson-invoices-table-wrap {
+  container-name: salesperson-invoices-table;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: visible !important;
+}
+
+.salesperson-invoices-table th[data-column='id'] {
+  width: 7%;
+}
+
+.salesperson-invoices-table th[data-column='date'] {
+  width: 12%;
+}
+
+.salesperson-invoices-table th[data-column='customer'] {
+  width: 17%;
+}
+
+.salesperson-invoices-table th[data-column='cashier'] {
+  width: 14%;
+}
+
+.salesperson-invoices-table th[data-column='total'] {
+  width: 12%;
+}
+
+.salesperson-invoices-table th[data-column='returns'] {
+  width: 12%;
+}
+
+.salesperson-invoices-table th[data-column='net'] {
+  width: 15%;
+}
+
+.salesperson-invoices-table th[data-column='status'] {
+  width: 11%;
+}
+
+@container salesperson-invoices-table (max-width: 950px) {
+  .salesperson-invoices-table,
+  .salesperson-invoices-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .salesperson-invoices-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .salesperson-invoices-table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'id date date status'
+      'customer customer cashier cashier'
+      'total returns net net';
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .salesperson-invoices-table tbody td {
+    display: block;
+    min-width: 0;
+    border-bottom: 0;
+    padding: 7px !important;
+  }
+
+  .salesperson-invoices-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+
+  .salesperson-invoices-table td[data-column='id'] {
+    grid-area: id;
+  }
+
+  .salesperson-invoices-table td[data-column='date'] {
+    grid-area: date;
+  }
+
+  .salesperson-invoices-table td[data-column='customer'] {
+    grid-area: customer;
+  }
+
+  .salesperson-invoices-table td[data-column='cashier'] {
+    grid-area: cashier;
+  }
+
+  .salesperson-invoices-table td[data-column='total'] {
+    grid-area: total;
+  }
+
+  .salesperson-invoices-table td[data-column='returns'] {
+    grid-area: returns;
+  }
+
+  .salesperson-invoices-table td[data-column='net'] {
+    grid-area: net;
+  }
+
+  .salesperson-invoices-table td[data-column='status'] {
+    grid-area: status;
+  }
+
+  .salesperson-invoices-table td[data-column='net'] {
+    background: rgba(16, 185, 129, 0.06);
+    border-radius: 8px;
+    align-content: center;
+  }
+
+  .salesperson-invoices-table tbody > tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .salesperson-invoices-table td[colspan] {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 24px !important;
+  }
+}
+
+@container salesperson-invoices-table (max-width: 650px) {
+  .salesperson-invoices-table tbody > tr:not(:has(> td[colspan])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'id status'
+      'customer cashier'
+      'date date'
+      'total returns'
+      'net net';
+    gap: 6px;
+    padding: 10px;
+  }
+}
+
+/* Full-width target and action controls on compact records. */
+
+@container salespeople-table (max-width: 1250px) {
+  .salesperson-target-editor {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+
+  .salesperson-target-editor > input {
+    height: 40px !important;
+  }
+
+  .salesperson-target-editor > button {
+    width: auto;
+    min-width: 55px;
+    min-height: 40px;
+  }
+
+  .salespeople-table td[data-column='target'] {
+    background: rgba(124, 58, 237, 0.05);
+    border-radius: 8px;
+  }
+
+  .salespeople-table td[data-column='actions'] {
+    border-top: 1px solid var(--border);
+  }
+
+  .salespeople-table td[data-column='actions']::before {
+    display: none;
+  }
+
+  .salesperson-row-actions > button {
+    flex: 1 1 100px;
+    min-height: 40px;
+  }
+}
+
+@media (max-height: 750px) {
+  .salespeople-responsive-page {
+    gap: 10px !important;
+  }
+
+  .salespeople-responsive-page > section:not(.salespeople-summary-grid) {
+    padding: 12px !important;
+  }
+}
