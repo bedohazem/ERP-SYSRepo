@@ -310,507 +310,519 @@ export default function ShiftHistorySection({ users }: Props) {
           gap: '14px',
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'end',
-            gap: '12px',
-            flexWrap: 'wrap',
-            direction: 'rtl',
-          }}
-        >
-          <div>
-            <h3
-              style={{
-                margin: '0 0 6px',
-              }}
-            >
-              سجل الشفتات
-            </h3>
+        <details className="stock-sessions-collapse shift-history-collapse">
+          <summary className="stock-sessions-toggle">
+            <span>سجل الشفتات</span>
+            <span className="stock-sessions-chevron" aria-hidden="true">
+              {'\u2304'}
+            </span>
+          </summary>
 
+          <div className="shift-history-collapse-content">
             <div
               style={{
-                color: '#94a3b8',
-                fontSize: '13px',
-                fontWeight: 700,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'end',
+                gap: '12px',
+                flexWrap: 'wrap',
+                direction: 'rtl',
               }}
             >
-              كل الشفتات السابقة والحالية وتفاصيل التسليم والجرد
-            </div>
-          </div>
+              <div>
+                <div
+                  style={{
+                    color: '#94a3b8',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                  }}
+                >
+                  كل الشفتات السابقة والحالية وتفاصيل التسليم والجرد
+                </div>
+              </div>
 
-          <div
-            className="shift-history-filters"
-            style={{
-              display: 'flex',
-              gap: '8px',
-              flexWrap: 'wrap',
-              alignItems: 'end',
-            }}
-          >
-            <Field label="الحالة">
-              <select
-                value={status}
-                onChange={(e) =>
-                  setStatus(e.target.value as 'all' | 'open' | 'closed')
-                }
-                style={inputStyle}
-              >
-                <option value="all">الكل</option>
-
-                <option value="open">مفتوح</option>
-
-                <option value="closed">مغلق</option>
-              </select>
-            </Field>
-
-            <Field label="المستخدم">
-              <select
-                value={userId}
-                onChange={(e) => setUserId(e.target.value)}
-                style={inputStyle}
-              >
-                <option value="">كل المستخدمين</option>
-
-                {users.map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.name}
-                    {user.role === 'admin' ? ' — مدير' : ' — كاشير'}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field label="من">
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                style={inputStyle}
-              />
-            </Field>
-
-            <Field label="إلى">
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                style={inputStyle}
-              />
-            </Field>
-
-            {hasShiftHistoryFilters && (
-              <button
-                type="button"
-                onClick={() => {
-                  setStatus('all');
-                  setUserId('');
-                  setDateFrom('');
-                  setDateTo('');
-                  setPage(1);
+              <div
+                className="shift-history-filters"
+                style={{
+                  display: 'flex',
+                  gap: '8px',
+                  flexWrap: 'wrap',
+                  alignItems: 'end',
                 }}
-                style={secondaryButtonStyle}
               >
-                مسح الفلتر
-              </button>
-            )}
-          </div>
-        </div>
-
-        {error ? (
-          <div
-            style={{
-              color: '#fca5a5',
-              fontWeight: 800,
-            }}
-          >
-            {error}
-          </div>
-        ) : null}
-
-        <div
-          className="shift-history-table-wrap"
-          style={{
-            width: '100%',
-            maxWidth: '100%',
-            overflow: 'hidden',
-            border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: '14px',
-          }}
-        >
-          <table
-            className="shift-responsive-table shift-history-table"
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              direction: 'rtl',
-              tableLayout: 'fixed',
-            }}
-          >
-            <thead>
-              <tr>
-                <th data-column="shift" style={thStyle}>
-                  الشفت
-                </th>
-                <th data-column="cashier" style={thStyle}>
-                  الكاشير
-                </th>
-                <th data-column="status" style={thStyle}>
-                  الحالة
-                </th>
-                <th data-column="time" style={thStyle}>
-                  وقت الشفت
-                </th>
-                <th data-column="opening" style={thStyle}>
-                  الافتتاح
-                </th>
-                <th data-column="drawer" style={thStyle}>
-                  حركة الدرج
-                </th>
-                <th data-column="count" style={thStyle}>
-                  الجرد
-                </th>
-                <th data-column="delivery" style={thStyle}>
-                  التسليم
-                </th>
-                <th data-column="variance" style={thStyle}>
-                  الفروق والمراجعة
-                </th>
-                <th data-column="actions" style={thStyle}>
-                  إجراء
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td
-                    colSpan={10}
-                    style={{
-                      ...tdStyle,
-                      textAlign: 'center',
-                      padding: '28px',
-                    }}
+                <Field label="الحالة">
+                  <select
+                    value={status}
+                    onChange={(e) =>
+                      setStatus(e.target.value as 'all' | 'open' | 'closed')
+                    }
+                    style={inputStyle}
                   >
-                    جاري التحميل...
-                  </td>
-                </tr>
-              ) : null}
+                    <option value="all">الكل</option>
 
-              {!loading &&
-                rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    style={{
-                      borderTop: '1px solid rgba(255,255,255,0.06)',
-                    }}
+                    <option value="open">مفتوح</option>
+
+                    <option value="closed">مغلق</option>
+                  </select>
+                </Field>
+
+                <Field label="المستخدم">
+                  <select
+                    value={userId}
+                    onChange={(e) => setUserId(e.target.value)}
+                    style={inputStyle}
                   >
-                    <td data-column="shift" data-label="الشفت" style={tdStyle}>
-                      <strong>#{row.id}</strong>
-                    </td>
+                    <option value="">كل المستخدمين</option>
 
-                    <td
-                      data-column="cashier"
-                      data-label="الكاشير"
-                      style={tdStyle}
-                    >
-                      {row.opened_by_name || '—'}
-                    </td>
+                    {users.map((user) => (
+                      <option key={user.id} value={user.id}>
+                        {user.name}
+                        {user.role === 'admin' ? ' — مدير' : ' — كاشير'}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
 
-                    <td
-                      data-column="status"
-                      data-label="الحالة"
-                      style={tdStyle}
-                    >
-                      <strong
+                <Field label="من">
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    style={inputStyle}
+                  />
+                </Field>
+
+                <Field label="إلى">
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    style={inputStyle}
+                  />
+                </Field>
+
+                {hasShiftHistoryFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatus('all');
+                      setUserId('');
+                      setDateFrom('');
+                      setDateTo('');
+                      setPage(1);
+                    }}
+                    style={secondaryButtonStyle}
+                  >
+                    مسح الفلتر
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {error ? (
+              <div
+                style={{
+                  color: '#fca5a5',
+                  fontWeight: 800,
+                }}
+              >
+                {error}
+              </div>
+            ) : null}
+
+            <div
+              className="shift-history-table-wrap"
+              style={{
+                width: '100%',
+                maxWidth: '100%',
+                overflow: 'hidden',
+                border: '1px solid rgba(255,255,255,0.08)',
+                borderRadius: '14px',
+              }}
+            >
+              <table
+                className="shift-responsive-table shift-history-table"
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse',
+                  direction: 'rtl',
+                  tableLayout: 'fixed',
+                }}
+              >
+                <thead>
+                  <tr>
+                    <th data-column="shift" style={thStyle}>
+                      الشفت
+                    </th>
+                    <th data-column="cashier" style={thStyle}>
+                      الكاشير
+                    </th>
+                    <th data-column="status" style={thStyle}>
+                      الحالة
+                    </th>
+                    <th data-column="time" style={thStyle}>
+                      وقت الشفت
+                    </th>
+                    <th data-column="opening" style={thStyle}>
+                      الافتتاح
+                    </th>
+                    <th data-column="drawer" style={thStyle}>
+                      حركة الدرج
+                    </th>
+                    <th data-column="count" style={thStyle}>
+                      الجرد
+                    </th>
+                    <th data-column="delivery" style={thStyle}>
+                      التسليم
+                    </th>
+                    <th data-column="variance" style={thStyle}>
+                      الفروق والمراجعة
+                    </th>
+                    <th data-column="actions" style={thStyle}>
+                      إجراء
+                    </th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td
+                        colSpan={10}
                         style={{
-                          color: row.status === 'open' ? '#34d399' : '#94a3b8',
+                          ...tdStyle,
+                          textAlign: 'center',
+                          padding: '28px',
                         }}
                       >
-                        {getCashShiftStatusLabel(row.status)}
-                      </strong>
-                    </td>
+                        جاري التحميل...
+                      </td>
+                    </tr>
+                  ) : null}
 
-                    <td
-                      data-column="time"
-                      data-label="وقت الشفت"
-                      style={tdStyle}
-                    >
-                      <div style={stackStyle}>
-                        <span>{formatDate(row.opened_at)}</span>
-
-                        <span
-                          style={{
-                            ...secondaryTextStyle,
-
-                            color: '#60a5fa',
-
-                            fontWeight: 900,
-                          }}
-                        >
-                          اليوم المالي: {row.business_date || '—'}
-                        </span>
-
-                        <span style={secondaryTextStyle}>
-                          {formatCashShiftDuration(row.duration_minutes)}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td
-                      data-column="opening"
-                      data-label="الافتتاح"
-                      style={tdStyle}
-                    >
-                      <div style={stackStyle}>
-                        <strong>
-                          {tableMoney(row.opening_counted_amount)}
-                        </strong>
-
-                        {Number(row.opening_difference || 0) !== 0 ? (
-                          <span
-                            style={{
-                              fontSize: '9px',
-                              fontWeight: 800,
-                              color:
-                                Number(row.opening_difference) < 0
-                                  ? '#f87171'
-                                  : '#fbbf24',
-                            }}
-                          >
-                            {Number(row.opening_difference) < 0
-                              ? `عجز ${tableMoney(
-                                  Math.abs(Number(row.opening_difference)),
-                                )}`
-                              : `زيادة ${tableMoney(
-                                  Number(row.opening_difference),
-                                )}`}
-                          </span>
-                        ) : (
-                          <span style={secondaryTextStyle}>بدون فرق</span>
-                        )}
-                      </div>
-                    </td>
-
-                    <td
-                      data-column="drawer"
-                      data-label="حركة الدرج"
-                      style={tdStyle}
-                    >
-                      <div style={stackStyle}>
-                        <span>
-                          <span style={labelStyle}>داخل:</span>{' '}
-                          <strong
-                            style={{
-                              color: '#34d399',
-                            }}
-                          >
-                            {tableMoney(row.cash_in)}
-                          </strong>
-                        </span>
-
-                        <span>
-                          <span style={labelStyle}>خارج:</span>{' '}
-                          <strong
-                            style={{
-                              color: '#f87171',
-                            }}
-                          >
-                            {tableMoney(row.cash_out)}
-                          </strong>
-                        </span>
-                      </div>
-                    </td>
-
-                    <td data-column="count" data-label="الجرد" style={tdStyle}>
-                      <div style={stackStyle}>
-                        <span>
-                          <span style={labelStyle}>المتوقع:</span>{' '}
-                          <strong>
-                            {row.expected_closing_amount == null
-                              ? '—'
-                              : tableMoney(row.expected_closing_amount)}
-                          </strong>
-                        </span>
-
-                        <span>
-                          <span style={labelStyle}>الفعلي:</span>{' '}
-                          <strong>
-                            {row.closing_counted_amount == null
-                              ? '—'
-                              : tableMoney(row.closing_counted_amount)}
-                          </strong>
-                        </span>
-
-                        <span>
-                          <span style={labelStyle}>الفرق:</span>{' '}
-                          <strong
-                            style={{
-                              color:
-                                row.closing_difference == null
-                                  ? '#94a3b8'
-                                  : Number(row.closing_difference) < 0
-                                    ? '#f87171'
-                                    : Number(row.closing_difference) > 0
-                                      ? '#fbbf24'
-                                      : '#34d399',
-                            }}
-                          >
-                            {row.closing_difference == null
-                              ? '—'
-                              : tableMoney(row.closing_difference)}
-                          </strong>
-                        </span>
-                      </div>
-                    </td>
-
-                    <td
-                      data-column="delivery"
-                      data-label="التسليم"
-                      style={tdStyle}
-                    >
-                      <div style={stackStyle}>
-                        <span>
-                          <span style={labelStyle}>التالي:</span>{' '}
-                          <strong>
-                            {row.left_for_next_shift == null
-                              ? '—'
-                              : tableMoney(row.left_for_next_shift)}
-                          </strong>
-                        </span>
-
-                        <span>
-                          <span style={labelStyle}>الآمنة:</span>{' '}
-                          <strong>
-                            {row.safe_transfer_amount == null
-                              ? '—'
-                              : tableMoney(row.safe_transfer_amount)}
-                          </strong>
-                        </span>
-                      </div>
-                    </td>
-
-                    <td
-                      data-column="variance"
-                      data-label="الفروق والمراجعة"
-                      style={tdStyle}
-                    >
-                      <div style={stackStyle}>
-                        <span
-                          style={{
-                            color:
-                              row.pending_variance_count > 0
-                                ? '#fbbf24'
-                                : '#94a3b8',
-                            fontWeight: 900,
-                          }}
-                        >
-                          {row.variance_count}
-                          {row.pending_variance_count > 0
-                            ? ` (${row.pending_variance_count} معلقة)`
-                            : ''}
-                        </span>
-
-                        {Number(row.opening_difference || 0) !== 0 ? (
-                          <span
-                            style={{
-                              fontSize: '9px',
-                              fontWeight: 800,
-                              color:
-                                Number(row.opening_difference) < 0
-                                  ? '#f87171'
-                                  : '#fbbf24',
-                            }}
-                          >
-                            افتتاح:{' '}
-                            {Number(row.opening_difference) < 0
-                              ? `عجز ${tableMoney(
-                                  Math.abs(Number(row.opening_difference)),
-                                )}`
-                              : `زيادة ${tableMoney(
-                                  Number(row.opening_difference),
-                                )}`}
-                          </span>
-                        ) : null}
-
-                        {row.closing_difference != null &&
-                        Number(row.closing_difference) !== 0 ? (
-                          <span
-                            style={{
-                              fontSize: '9px',
-                              fontWeight: 800,
-                              color:
-                                Number(row.closing_difference) < 0
-                                  ? '#f87171'
-                                  : '#fbbf24',
-                            }}
-                          >
-                            إغلاق:{' '}
-                            {Number(row.closing_difference) < 0
-                              ? `عجز ${tableMoney(
-                                  Math.abs(Number(row.closing_difference)),
-                                )}`
-                              : `زيادة ${tableMoney(
-                                  Number(row.closing_difference),
-                                )}`}
-                          </span>
-                        ) : null}
-
-                        {Number(row.opening_difference || 0) === 0 &&
-                        (row.closing_difference == null ||
-                          Number(row.closing_difference) === 0) ? (
-                          <span style={secondaryTextStyle}>
-                            لا يوجد فرق مالي
-                          </span>
-                        ) : null}
-                      </div>
-                    </td>
-
-                    <td
-                      data-column="actions"
-                      data-label="إجراء"
-                      style={tdStyle}
-                    >
-                      <button
-                        type="button"
-                        disabled={detailsLoading}
-                        onClick={() => void openDetails(row.id)}
-                        style={smallButtonStyle}
+                  {!loading &&
+                    rows.map((row) => (
+                      <tr
+                        key={row.id}
+                        style={{
+                          borderTop: '1px solid rgba(255,255,255,0.06)',
+                        }}
                       >
-                        تفاصيل
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                        <td
+                          data-column="shift"
+                          data-label="الشفت"
+                          style={tdStyle}
+                        >
+                          <strong>#{row.id}</strong>
+                        </td>
 
-              {!loading && rows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={10}
-                    style={{
-                      ...tdStyle,
-                      textAlign: 'center',
-                      padding: '30px',
-                      color: '#94a3b8',
-                    }}
-                  >
-                    لا توجد شفتات مطابقة للفلتر
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-        <PaginationBar
-          page={page}
-          totalItems={total}
-          loading={loading}
-          onPageChange={(nextPage) => {
-            void loadHistory(nextPage);
-          }}
-        />
+                        <td
+                          data-column="cashier"
+                          data-label="الكاشير"
+                          style={tdStyle}
+                        >
+                          {row.opened_by_name || '—'}
+                        </td>
+
+                        <td
+                          data-column="status"
+                          data-label="الحالة"
+                          style={tdStyle}
+                        >
+                          <strong
+                            style={{
+                              color:
+                                row.status === 'open' ? '#34d399' : '#94a3b8',
+                            }}
+                          >
+                            {getCashShiftStatusLabel(row.status)}
+                          </strong>
+                        </td>
+
+                        <td
+                          data-column="time"
+                          data-label="وقت الشفت"
+                          style={tdStyle}
+                        >
+                          <div style={stackStyle}>
+                            <span>{formatDate(row.opened_at)}</span>
+
+                            <span
+                              style={{
+                                ...secondaryTextStyle,
+
+                                color: '#60a5fa',
+
+                                fontWeight: 900,
+                              }}
+                            >
+                              اليوم المالي: {row.business_date || '—'}
+                            </span>
+
+                            <span style={secondaryTextStyle}>
+                              {formatCashShiftDuration(row.duration_minutes)}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td
+                          data-column="opening"
+                          data-label="الافتتاح"
+                          style={tdStyle}
+                        >
+                          <div style={stackStyle}>
+                            <strong>
+                              {tableMoney(row.opening_counted_amount)}
+                            </strong>
+
+                            {Number(row.opening_difference || 0) !== 0 ? (
+                              <span
+                                style={{
+                                  fontSize: '9px',
+                                  fontWeight: 800,
+                                  color:
+                                    Number(row.opening_difference) < 0
+                                      ? '#f87171'
+                                      : '#fbbf24',
+                                }}
+                              >
+                                {Number(row.opening_difference) < 0
+                                  ? `عجز ${tableMoney(
+                                      Math.abs(Number(row.opening_difference)),
+                                    )}`
+                                  : `زيادة ${tableMoney(
+                                      Number(row.opening_difference),
+                                    )}`}
+                              </span>
+                            ) : (
+                              <span style={secondaryTextStyle}>بدون فرق</span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td
+                          data-column="drawer"
+                          data-label="حركة الدرج"
+                          style={tdStyle}
+                        >
+                          <div style={stackStyle}>
+                            <span>
+                              <span style={labelStyle}>داخل:</span>{' '}
+                              <strong
+                                style={{
+                                  color: '#34d399',
+                                }}
+                              >
+                                {tableMoney(row.cash_in)}
+                              </strong>
+                            </span>
+
+                            <span>
+                              <span style={labelStyle}>خارج:</span>{' '}
+                              <strong
+                                style={{
+                                  color: '#f87171',
+                                }}
+                              >
+                                {tableMoney(row.cash_out)}
+                              </strong>
+                            </span>
+                          </div>
+                        </td>
+
+                        <td
+                          data-column="count"
+                          data-label="الجرد"
+                          style={tdStyle}
+                        >
+                          <div style={stackStyle}>
+                            <span>
+                              <span style={labelStyle}>المتوقع:</span>{' '}
+                              <strong>
+                                {row.expected_closing_amount == null
+                                  ? '—'
+                                  : tableMoney(row.expected_closing_amount)}
+                              </strong>
+                            </span>
+
+                            <span>
+                              <span style={labelStyle}>الفعلي:</span>{' '}
+                              <strong>
+                                {row.closing_counted_amount == null
+                                  ? '—'
+                                  : tableMoney(row.closing_counted_amount)}
+                              </strong>
+                            </span>
+
+                            <span>
+                              <span style={labelStyle}>الفرق:</span>{' '}
+                              <strong
+                                style={{
+                                  color:
+                                    row.closing_difference == null
+                                      ? '#94a3b8'
+                                      : Number(row.closing_difference) < 0
+                                        ? '#f87171'
+                                        : Number(row.closing_difference) > 0
+                                          ? '#fbbf24'
+                                          : '#34d399',
+                                }}
+                              >
+                                {row.closing_difference == null
+                                  ? '—'
+                                  : tableMoney(row.closing_difference)}
+                              </strong>
+                            </span>
+                          </div>
+                        </td>
+
+                        <td
+                          data-column="delivery"
+                          data-label="التسليم"
+                          style={tdStyle}
+                        >
+                          <div style={stackStyle}>
+                            <span>
+                              <span style={labelStyle}>التالي:</span>{' '}
+                              <strong>
+                                {row.left_for_next_shift == null
+                                  ? '—'
+                                  : tableMoney(row.left_for_next_shift)}
+                              </strong>
+                            </span>
+
+                            <span>
+                              <span style={labelStyle}>الآمنة:</span>{' '}
+                              <strong>
+                                {row.safe_transfer_amount == null
+                                  ? '—'
+                                  : tableMoney(row.safe_transfer_amount)}
+                              </strong>
+                            </span>
+                          </div>
+                        </td>
+
+                        <td
+                          data-column="variance"
+                          data-label="الفروق والمراجعة"
+                          style={tdStyle}
+                        >
+                          <div style={stackStyle}>
+                            <span
+                              style={{
+                                color:
+                                  row.pending_variance_count > 0
+                                    ? '#fbbf24'
+                                    : '#94a3b8',
+                                fontWeight: 900,
+                              }}
+                            >
+                              {row.variance_count}
+                              {row.pending_variance_count > 0
+                                ? ` (${row.pending_variance_count} معلقة)`
+                                : ''}
+                            </span>
+
+                            {Number(row.opening_difference || 0) !== 0 ? (
+                              <span
+                                style={{
+                                  fontSize: '9px',
+                                  fontWeight: 800,
+                                  color:
+                                    Number(row.opening_difference) < 0
+                                      ? '#f87171'
+                                      : '#fbbf24',
+                                }}
+                              >
+                                افتتاح:{' '}
+                                {Number(row.opening_difference) < 0
+                                  ? `عجز ${tableMoney(
+                                      Math.abs(Number(row.opening_difference)),
+                                    )}`
+                                  : `زيادة ${tableMoney(
+                                      Number(row.opening_difference),
+                                    )}`}
+                              </span>
+                            ) : null}
+
+                            {row.closing_difference != null &&
+                            Number(row.closing_difference) !== 0 ? (
+                              <span
+                                style={{
+                                  fontSize: '9px',
+                                  fontWeight: 800,
+                                  color:
+                                    Number(row.closing_difference) < 0
+                                      ? '#f87171'
+                                      : '#fbbf24',
+                                }}
+                              >
+                                إغلاق:{' '}
+                                {Number(row.closing_difference) < 0
+                                  ? `عجز ${tableMoney(
+                                      Math.abs(Number(row.closing_difference)),
+                                    )}`
+                                  : `زيادة ${tableMoney(
+                                      Number(row.closing_difference),
+                                    )}`}
+                              </span>
+                            ) : null}
+
+                            {Number(row.opening_difference || 0) === 0 &&
+                            (row.closing_difference == null ||
+                              Number(row.closing_difference) === 0) ? (
+                              <span style={secondaryTextStyle}>
+                                لا يوجد فرق مالي
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+
+                        <td
+                          data-column="actions"
+                          data-label="إجراء"
+                          style={tdStyle}
+                        >
+                          <button
+                            type="button"
+                            disabled={detailsLoading}
+                            onClick={() => void openDetails(row.id)}
+                            style={smallButtonStyle}
+                          >
+                            تفاصيل
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+
+                  {!loading && rows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={10}
+                        style={{
+                          ...tdStyle,
+                          textAlign: 'center',
+                          padding: '30px',
+                          color: '#94a3b8',
+                        }}
+                      >
+                        لا توجد شفتات مطابقة للفلتر
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              page={page}
+              totalItems={total}
+              loading={loading}
+              onPageChange={(nextPage) => {
+                void loadHistory(nextPage);
+              }}
+            />
+          </div>
+        </details>
       </section>
 
       {details && (

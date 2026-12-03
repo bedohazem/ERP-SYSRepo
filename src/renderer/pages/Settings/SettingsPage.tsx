@@ -1696,47 +1696,63 @@ export default function SettingsPage() {
                   </span>
                 )}
 
-                {(autoBackupInfo?.files || []).length === 0 ? (
-                  <span style={{ color: '#94a3b8' }}>
-                    لا توجد نسخ تلقائية حتى الآن
-                  </span>
-                ) : (
-                  (autoBackupInfo?.files || []).map((file) => (
-                    <div
-                      className="settings-backup-file"
-                      key={file.fullPath}
-                      style={{
-                        padding: '10px',
-                        borderRadius: '10px',
-                        background: 'rgba(255,255,255,0.03)',
-                        border: '1px solid rgba(255,255,255,0.06)',
-                        display: 'grid',
-                        gap: '4px',
-                      }}
-                    >
-                      <strong>{file.file}</strong>
-                      <span
-                        style={{
-                          color: '#64748b',
+                <details className="stock-sessions-collapse settings-backup-files-collapse">
+                  <summary className="stock-sessions-toggle">
+                    <span>
+                      عرض ملفات النسخ المحفوظة
+                      {' ('}
+                      {autoBackupInfo?.files?.length || 0}
+                      {')'}
+                    </span>
+                    <span className="stock-sessions-chevron" aria-hidden="true">
+                      {'\u2304'}
+                    </span>
+                  </summary>
 
-                          fontSize: '12px',
-                        }}
-                      >
-                        {file.reason}
-                        {' • '}
-                        {(file.size / 1024 / 1024).toFixed(2)}
-                        {' MB • '}
-                        {new Date(file.createdAt).toLocaleString('ar-EG')}
+                  <div className="settings-backup-files-list" tabIndex={0}>
+                    {(autoBackupInfo?.files || []).length === 0 ? (
+                      <span style={{ color: '#94a3b8' }}>
+                        لا توجد نسخ تلقائية حتى الآن
                       </span>
-                      <span
-                        dir="ltr"
-                        style={{ color: '#94a3b8', fontSize: '12px' }}
-                      >
-                        {file.fullPath}
-                      </span>
-                    </div>
-                  ))
-                )}
+                    ) : (
+                      (autoBackupInfo?.files || []).map((file) => (
+                        <div
+                          className="settings-backup-file"
+                          key={file.fullPath}
+                          style={{
+                            padding: '10px',
+                            borderRadius: '10px',
+                            background: 'rgba(255,255,255,0.03)',
+                            border: '1px solid rgba(255,255,255,0.06)',
+                            display: 'grid',
+                            gap: '4px',
+                          }}
+                        >
+                          <strong>{file.file}</strong>
+                          <span
+                            style={{
+                              color: '#64748b',
+
+                              fontSize: '12px',
+                            }}
+                          >
+                            {file.reason}
+                            {' • '}
+                            {(file.size / 1024 / 1024).toFixed(2)}
+                            {' MB • '}
+                            {new Date(file.createdAt).toLocaleString('ar-EG')}
+                          </span>
+                          <span
+                            dir="ltr"
+                            style={{ color: '#94a3b8', fontSize: '12px' }}
+                          >
+                            {file.fullPath}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </details>
               </div>
             </div>
 

@@ -16787,3 +16787,93 @@ html[data-theme='light']
   :is(button, a, span, div)[style*='rgba('] {
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
 }
+
+/* Collapsible backup files and shift history */
+
+.settings-backup-files-collapse,
+.shift-history-collapse {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.settings-backup-files-collapse > summary,
+.shift-history-collapse > summary {
+  cursor: pointer;
+  font-weight: 800;
+  list-style: none;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
+.settings-backup-files-collapse > summary:focus-visible,
+.shift-history-collapse > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-backup-files-collapse[open] > .settings-backup-files-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  max-height: min(360px, 45dvh);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+  padding: 2px;
+  min-width: 0;
+}
+
+.settings-backup-files-list > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.settings-backup-files-list:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+.shift-history-collapse[open] > .shift-history-collapse-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.shift-history-collapse-content > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+html[data-theme='light']
+  :is(.settings-backup-files-collapse, .shift-history-collapse)
+  > summary {
+  background: rgba(37, 99, 235, 0.06);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+html[data-theme='light']
+  :is(.settings-backup-files-collapse, .shift-history-collapse)
+  > summary:hover {
+  background: rgba(37, 99, 235, 0.12);
+}
+
+@media (max-height: 650px) {
+  .shift-history-collapse[open] > .shift-history-collapse-content {
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .settings-backup-files-collapse[open] > .settings-backup-files-list {
+    max-height: 40dvh;
+  }
+}
