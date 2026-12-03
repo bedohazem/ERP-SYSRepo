@@ -3935,69 +3935,19 @@ export default function InvoicesPage() {
 
               {Number(selectedReceipt.sale.promotion_discount_value || 0) >
                 0 && (
-                <div
-                  style={{
-                    marginBottom: '18px',
-                    padding: '12px 14px',
-                    borderRadius: '12px',
-
-                    border: '1px solid rgba(34,197,94,0.28)',
-
-                    background: 'rgba(34,197,94,0.08)',
-
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-
-                    gap: '12px',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'grid',
-                      gap: '4px',
-                    }}
-                  >
-                    <span
-                      style={{
-                        color: '#94a3b8',
-                        fontSize: '12px',
-                        fontWeight: 800,
-                      }}
-                    >
+                <div className="invoice-promotion-section">
+                  <div className="invoice-promotion-content">
+                    <span className="invoice-promotion-heading">
                       العرض المطبق
                     </span>
 
                     {Number(
                       selectedReceipt.sale.promotion_discount_value || 0,
                     ) > 0 && (
-                      <div
-                        style={{
-                          gridColumn: '1 / -1',
-
-                          padding: '14px',
-
-                          borderRadius: '12px',
-
-                          border: '1px solid rgba(34,197,94,0.28)',
-
-                          background: 'rgba(34,197,94,0.08)',
-
-                          display: 'grid',
-
-                          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-
-                          gap: '14px',
-                        }}
-                      >
-                        <div style={statCardStyle}>
+                      <div className="invoice-promotion-grid">
+                        <div className="invoice-promotion-stat">
                           العرض وقت البيع
-                          <strong
-                            style={{
-                              color: '#86efac',
-                            }}
-                          >
+                          <strong className="invoice-promotion-name">
                             {selectedReceipt.promotion_snapshot
                               ?.promotion_name ||
                               selectedReceipt.sale.promotion_name ||
@@ -4005,7 +3955,7 @@ export default function InvoicesPage() {
                           </strong>
                         </div>
 
-                        <div style={statCardStyle}>
+                        <div className="invoice-promotion-stat">
                           نوع العرض
                           <strong>
                             {getPromotionTypeLabel(
@@ -4015,7 +3965,7 @@ export default function InvoicesPage() {
                           </strong>
                         </div>
 
-                        <div style={statCardStyle}>
+                        <div className="invoice-promotion-stat">
                           شروط العرض
                           <strong>
                             {getPromotionRulesText(
@@ -4024,7 +3974,7 @@ export default function InvoicesPage() {
                           </strong>
                         </div>
 
-                        <div style={statCardStyle}>
+                        <div className="invoice-promotion-stat">
                           نطاق العرض
                           <strong>
                             {getPromotionScopeLabel(
@@ -4033,39 +3983,12 @@ export default function InvoicesPage() {
                           </strong>
                         </div>
 
-                        <div
-                          style={{
-                            gridColumn: '1 / -1',
-
-                            display: 'flex',
-                            justifyContent: 'space-between',
-
-                            alignItems: 'center',
-
-                            gap: '12px',
-
-                            flexWrap: 'wrap',
-
-                            paddingTop: '10px',
-
-                            borderTop: '1px solid rgba(34,197,94,0.18)',
-                          }}
-                        >
-                          <span
-                            style={{
-                              color: '#94a3b8',
-                              fontWeight: 800,
-                            }}
-                          >
+                        <div className="invoice-promotion-original-discount">
+                          <span className="invoice-promotion-discount-label">
                             خصم العرض وقت البيع
                           </span>
 
-                          <strong
-                            style={{
-                              color: '#86efac',
-                              fontSize: '15px',
-                            }}
-                          >
+                          <strong className="invoice-promotion-discount-value">
                             {money(
                               selectedReceipt.financials
                                 ?.original_promotion_discount_value ??
@@ -4078,12 +4001,7 @@ export default function InvoicesPage() {
                     )}
                   </div>
 
-                  <div
-                    style={{
-                      color: '#e5e7eb',
-                      fontWeight: 900,
-                    }}
-                  >
+                  <div className="invoice-promotion-current-discount">
                     خصم العرض:{' '}
                     {money(selectedReceipt.sale.promotion_discount_value || 0)}
                   </div>
