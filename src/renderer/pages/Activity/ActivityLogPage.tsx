@@ -430,6 +430,7 @@ export default function ActivityLogPage() {
 
   return (
     <div
+      className="activity-responsive-page"
       style={{
         display: 'grid',
         gap: '12px',
@@ -478,7 +479,7 @@ export default function ActivityLogPage() {
         </div>
       )}
       <div
-        className="glass-card"
+        className="glass-card activity-filter-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
@@ -522,6 +523,7 @@ export default function ActivityLogPage() {
         </div>
 
         <div
+          className="activity-filter-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
@@ -606,7 +608,7 @@ export default function ActivityLogPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card activity-register-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
@@ -631,23 +633,40 @@ export default function ActivityLogPage() {
           }}
         >
           <table
+            className="activity-responsive-table"
             style={{
               width: '100%',
-              minWidth: '1000px',
+              minWidth: 0,
               borderCollapse: 'collapse',
               direction: 'rtl',
             }}
           >
             <thead>
               <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                <th style={thStyle}>#</th>
-                <th style={thStyle}>العملية</th>
-                <th style={thStyle}>القسم</th>
-                <th style={thStyle}>رقم المرجع</th>
-                <th style={thStyle}>التفاصيل</th>
-                <th style={thStyle}>المستخدم</th>
-                <th style={thStyle}>الموافق</th>
-                <th style={thStyle}>التاريخ</th>
+                <th data-column="id" style={thStyle}>
+                  #
+                </th>
+                <th data-column="action" style={thStyle}>
+                  العملية
+                </th>
+                <th data-column="entity" style={thStyle}>
+                  القسم
+                </th>
+                <th data-column="reference" style={thStyle}>
+                  رقم المرجع
+                </th>
+                <th data-column="details" style={thStyle}>
+                  التفاصيل
+                </th>
+                <th data-column="user" style={thStyle}>
+                  المستخدم
+                </th>
+                <th data-column="approval" style={thStyle}>
+                  الموافق
+                </th>
+                <th data-column="date" style={thStyle}>
+                  التاريخ
+                </th>
               </tr>
             </thead>
 
@@ -671,19 +690,43 @@ export default function ActivityLogPage() {
                       key={item.id}
                       style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                     >
-                      <td style={tdStyle}>{item.id}</td>
+                      <td data-column="id" data-label="#" style={tdStyle}>
+                        {item.id}
+                      </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="action"
+                        data-label="العملية"
+                        style={tdStyle}
+                      >
                         <span style={getActionBadgeStyle(item.action)}>
                           {getActionLabel(item.action)}
                         </span>
                       </td>
 
-                      <td style={tdStyle}>{getEntityLabel(item.entity)}</td>
-                      <td style={tdStyle}>{item.entity_id || '—'}</td>
+                      <td
+                        data-column="entity"
+                        data-label="القسم"
+                        style={tdStyle}
+                      >
+                        {getEntityLabel(item.entity)}
+                      </td>
+                      <td
+                        data-column="reference"
+                        data-label="رقم المرجع"
+                        style={tdStyle}
+                      >
+                        {item.entity_id || '—'}
+                      </td>
 
-                      <td style={{ ...tdStyle, maxWidth: '420px' }}>
+                      <td
+                        data-column="details"
+                        data-label="التفاصيل"
+                        style={{ ...tdStyle, maxWidth: '420px' }}
+                      >
                         <div
+                          className="activity-details-text"
+                          data-collapsed={canExpand && !isExpanded}
                           title={!isExpanded ? detailsText : undefined}
                           style={{
                             lineHeight: 1.7,
@@ -698,6 +741,7 @@ export default function ActivityLogPage() {
 
                         {canExpand && (
                           <button
+                            className="activity-details-toggle"
                             type="button"
                             onClick={() => toggleDetails(item.id)}
                             style={{
@@ -715,11 +759,25 @@ export default function ActivityLogPage() {
                         )}
                       </td>
 
-                      <td style={tdStyle}>{formatLogUser(item)}</td>
-
-                      <td style={tdStyle}>{formatApprovalUser(item)}</td>
+                      <td
+                        data-column="user"
+                        data-label="المستخدم"
+                        style={tdStyle}
+                      >
+                        {formatLogUser(item)}
+                      </td>
 
                       <td
+                        data-column="approval"
+                        data-label="الموافق"
+                        style={tdStyle}
+                      >
+                        {formatApprovalUser(item)}
+                      </td>
+
+                      <td
+                        data-column="date"
+                        data-label="التاريخ"
                         style={{
                           ...tdStyle,
                           color: '#94a3b8',
@@ -869,7 +927,7 @@ const inputStyle: React.CSSProperties = {
   textAlign: 'right',
   direction: 'rtl',
   boxSizing: 'border-box',
-  minWidth: '180px',
+  minWidth: 0,
 };
 
 const primaryButtonStyle: React.CSSProperties = {
