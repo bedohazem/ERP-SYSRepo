@@ -81,6 +81,7 @@ export default function ForcedPasswordChange({ user, appTheme }: Props) {
 
   return (
     <div
+      className="auth-responsive-page auth-forced-password"
       style={{
         minHeight: '100vh',
 
@@ -96,6 +97,7 @@ export default function ForcedPasswordChange({ user, appTheme }: Props) {
       }}
     >
       <div
+        className="auth-responsive-card auth-forced-password-card"
         style={{
           width: '100%',
 
@@ -113,6 +115,7 @@ export default function ForcedPasswordChange({ user, appTheme }: Props) {
         }}
       >
         <div
+          className="auth-screen-icon"
           style={{
             fontSize: '42px',
           }}
@@ -134,6 +137,7 @@ export default function ForcedPasswordChange({ user, appTheme }: Props) {
         </p>
 
         <div
+          className="auth-setup-fields"
           style={{
             display: 'grid',
 
@@ -186,6 +190,7 @@ export default function ForcedPasswordChange({ user, appTheme }: Props) {
 
           {error && (
             <div
+              className="auth-error-message"
               style={{
                 padding: '12px',
 

@@ -245,6 +245,7 @@ export default function LoginPage() {
   if (bootstrapLoading) {
     return (
       <div
+        className="auth-loading-screen"
         style={{
           minHeight: '100vh',
 
@@ -299,7 +300,7 @@ export default function LoginPage() {
 
   return (
     <div
-      className="login-page"
+      className="login-page auth-responsive-page"
       style={{
         minHeight: '100vh',
         display: 'grid',
@@ -309,6 +310,7 @@ export default function LoginPage() {
       }}
     >
       <div
+        className="auth-login-shell"
         style={{
           width: '100%',
           maxWidth: '1180px',
@@ -323,12 +325,14 @@ export default function LoginPage() {
         }}
       >
         <div
+          className="auth-login-brand"
           style={{
             padding: '42px',
             background: infoPanelBg,
           }}
         >
           <div
+            className="auth-login-logo"
             style={{
               width: '180px',
               height: '180px',
@@ -387,6 +391,7 @@ export default function LoginPage() {
           </p>
 
           <div
+            className="auth-login-features"
             style={{
               marginTop: '34px',
               display: 'grid',
@@ -420,6 +425,7 @@ export default function LoginPage() {
         </div>
 
         <div
+          className="auth-login-form-panel"
           style={{
             padding: '42px',
             display: 'flex',
@@ -428,7 +434,10 @@ export default function LoginPage() {
           }}
         >
           <div style={{ width: '100%' }}>
-            <div style={{ marginBottom: '24px' }}>
+            <div
+              className="auth-login-heading"
+              style={{ marginBottom: '24px' }}
+            >
               <div
                 style={{
                   color: isLight ? '#2563eb' : '#94a3b8',
@@ -467,7 +476,10 @@ export default function LoginPage() {
                 void handleLogin();
               }}
             >
-              <div style={{ display: 'grid', gap: '16px' }}>
+              <div
+                className="auth-login-fields"
+                style={{ display: 'grid', gap: '16px' }}
+              >
                 <div>
                   <label
                     style={{
@@ -504,7 +516,10 @@ export default function LoginPage() {
                     كلمة المرور
                   </label>
 
-                  <div style={{ position: 'relative' }}>
+                  <div
+                    className="auth-password-field"
+                    style={{ position: 'relative' }}
+                  >
                     <input
                       type={showPassword ? 'text' : 'password'}
                       value={password}
@@ -586,6 +601,7 @@ export default function LoginPage() {
 
             {error && (
               <div
+                className="auth-error-message"
                 style={{
                   marginTop: '16px',
                   background: 'rgba(239,68,68,0.12)',

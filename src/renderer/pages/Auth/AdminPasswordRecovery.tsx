@@ -223,6 +223,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
   if (success) {
     return (
       <div
+        className="auth-responsive-page auth-recovery-page"
         style={{
           minHeight: '100vh',
 
@@ -238,6 +239,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
         }}
       >
         <div
+          className="auth-responsive-card auth-recovery-success"
           style={{
             width: '100%',
 
@@ -255,6 +257,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
           }}
         >
           <div
+            className="auth-screen-icon"
             style={{
               fontSize: '54px',
             }}
@@ -289,6 +292,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
 
   return (
     <div
+      className="auth-responsive-page auth-recovery-page"
       style={{
         minHeight: '100vh',
 
@@ -304,6 +308,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
       }}
     >
       <div
+        className="auth-responsive-card auth-recovery-card"
         style={{
           width: '100%',
 
@@ -321,6 +326,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
         }}
       >
         <div
+          className="auth-screen-icon"
           style={{
             fontSize: '42px',
           }}
@@ -345,6 +351,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
           <div>جاري إنشاء طلب الاسترجاع...</div>
         ) : request ? (
           <div
+            className="auth-recovery-request"
             style={{
               display: 'grid',
 
@@ -409,6 +416,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
         ) : null}
 
         <div
+          className="auth-recovery-fields"
           style={{
             display: 'grid',
 
@@ -479,6 +487,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
 
           {error && (
             <div
+              className="auth-error-message"
               style={{
                 padding: '12px',
 

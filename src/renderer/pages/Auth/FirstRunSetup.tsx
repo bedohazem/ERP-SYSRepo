@@ -96,6 +96,7 @@ export default function FirstRunSetup({
 
   return (
     <div
+      className="auth-responsive-page auth-first-run"
       style={{
         minHeight: '100vh',
 
@@ -111,6 +112,7 @@ export default function FirstRunSetup({
       }}
     >
       <div
+        className="auth-responsive-card auth-first-run-card"
         style={{
           width: '100%',
 
@@ -130,6 +132,7 @@ export default function FirstRunSetup({
         }}
       >
         <div
+          className="auth-setup-identity"
           style={{
             display: 'flex',
 
@@ -141,6 +144,7 @@ export default function FirstRunSetup({
           }}
         >
           <div
+            className="auth-setup-logo"
             style={{
               width: '72px',
               height: '72px',
@@ -214,6 +218,7 @@ export default function FirstRunSetup({
         </p>
 
         <div
+          className="auth-setup-fields"
           style={{
             display: 'grid',
 
@@ -266,6 +271,7 @@ export default function FirstRunSetup({
 
           {error && (
             <div
+              className="auth-error-message"
               style={{
                 padding: '12px',
 
