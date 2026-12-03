@@ -16522,3 +16522,268 @@ html[data-theme='light'] .invoice-receipt-details .invoice-promotion-stat {
   background: #ffffff;
   color: #475569 !important;
 }
+
+/* Light theme semantic color boost */
+
+html[data-theme='light'] {
+  --light-primary-bg: rgba(37, 99, 235, 0.16);
+  --light-primary-border: rgba(37, 99, 235, 0.34);
+  --light-primary-text: #1d4ed8;
+
+  --light-success-bg: rgba(22, 163, 74, 0.16);
+  --light-success-border: rgba(22, 163, 74, 0.34);
+  --light-success-text: #166534;
+
+  --light-warning-bg: rgba(245, 158, 11, 0.18);
+  --light-warning-border: rgba(217, 119, 6, 0.34);
+  --light-warning-text: #92400e;
+
+  --light-danger-bg: rgba(239, 68, 68, 0.14);
+  --light-danger-border: rgba(220, 38, 38, 0.32);
+  --light-danger-text: #b91c1c;
+
+  --light-purple-bg: rgba(139, 92, 246, 0.16);
+  --light-purple-border: rgba(124, 58, 237, 0.32);
+  --light-purple-text: #6d28d9;
+}
+
+/* Keep gradient actions vivid in light mode */
+
+html[data-theme='light'] :is(button, a)[style*='linear-gradient'] {
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.16) !important;
+}
+
+/* Blue / primary semantic chips, buttons and badges */
+
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='background: rgba(37,99,235'],
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(37, 99, 235'] {
+  background: var(--light-primary-bg) !important;
+  border-color: var(--light-primary-border) !important;
+  color: var(--light-primary-text) !important;
+}
+
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color: #bfdbfe'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color:#bfdbfe'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color: #60a5fa'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color:#60a5fa'] {
+  color: var(--light-primary-text) !important;
+}
+
+/* Success */
+
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(16,185,129'],
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(16, 185, 129'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='background: rgba(34,197,94'],
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(34, 197, 94'] {
+  background: var(--light-success-bg) !important;
+  border-color: var(--light-success-border) !important;
+  color: var(--light-success-text) !important;
+}
+
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color: #86efac'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color:#86efac'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color: #6ee7b7'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color:#6ee7b7'] {
+  color: var(--light-success-text) !important;
+}
+
+/* Warning */
+
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(245,158,11'],
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(245, 158, 11'],
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(251,191,36'],
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(251, 191, 36'] {
+  background: var(--light-warning-bg) !important;
+  border-color: var(--light-warning-border) !important;
+  color: var(--light-warning-text) !important;
+}
+
+/* Danger */
+
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='background: rgba(239,68,68'],
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(239, 68, 68'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='background: rgba(220,38,38'],
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(220, 38, 38'] {
+  background: var(--light-danger-bg) !important;
+  border-color: var(--light-danger-border) !important;
+  color: var(--light-danger-text) !important;
+}
+
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color: #fca5a5'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color:#fca5a5'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color: #f87171'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color:#f87171'] {
+  color: var(--light-danger-text) !important;
+}
+
+/* Purple / accent */
+
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(139,92,246'],
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(139, 92, 246'],
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(124,58,237'],
+html[data-theme='light']
+  :is(
+    button,
+    a,
+    span,
+    div,
+    strong,
+    small
+  )[style*='background: rgba(124, 58, 237'] {
+  background: var(--light-purple-bg) !important;
+  border-color: var(--light-purple-border) !important;
+  color: var(--light-purple-text) !important;
+}
+
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color: #c4b5fd'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color:#c4b5fd'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color: #a78bfa'],
+html[data-theme='light']
+  :is(button, a, span, div, strong, small)[style*='color:#a78bfa'] {
+  color: var(--light-purple-text) !important;
+}
+
+/* Strengthen colored outline / semantic pills in invoices, sales and dashboard */
+
+html[data-theme='light'] .glass-card :is(button, a, span, div),
+html[data-theme='light'] .soft-card :is(button, a, span, div) {
+  text-shadow: none;
+}
+
+html[data-theme='light']
+  .invoice-register-page
+  :is(button, a, span, div)[style*='rgba('],
+html[data-theme='light']
+  .sales-responsive-page
+  :is(button, a, span, div)[style*='rgba('],
+html[data-theme='light']
+  .dashboard-responsive-page
+  :is(button, a, span, div)[style*='rgba('],
+html[data-theme='light']
+  .cash-responsive-page
+  :is(button, a, span, div)[style*='rgba('] {
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
