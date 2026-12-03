@@ -674,6 +674,8 @@ export default function InventoryPage() {
           >
             <button
               type="button"
+              className="erp-dropdown-trigger erp-dropdown-existing-arrow"
+              aria-expanded={statusFilterOpen}
               onClick={() => setStatusFilterOpen((current) => !current)}
               style={{
                 ...inputStyle,
@@ -723,6 +725,7 @@ export default function InventoryPage() {
               >
                 <button
                   type="button"
+                  data-selected={statusFilters.length === 0}
                   onClick={() => setStatusFilters([])}
                   style={{
                     width: '100%',

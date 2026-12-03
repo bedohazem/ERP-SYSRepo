@@ -16877,3 +16877,425 @@ html[data-theme='light']
     max-height: 40dvh;
   }
 }
+
+/* Unified system dropdown design */
+
+:root {
+  --erp-select-bg: #1e293b;
+  --erp-select-menu: #111827;
+  --erp-select-text: #f8fafc;
+  --erp-select-border: rgba(148, 163, 184, 0.2);
+  --erp-select-accent: #a78bfa;
+  --erp-select-hover: rgba(139, 92, 246, 0.12);
+  --erp-select-selected: rgba(139, 92, 246, 0.18);
+  --erp-select-selected-border: rgba(139, 92, 246, 0.45);
+  --erp-select-selected-text: #f5f3ff;
+}
+
+html[data-theme='light'] {
+  --erp-select-bg: #ffffff;
+  --erp-select-menu: #ffffff;
+  --erp-select-text: #1e293b;
+  --erp-select-border: rgba(100, 116, 139, 0.32);
+  --erp-select-accent: #7c3aed;
+  --erp-select-hover: #f5f3ff;
+  --erp-select-selected: #ede9fe;
+  --erp-select-selected-border: #c4b5fd;
+  --erp-select-selected-text: #5b21b6;
+}
+
+/* Native single-selection dropdowns */
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple]):is(:not([size]), [size='1']) {
+    appearance: base-select !important;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    align-items: center;
+    gap: 10px;
+    border-radius: 12px !important;
+    border: 1px solid var(--erp-select-border) !important;
+    background: var(--erp-select-bg) !important;
+    color: var(--erp-select-text) !important;
+    cursor: pointer;
+    text-align: start;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+
+  select:not([multiple]):is(:not([size]), [size='1'])::picker-icon {
+    content: '\2304';
+    color: var(--erp-select-accent);
+    font-size: 18px;
+    line-height: 1;
+    flex-shrink: 0;
+    transition: transform 0.18s ease;
+  }
+
+  select:not([multiple]):is(:not([size]), [size='1']):open::picker-icon {
+    transform: rotate(180deg);
+  }
+
+  select:not([multiple]):is(:not([size]), [size='1']):open,
+  select:not([multiple]):is(:not([size]), [size='1']):focus-visible {
+    border-color: var(--erp-select-accent) !important;
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.14);
+    outline: none;
+  }
+
+  select:not([multiple]):is(:not([size]), [size='1'])::picker(select) {
+    appearance: base-select;
+    box-sizing: border-box;
+    margin-block: 6px;
+    padding: 6px;
+    border: 1px solid var(--erp-select-border);
+    border-radius: 12px;
+    background: var(--erp-select-menu);
+    color: var(--erp-select-text);
+    box-shadow: var(--shadow-lg);
+    max-block-size: min(340px, 48dvh);
+    max-inline-size: calc(100vw - 24px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+    font: inherit;
+    direction: rtl;
+  }
+
+  html select:not([multiple]):is(:not([size]), [size='1']) option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+    min-height: 38px;
+    padding: 8px 10px;
+    margin-block: 2px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent !important;
+    color: var(--erp-select-text) !important;
+    font: inherit;
+    line-height: 1.6;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  html select:not([multiple]):is(:not([size]), [size='1']) option:checked {
+    background: var(--erp-select-selected) !important;
+    border-color: var(--erp-select-selected-border);
+    color: var(--erp-select-selected-text) !important;
+    font-weight: 800;
+  }
+
+  html select:not([multiple]):is(:not([size]), [size='1']) option:hover,
+  html
+    select:not([multiple]):is(:not([size]), [size='1'])
+    option:focus-visible {
+    background: var(--erp-select-hover) !important;
+    outline: none;
+  }
+
+  html select:not([multiple]):is(:not([size]), [size='1']) option:checked:hover,
+  html
+    select:not([multiple]):is(:not([size]), [size='1'])
+    option:checked:focus-visible {
+    background: var(--erp-select-selected) !important;
+  }
+
+  select:not([multiple]):is(:not([size]), [size='1']) option::checkmark {
+    content: '\2713';
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--erp-select-accent);
+    font-weight: 900;
+  }
+
+  select:not([multiple]):is(:not([size]), [size='1']) option:disabled,
+  select:not([multiple]):is(:not([size]), [size='1']):disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+/* Custom dropdown triggers */
+
+html .erp-dropdown-trigger,
+html .stock-filter-trigger {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 12px !important;
+  border: 1px solid var(--erp-select-border) !important;
+  background: var(--erp-select-bg) !important;
+  color: var(--erp-select-text) !important;
+  text-align: right;
+}
+
+.erp-dropdown-trigger > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.erp-dropdown-trigger:not(.erp-dropdown-existing-arrow)::after {
+  content: '\2304';
+  flex-shrink: 0;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--erp-select-accent);
+  transition: transform 0.18s ease;
+}
+
+.erp-dropdown-trigger[aria-expanded='true']::after {
+  transform: rotate(180deg);
+}
+
+html .erp-dropdown-trigger[aria-expanded='true'],
+html .stock-filter-trigger[aria-expanded='true'] {
+  border-color: var(--erp-select-accent) !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.14);
+}
+
+.erp-dropdown-trigger:focus-visible {
+  outline: 2px solid var(--erp-select-accent);
+  outline-offset: 2px;
+}
+
+/* Existing custom dropdown menus */
+
+html
+  :is(
+    .stock-filter-menu,
+    .erp-multi-select-menu,
+    .inventory-status-menu,
+    .theme-dropdown
+  ) {
+  background: var(--erp-select-menu) !important;
+  border: 1px solid var(--erp-select-border) !important;
+  border-radius: 12px !important;
+  color: var(--erp-select-text) !important;
+  padding: 6px !important;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin !important;
+  scrollbar-color: var(--scrollbar-thumb, #64748b) transparent;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+html :is(.erp-multi-select-menu, .inventory-status-menu) {
+  max-height: min(340px, 48dvh) !important;
+}
+
+/* Shared option rows */
+
+html
+  :is(
+    .stock-filter-menu,
+    .theme-dropdown,
+    .erp-multi-select-menu,
+    .inventory-status-menu
+  )
+  > button:not([style*='linear-gradient']):not([style*='dashed']),
+html :is(.erp-multi-select-menu, .inventory-status-menu) > label {
+  min-height: 38px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 10px !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--erp-select-text) !important;
+  box-sizing: border-box;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+html
+  :is(
+    .stock-filter-menu,
+    .theme-dropdown,
+    .erp-multi-select-menu,
+    .inventory-status-menu
+  )
+  > button:not([style*='linear-gradient']):not([style*='dashed']):hover,
+html
+  :is(
+    .stock-filter-menu,
+    .theme-dropdown,
+    .erp-multi-select-menu,
+    .inventory-status-menu
+  )
+  > button:not([style*='linear-gradient']):focus-visible,
+html :is(.erp-multi-select-menu, .inventory-status-menu) > label:hover {
+  background: var(--erp-select-hover) !important;
+}
+
+html
+  :is(
+    .stock-filter-menu,
+    .theme-dropdown,
+    .erp-multi-select-menu,
+    .inventory-status-menu
+  )
+  > button:is([aria-selected='true'], [data-selected='true']),
+html
+  :is(.erp-multi-select-menu, .inventory-status-menu)
+  > label:has(input:checked) {
+  background: var(--erp-select-selected) !important;
+  border-color: var(--erp-select-selected-border) !important;
+  color: var(--erp-select-selected-text) !important;
+  font-weight: 800;
+}
+
+html
+  .stock-filter-menu
+  > button[aria-selected='true']
+  > span:last-child:not(:first-child) {
+  color: var(--erp-select-accent) !important;
+}
+
+/* Selected searchable choices */
+
+.theme-dropdown > button[data-selected='true'] {
+  position: relative;
+  padding-inline-end: 34px !important;
+}
+
+.theme-dropdown > button[data-selected='true']::after {
+  content: '\2713';
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--erp-select-accent);
+  font-weight: 900;
+}
+
+/* Multi-selection controls */
+
+:is(.erp-multi-select-menu, .inventory-status-menu) input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  flex-shrink: 0;
+  accent-color: #8b5cf6;
+}
+
+.promotions-product-option {
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.promotions-product-option:hover {
+  background: var(--erp-select-hover);
+}
+
+.promotions-product-option:has(input:checked) {
+  background: var(--erp-select-selected);
+  border-color: var(--erp-select-selected-border);
+}
+
+.promotions-product-option input[type='checkbox'] {
+  accent-color: #8b5cf6;
+}
+
+/* Light theme specificity */
+
+html[data-theme='light'] select:not([multiple]):is(:not([size]), [size='1']) {
+  border-color: var(--erp-select-border) !important;
+}
+
+html[data-theme='light']
+  select:not([multiple]):is(:not([size]), [size='1']):is(
+    :open,
+    :focus-visible
+  ) {
+  border-color: var(--erp-select-accent) !important;
+}
+
+html[data-theme='light']
+  select:not([multiple]):is(:not([size]), [size='1'])
+  option:checked {
+  background: var(--erp-select-selected) !important;
+  color: var(--erp-select-selected-text) !important;
+}
+
+html[data-theme='light']
+  :is(
+    .stock-filter-menu,
+    .theme-dropdown,
+    .erp-multi-select-menu,
+    .inventory-status-menu
+  )
+  > button:is([aria-selected='true'], [data-selected='true']) {
+  background: var(--erp-select-selected) !important;
+  border-color: var(--erp-select-selected-border) !important;
+  color: var(--erp-select-selected-text) !important;
+}
+
+html[data-theme='light']
+  .theme-dropdown
+  > button[data-selected='true']
+  > strong {
+  color: var(--erp-select-selected-text) !important;
+}
+
+/* Unified dropdown triangle arrow */
+
+:root {
+  --erp-dropdown-arrow: #94a3b8;
+}
+
+html[data-theme='light'] {
+  --erp-dropdown-arrow: #64748b;
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple]):is(:not([size]), [size='1'])::picker-icon {
+    content: '\25BC';
+    font-size: 12px;
+    line-height: 1;
+    color: var(--erp-dropdown-arrow);
+    flex-shrink: 0;
+  }
+}
+
+.erp-dropdown-trigger:not(.erp-dropdown-existing-arrow)::after {
+  content: '\25BC';
+  font-size: 12px;
+  line-height: 1;
+  color: var(--erp-dropdown-arrow);
+}
+
+.stock-filter-chevron {
+  font-size: 0 !important;
+  color: var(--erp-dropdown-arrow) !important;
+}
+
+.stock-filter-chevron::before {
+  content: '\25BC';
+  font-size: 12px;
+  line-height: 1;
+}
+
+.erp-dropdown-existing-arrow > span:last-child {
+  font-size: 12px !important;
+  color: var(--erp-dropdown-arrow) !important;
+}
+
+.erp-dropdown-arrow-icon {
+  fill: var(--erp-dropdown-arrow) !important;
+  stroke: none;
+}

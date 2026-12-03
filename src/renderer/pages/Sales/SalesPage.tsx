@@ -4228,11 +4228,8 @@ export default function SalesPage() {
                     xmlns="http://www.w3.org/2000/svg"
                   >
                     <path
-                      d="M5 7.5L10 12.5L15 7.5"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
+                      className="erp-dropdown-arrow-icon"
+                      d="M3 5 L17 5 L10 16 Z"
                     />
                   </svg>
                 </button>
@@ -4310,6 +4307,7 @@ export default function SalesPage() {
                   customers.map((customer) => (
                     <button
                       key={customer.id}
+                      data-selected={activeInvoice.customer?.id === customer.id}
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => selectCustomer(customer)}
@@ -4429,11 +4427,8 @@ export default function SalesPage() {
                   }}
                 >
                   <path
-                    d="M5 7.5L10 12.5L15 7.5"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                    className="erp-dropdown-arrow-icon"
+                    d="M3 5 L17 5 L10 16 Z"
                   />
                 </svg>
               </button>
@@ -4539,6 +4534,9 @@ export default function SalesPage() {
                       .map((salesperson) => (
                         <button
                           key={salesperson.id}
+                          data-selected={
+                            activeInvoice.salesperson?.id === salesperson.id
+                          }
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {

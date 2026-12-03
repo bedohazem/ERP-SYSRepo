@@ -63,6 +63,8 @@ export default function MultiSelectFilter({
 
       <button
         type="button"
+        className="erp-dropdown-trigger"
+        aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         style={{
           ...controlStyle,
@@ -74,12 +76,12 @@ export default function MultiSelectFilter({
           whiteSpace: 'nowrap',
         }}
       >
-        {selectedText}
+        <span>{selectedText}</span>
       </button>
 
       {open && (
         <div
-          className="theme-popover"
+          className="theme-popover erp-multi-select-menu"
           style={{
             position: 'absolute',
             top: 'calc(100% + 6px)',
@@ -99,6 +101,7 @@ export default function MultiSelectFilter({
         >
           <button
             type="button"
+            data-selected={selected.length === 0}
             onClick={() => onChange([])}
             style={{
               width: '100%',
@@ -112,7 +115,8 @@ export default function MultiSelectFilter({
               fontWeight: 800,
             }}
           >
-            ✓ {allLabel}
+            {selected.length === 0 ? '\u2713 ' : ''}
+            {allLabel}
           </button>
 
           {options.map((option) => {
