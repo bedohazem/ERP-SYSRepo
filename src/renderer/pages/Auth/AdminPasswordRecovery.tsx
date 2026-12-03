@@ -325,185 +325,192 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
           boxShadow: '0 24px 70px rgba(0,0,0,0.25)',
         }}
       >
-        <div
-          className="auth-screen-icon"
-          style={{
-            fontSize: '42px',
-          }}
-        >
-          🔑
-        </div>
-
-        <h2>استرجاع كلمة مرور المدير</h2>
-
-        <p
-          style={{
-            opacity: 0.72,
-
-            lineHeight: 1.8,
-          }}
-        >
-          اكتب اسم دخول المدير، ثم أرسل بيانات الجهاز والطلب إلى دعم البرنامج.
-          سيصلك Recovery Code صالح لفترة قصيرة ولمرة واحدة فقط.
-        </p>
-
-        {requestLoading ? (
-          <div>جاري إنشاء طلب الاسترجاع...</div>
-        ) : request ? (
+        <div className="auth-recovery-header">
           <div
-            className="auth-recovery-request"
+            className="auth-screen-icon"
             style={{
-              display: 'grid',
-
-              gap: '10px',
-
-              padding: '16px',
-
-              borderRadius: '16px',
-
-              background: 'rgba(37,99,235,0.10)',
-
-              border: '1px solid rgba(37,99,235,0.25)',
-
-              marginBottom: '18px',
+              fontSize: '42px',
             }}
           >
-            <div>
-              <strong>Device Code</strong>
+            🔑
+          </div>
 
+          <h2>استرجاع كلمة مرور المدير</h2>
+
+          <p
+            style={{
+              opacity: 0.72,
+
+              lineHeight: 1.8,
+            }}
+          >
+            اكتب اسم دخول المدير، ثم أرسل بيانات الجهاز والطلب إلى دعم البرنامج.
+            سيصلك Recovery Code صالح لفترة قصيرة ولمرة واحدة فقط.
+          </p>
+        </div>
+
+        <div className="auth-recovery-layout">
+          <div className="auth-recovery-panel auth-recovery-fields">
+            <input
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              placeholder="اسم دخول المدير"
+              style={inputStyle}
+            />
+            {requestLoading ? (
+              <div>جاري إنشاء طلب الاسترجاع...</div>
+            ) : request ? (
               <div
-                dir="ltr"
+                className="auth-recovery-request"
                 style={{
-                  marginTop: '4px',
+                  display: 'grid',
 
-                  fontFamily: 'monospace',
+                  gap: '10px',
 
-                  fontSize: '18px',
+                  padding: '16px',
+
+                  borderRadius: '16px',
+
+                  background: 'rgba(37,99,235,0.10)',
+
+                  border: '1px solid rgba(37,99,235,0.25)',
+
+                  marginBottom: '18px',
                 }}
               >
-                {request.device_code}
+                <div>
+                  <strong>Device Code</strong>
+
+                  <div
+                    dir="ltr"
+                    style={{
+                      marginTop: '4px',
+
+                      fontFamily: 'monospace',
+
+                      fontSize: '18px',
+                    }}
+                  >
+                    {request.device_code}
+                  </div>
+                </div>
+
+                <div>
+                  <strong>Request ID</strong>
+
+                  <div
+                    dir="ltr"
+                    style={{
+                      marginTop: '4px',
+
+                      fontFamily: 'monospace',
+
+                      fontSize: '18px',
+                    }}
+                  >
+                    {request.request_id}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    opacity: 0.72,
+
+                    fontSize: '13px',
+                  }}
+                >
+                  ينتهي الطلب:{' '}
+                  {new Date(request.expires_at).toLocaleString('ar-EG')}
+                </div>
               </div>
-            </div>
+            ) : null}
+            <button
+              type="button"
+              disabled={!request || requestLoading}
+              onClick={() => void copySupportData()}
+              style={secondaryButtonStyle}
+            >
+              نسخ بيانات الاسترجاع لإرسالها للدعم
+            </button>
+            <button
+              type="button"
+              disabled={requestLoading}
+              onClick={() => void createRequest()}
+              style={secondaryButtonStyle}
+            >
+              إنشاء Request ID جديد
+            </button>
+          </div>
 
-            <div>
-              <strong>Request ID</strong>
+          <div className="auth-recovery-panel auth-recovery-fields">
+            <textarea
+              value={recoveryCode}
+              onChange={(event) => setRecoveryCode(event.target.value)}
+              placeholder="الصق Recovery Code هنا"
+              rows={4}
+              style={{
+                ...inputStyle,
 
-              <div
-                dir="ltr"
-                style={{
-                  marginTop: '4px',
+                height: '110px',
 
-                  fontFamily: 'monospace',
+                padding: '12px',
 
-                  fontSize: '18px',
-                }}
-              >
-                {request.request_id}
-              </div>
-            </div>
+                resize: 'vertical',
+
+                fontFamily: 'monospace',
+
+                direction: 'ltr',
+              }}
+            />
+
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="كلمة المرور الجديدة"
+              style={inputStyle}
+            />
+
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              placeholder="تأكيد كلمة المرور الجديدة"
+              style={inputStyle}
+            />
 
             <div
               style={{
-                opacity: 0.72,
+                opacity: 0.7,
 
                 fontSize: '13px',
               }}
             >
-              ينتهي الطلب:{' '}
-              {new Date(request.expires_at).toLocaleString('ar-EG')}
+              8 أحرف على الأقل، وتحتوي على حرف ورقم.
             </div>
           </div>
-        ) : null}
+        </div>
 
-        <div
-          className="auth-recovery-fields"
-          style={{
-            display: 'grid',
-
-            gap: '13px',
-          }}
-        >
-          <input
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            placeholder="اسم دخول المدير"
-            style={inputStyle}
-          />
-
-          <button
-            type="button"
-            disabled={!request || requestLoading}
-            onClick={() => void copySupportData()}
-            style={secondaryButtonStyle}
-          >
-            نسخ بيانات الاسترجاع لإرسالها للدعم
-          </button>
-
-          <textarea
-            value={recoveryCode}
-            onChange={(event) => setRecoveryCode(event.target.value)}
-            placeholder="الصق Recovery Code هنا"
-            rows={4}
+        {error && (
+          <div
+            className="auth-error-message"
             style={{
-              ...inputStyle,
-
-              height: '110px',
-
               padding: '12px',
 
-              resize: 'vertical',
+              borderRadius: '12px',
 
-              fontFamily: 'monospace',
+              background: 'rgba(239,68,68,0.12)',
 
-              direction: 'ltr',
-            }}
-          />
+              color: '#f87171',
 
-          <input
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="كلمة المرور الجديدة"
-            style={inputStyle}
-          />
-
-          <input
-            type="password"
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            placeholder="تأكيد كلمة المرور الجديدة"
-            style={inputStyle}
-          />
-
-          <div
-            style={{
-              opacity: 0.7,
-
-              fontSize: '13px',
+              fontWeight: 800,
             }}
           >
-            8 أحرف على الأقل، وتحتوي على حرف ورقم.
+            {error}
           </div>
+        )}
 
-          {error && (
-            <div
-              className="auth-error-message"
-              style={{
-                padding: '12px',
-
-                borderRadius: '12px',
-
-                background: 'rgba(239,68,68,0.12)',
-
-                color: '#f87171',
-
-                fontWeight: 800,
-              }}
-            >
-              {error}
-            </div>
-          )}
-
+        <div className="auth-recovery-actions">
           <button
             type="button"
             disabled={saving || !request}
@@ -512,16 +519,6 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
           >
             {saving ? 'جاري التحقق...' : 'تغيير كلمة المرور'}
           </button>
-
-          <button
-            type="button"
-            disabled={requestLoading}
-            onClick={() => void createRequest()}
-            style={secondaryButtonStyle}
-          >
-            إنشاء Request ID جديد
-          </button>
-
           <button
             type="button"
             onClick={() => onClose()}
