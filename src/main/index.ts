@@ -7,6 +7,7 @@ import {
   session,
   shell,
   powerMonitor,
+  screen,
 } from 'electron';
 import path from 'node:path';
 import { getDb } from './database/db';
@@ -101,11 +102,13 @@ function createWindow(): void {
   const appName = appStatus.app_name || 'ERP Store';
   const appIcon = nativeImage.createFromPath(appIconPath);
 
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
+
   mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 900,
-    minWidth: 390,
-    minHeight: 650,
+    width: Math.min(1200, workArea.width),
+    height: Math.min(900, workArea.height),
+    minWidth: Math.min(390, workArea.width),
+    minHeight: Math.min(400, workArea.height),
     backgroundColor: '#0f172a',
     title: appName,
     autoHideMenuBar: true,

@@ -606,6 +606,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
         </div>
       )}
       <div
+        className="shift-header-responsive-control"
         style={{
           minHeight: '42px',
           display: 'flex',
@@ -696,7 +697,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
 
       {modal === 'open' && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay shift-header-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -709,7 +710,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card shift-header-dialog shift-header-open-dialog"
             dir="rtl"
             style={{
               width: 'min(520px, 100%)',
@@ -988,6 +989,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
               )}
 
             <div
+              className="shift-header-dialog-actions"
               style={{
                 display: 'flex',
                 justifyContent: 'flex-end',
@@ -1018,7 +1020,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
 
       {modal === 'close' && openShift && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay shift-header-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1031,7 +1033,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card shift-header-dialog shift-header-close-dialog"
             dir="rtl"
             style={{
               width: 'min(580px, 100%)',
@@ -1092,6 +1094,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
             {user?.role === 'admin' && closingPreview ? (
               <>
                 <div
+                  className="shift-header-summary-grid"
                   style={{
                     marginTop: '20px',
                     display: 'grid',
@@ -1333,6 +1336,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
             )}
 
             <div
+              className="shift-header-dialog-actions"
               style={{
                 display: 'flex',
                 justifyContent: 'flex-end',
