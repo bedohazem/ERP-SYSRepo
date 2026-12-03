@@ -63,17 +63,28 @@ function LicenseGateContent({ children }: { children: ReactNode }) {
   }
 
   async function loadLicenseStatus() {
+    clearLicenseTimer();
     setLoading(true);
+    setMessage('');
 
     try {
       const api = await waitForApi();
 
       if (!api) {
+        setStatus(null);
         setMessage('تعذر تحميل واجهة البرنامج. أغلق البرنامج وافتحه مرة أخرى.');
         return;
       }
 
       const data = await api.getLicenseStatus();
+
+      if (
+        !data ||
+        typeof data.activated !== 'boolean' ||
+        typeof data.expired !== 'boolean'
+      ) {
+        throw new Error('Invalid license status response');
+      }
       window.__APP_LICENSE_STATUS__ = data;
 
       setStatus(data);
@@ -81,6 +92,7 @@ function LicenseGateContent({ children }: { children: ReactNode }) {
       applyAppTheme(data.app_theme);
       scheduleLicenseCheck(data);
     } catch (error) {
+      setStatus(null);
       console.error('Failed to load license status:', error);
       setMessage('حدث خطأ أثناء التحقق من حالة التفعيل');
     } finally {
@@ -179,7 +191,44 @@ function LicenseGateContent({ children }: { children: ReactNode }) {
     );
   }
 
-  const locked = Boolean(status?.expired && !status?.activated);
+  if (!status) {
+    return (
+      <div
+        className="auth-responsive-page license-responsive-page"
+        style={pageStyle}
+      >
+        <div
+          className="auth-responsive-card license-responsive-card"
+          style={cardStyle}
+        >
+          <div
+            className="auth-error-message license-error-message"
+            role="alert"
+            style={{
+              textAlign: 'center',
+              lineHeight: 1.8,
+              fontWeight: 800,
+              color: '#fca5a5',
+            }}
+          >
+            {message}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void loadLicenseStatus()}
+            style={contactButtonStyle}
+          >
+            إعادة المحاولة
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const locked = Boolean(
+    status.blocked || (status.expired && !status.activated),
+  );
 
   if (!locked) {
     return <>{children}</>;

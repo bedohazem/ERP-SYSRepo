@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { getPasswordPolicyError } from '../../../shared/password-policy';
 
@@ -29,6 +29,10 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
 
   const [saving, setSaving] = useState(false);
 
+  const operationRef = useRef(false);
+
+  const busy = requestLoading || saving;
+
   const [error, setError] = useState('');
 
   const [success, setSuccess] = useState(false);
@@ -36,9 +40,11 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
   const isLight = appTheme === 'light';
 
   async function createRequest() {
-    if (requestLoading) {
+    if (busy || operationRef.current) {
       return;
     }
+
+    operationRef.current = true;
 
     setError('');
     setRequestLoading(true);
@@ -71,6 +77,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
 
       setError('تعذر إنشاء طلب الاسترجاع');
     } finally {
+      operationRef.current = false;
       setRequestLoading(false);
     }
   }
@@ -127,7 +134,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
   }, []);
 
   async function copySupportData() {
-    if (!request) {
+    if (busy || operationRef.current || !request) {
       return;
     }
 
@@ -157,7 +164,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
   }
 
   async function submit() {
-    if (saving || !request) {
+    if (busy || operationRef.current || !request) {
       return;
     }
 
@@ -191,6 +198,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
       return;
     }
 
+    operationRef.current = true;
     setSaving(true);
 
     try {
@@ -216,6 +224,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
 
       setError('تعذر استرجاع الحساب');
     } finally {
+      operationRef.current = false;
       setSaving(false);
     }
   }
@@ -353,6 +362,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
           <div className="auth-recovery-panel auth-recovery-fields">
             <input
               value={username}
+              disabled={busy}
               onChange={(event) => setUsername(event.target.value)}
               placeholder="اسم دخول المدير"
               style={inputStyle}
@@ -426,7 +436,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
             ) : null}
             <button
               type="button"
-              disabled={!request || requestLoading}
+              disabled={!request || busy}
               onClick={() => void copySupportData()}
               style={secondaryButtonStyle}
             >
@@ -434,7 +444,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
             </button>
             <button
               type="button"
-              disabled={requestLoading}
+              disabled={busy}
               onClick={() => void createRequest()}
               style={secondaryButtonStyle}
             >
@@ -445,6 +455,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
           <div className="auth-recovery-panel auth-recovery-fields">
             <textarea
               value={recoveryCode}
+              disabled={busy}
               onChange={(event) => setRecoveryCode(event.target.value)}
               placeholder="الصق Recovery Code هنا"
               rows={4}
@@ -466,6 +477,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
             <input
               type="password"
               value={password}
+              disabled={busy}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="كلمة المرور الجديدة"
               style={inputStyle}
@@ -474,6 +486,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
             <input
               type="password"
               value={confirmPassword}
+              disabled={busy}
               onChange={(event) => setConfirmPassword(event.target.value)}
               placeholder="تأكيد كلمة المرور الجديدة"
               style={inputStyle}
@@ -513,7 +526,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
         <div className="auth-recovery-actions">
           <button
             type="button"
-            disabled={saving || !request}
+            disabled={busy || !request}
             onClick={() => void submit()}
             style={primaryButtonStyle}
           >
@@ -521,7 +534,12 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
           </button>
           <button
             type="button"
-            onClick={() => onClose()}
+            disabled={saving}
+            onClick={() => {
+              if (!saving && !operationRef.current) {
+                onClose();
+              }
+            }}
             style={{
               ...secondaryButtonStyle,
 
