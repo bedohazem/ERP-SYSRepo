@@ -165,8 +165,16 @@ function LicenseGateContent({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div style={pageStyle}>
-        <div style={cardStyle}>جاري التحقق من حالة التفعيل...</div>
+      <div
+        className="auth-responsive-page license-responsive-page"
+        style={pageStyle}
+      >
+        <div
+          className="auth-responsive-card license-responsive-card"
+          style={cardStyle}
+        >
+          جاري التحقق من حالة التفعيل...
+        </div>
       </div>
     );
   }
@@ -208,10 +216,17 @@ function LicenseGateContent({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div style={pageStyle}>
-      <div style={cardStyle}>
+    <div
+      className="auth-responsive-page license-responsive-page"
+      style={pageStyle}
+    >
+      <div
+        className="auth-responsive-card license-responsive-card"
+        style={cardStyle}
+      >
         {status?.app_logo_url ? (
           <img
+            className="license-brand-logo"
             src={status.app_logo_url}
             alt="App Logo"
             style={{
@@ -225,6 +240,7 @@ function LicenseGateContent({ children }: { children: ReactNode }) {
           />
         ) : (
           <div
+            className="license-brand-logo"
             style={{
               width: '88px',
               height: '88px',
@@ -255,6 +271,7 @@ function LicenseGateContent({ children }: { children: ReactNode }) {
 
         {status?.message && (
           <p
+            className="auth-error-message"
             style={{
               margin: 0,
               color: '#fca5a5',
@@ -269,6 +286,7 @@ function LicenseGateContent({ children }: { children: ReactNode }) {
 
         {status?.device_code && (
           <div
+            className="license-device-panel"
             style={{
               padding: '12px',
               borderRadius: '14px',
@@ -307,6 +325,7 @@ function LicenseGateContent({ children }: { children: ReactNode }) {
         )}
 
         <div
+          className="license-support-panel"
           style={{
             padding: '14px',
             borderRadius: '16px',
@@ -329,6 +348,7 @@ function LicenseGateContent({ children }: { children: ReactNode }) {
           </div>
 
           <div
+            className="license-contact-actions"
             style={{
               display: 'grid',
               gridTemplateColumns: '1fr 1fr',
@@ -376,6 +396,7 @@ function LicenseGateContent({ children }: { children: ReactNode }) {
 
         {message && (
           <div
+            className="auth-error-message license-error-message"
             style={{
               padding: '10px 12px',
               borderRadius: '12px',

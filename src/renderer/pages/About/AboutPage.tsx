@@ -25,8 +25,12 @@ export default function AboutPage() {
   }, []);
 
   return (
-    <div style={{ display: 'grid', gap: '18px' }}>
+    <div
+      className="about-responsive-page"
+      style={{ display: 'grid', gap: '18px' }}
+    >
       <section
+        className="glass-card about-intro-card"
         style={{
           background: 'rgba(15,23,42,0.55)',
           border: '1px solid rgba(255,255,255,0.08)',
@@ -42,6 +46,7 @@ export default function AboutPage() {
       </section>
 
       <section
+        className="about-info-grid"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
@@ -55,6 +60,7 @@ export default function AboutPage() {
       </section>
 
       <section
+        className="glass-card about-support-card"
         style={{
           background: 'rgba(15,23,42,0.55)',
           border: '1px solid rgba(255,255,255,0.08)',
@@ -81,6 +87,7 @@ export default function AboutPage() {
       </section>
 
       <section
+        className="glass-card about-notes-card"
         style={{
           background: 'rgba(15,23,42,0.55)',
           border: '1px solid rgba(255,255,255,0.08)',
@@ -114,6 +121,7 @@ export default function AboutPage() {
 function InfoCard({ title, value }: { title: string; value: string }) {
   return (
     <div
+      className="glass-card about-info-card"
       style={{
         background: 'rgba(15,23,42,0.55)',
         border: '1px solid rgba(255,255,255,0.08)',
