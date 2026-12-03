@@ -794,6 +794,10 @@ export default function SalesPage() {
     number | null
   >(null);
 
+  const [pendingResumeHeldSaleId, setPendingResumeHeldSaleId] = useState<
+    number | null
+  >(null);
+
   const [dropdownRect, setDropdownRect] = useState<DropdownRect | null>(null);
 
   const barcodeInputRef = useRef<HTMLInputElement | null>(null);
@@ -2067,18 +2071,6 @@ export default function SalesPage() {
         );
       }
 
-      const acceptCurrentPrices = window.confirm(
-        'تنبيه بخصوص الفاتورة المعلّقة:\n\n' +
-          'الفواتير المعلّقة لا تحجز أسعار المنتجات.\n' +
-          'عند الاستكمال سيتم استخدام أسعار البيع والخصومات الحالية من الكتالوج، ' +
-          'وقد تكون مختلفة عن الأسعار وقت التعليق.\n\n' +
-          'هل توافق على استكمال الفاتورة بالأسعار الحالية؟',
-      );
-
-      if (!acceptCurrentPrices) {
-        return;
-      }
-
       let quantityAdjusted = false;
 
       const cart: CartItem[] = held.items.map((item) => {
@@ -3149,6 +3141,11 @@ export default function SalesPage() {
         if (e.key === 'Escape') {
           e.preventDefault();
 
+          if (pendingResumeHeldSaleId !== null) {
+            setPendingResumeHeldSaleId(null);
+            return;
+          }
+
           if (pendingDeleteHeldSaleId !== null) {
             setPendingDeleteHeldSaleId(null);
 
@@ -3255,6 +3252,7 @@ export default function SalesPage() {
     showHoldSaleModal,
     showHeldSalesModal,
     pendingDeleteHeldSaleId,
+    pendingResumeHeldSaleId,
     creditOverride,
   ]);
 
@@ -3685,6 +3683,95 @@ export default function SalesPage() {
           }}
         >
           {pageMessage.text}
+        </div>
+      )}
+
+      {showHeldSalesModal && pendingResumeHeldSaleId !== null && (
+        <div
+          role="alertdialog"
+          aria-labelledby="held-resume-title"
+          aria-describedby="held-resume-description"
+          style={{
+            position: 'fixed',
+            top: '24px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 100006,
+            width: '460px',
+            maxWidth: 'calc(100vw - 24px)',
+            maxHeight: 'calc(100dvh - 48px)',
+            overflowY: 'auto',
+            boxSizing: 'border-box',
+            padding: '16px',
+            borderRadius: '14px',
+            border: '1px solid rgba(245,158,11,0.55)',
+            background: 'var(--bg-soft)',
+            color: 'var(--text)',
+            boxShadow: 'var(--shadow-lg)',
+            direction: 'rtl',
+            display: 'grid',
+            gap: '12px',
+          }}
+        >
+          <strong id="held-resume-title" style={{ fontSize: '15px' }}>
+            {
+              '\u26a0\ufe0f \u0627\u0633\u062a\u0643\u0645\u0627\u0644 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0627\u0644\u0645\u0639\u0644\u0642\u0629'
+            }
+          </strong>
+
+          <div
+            id="held-resume-description"
+            style={{
+              fontSize: '13px',
+              color: 'var(--muted)',
+              lineHeight: 1.8,
+            }}
+          >
+            {
+              '\u0633\u064a\u062a\u0645 \u0627\u0633\u062a\u062e\u062f\u0627\u0645 \u0623\u0633\u0639\u0627\u0631 \u0627\u0644\u0628\u064a\u0639 \u0648\u0627\u0644\u062e\u0635\u0648\u0645\u0627\u062a \u0627\u0644\u062d\u0627\u0644\u064a\u0629\u060c \u0648\u0642\u062f \u062a\u062e\u062a\u0644\u0641 \u0639\u0646 \u0648\u0642\u062a \u062a\u0639\u0644\u064a\u0642 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629.'
+            }
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              gap: '8px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <button
+              type="button"
+              disabled={
+                resumingHeldSaleId !== null || deletingHeldSaleId !== null
+              }
+              onClick={() => {
+                const id = pendingResumeHeldSaleId;
+                setPendingResumeHeldSaleId(null);
+                void resumeHeldSale(id);
+              }}
+              style={{
+                ...primaryButtonStyle,
+                flex: '1 1 140px',
+                minHeight: '44px',
+              }}
+            >
+              {
+                '\u0627\u0633\u062a\u0643\u0645\u0627\u0644 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629'
+              }
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPendingResumeHeldSaleId(null)}
+              style={{
+                ...secondaryOutlineButtonStyle,
+                minHeight: '44px',
+                flex: '1 1 90px',
+              }}
+            >
+              {'\u0625\u0644\u063a\u0627\u0621'}
+            </button>
+          </div>
         </div>
       )}
 
@@ -5394,6 +5481,7 @@ export default function SalesPage() {
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
+                    setPendingResumeHeldSaleId(null);
                     setPendingDeleteHeldSaleId(null);
 
                     setShowHeldSalesModal(false);
@@ -5540,7 +5628,10 @@ export default function SalesPage() {
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => void resumeHeldSale(held.id)}
+                        onClick={() => {
+                          setPendingDeleteHeldSaleId(null);
+                          setPendingResumeHeldSaleId(held.id);
+                        }}
                         disabled={
                           resumingHeldSaleId !== null ||
                           deletingHeldSaleId !== null
@@ -5573,6 +5664,7 @@ export default function SalesPage() {
                             return;
                           }
 
+                          setPendingResumeHeldSaleId(null);
                           setPendingDeleteHeldSaleId(held.id);
                         }}
                         disabled={
