@@ -1,4 +1,10 @@
 import { ipcMain } from 'electron';
+import {
+  getPurchaseAuditItems,
+  getSupplierPaymentAuditSnapshot,
+  getPurchaseAuditPayments,
+  getPurchaseReturnAuditItems,
+} from '../database/repositories/financial-audit';
 import { runCriticalActionWithAudit } from './activity-helper';
 import { requireAuthenticatedAdmin, requirePermission } from '../auth-session';
 import {
@@ -318,6 +324,8 @@ export function registerPurchasesIpc(): void {
         entity_id: result.purchaseId,
 
         details: {
+          items: getPurchaseAuditItems(result.purchaseId),
+          payments: getPurchaseAuditPayments(result.purchaseId),
           supplier_id: input.supplier_id,
 
           total_amount: result.total_amount,
@@ -580,6 +588,7 @@ export function registerPurchasesIpc(): void {
         entity_id: result.return_id,
 
         details: {
+          items: getPurchaseReturnAuditItems(result.return_id),
           purchase_id: purchaseId,
 
           supplier_id: result.supplier_id,
@@ -919,6 +928,9 @@ export function registerPurchasesIpc(): void {
         entity_id: result.payment_batch_id,
 
         details: {
+          payment: getSupplierPaymentAuditSnapshot(result.payment_batch_id),
+          payment_method: input.payment_method,
+          remaining_supplier_balance: result.remaining_supplier_balance,
           supplier_id: result.supplier_id,
 
           amount: result.paid_amount,
@@ -973,15 +985,20 @@ export function registerPurchasesIpc(): void {
         ).id;
       }
 
+      let before: ReturnType<typeof getSupplierPaymentAuditSnapshot> | null =
+        null;
+
       const result = runCriticalActionWithAudit(
-        () =>
-          cancelSupplierPaymentBatch({
+        () => {
+          before = getSupplierPaymentAuditSnapshot(batchId);
+          return cancelSupplierPaymentBatch({
             batch_id: batchId,
 
             reason,
 
             actor_id: actorId,
-          }),
+          });
+        },
 
         (result) => ({
           actor_id: actorId,
@@ -995,6 +1012,11 @@ export function registerPurchasesIpc(): void {
           entity_id: batchId,
 
           details: {
+            before,
+            after: getSupplierPaymentAuditSnapshot(batchId),
+            cancelled_cash_amount: result.cancelled_cash_amount,
+            cancelled_rounding_adjustment: result.cancelled_rounding_adjustment,
+            remaining_supplier_balance: result.remaining_supplier_balance,
             supplier_id: result.supplier_id,
 
             amount: result.cancelled_amount,
@@ -1056,9 +1078,13 @@ export function registerPurchasesIpc(): void {
         ).id;
       }
 
+      let before: ReturnType<typeof getSupplierPaymentAuditSnapshot> | null =
+        null;
+
       const result = runCriticalActionWithAudit(
-        () =>
-          updateSupplierPaymentBatch({
+        () => {
+          before = getSupplierPaymentAuditSnapshot(batchId);
+          return updateSupplierPaymentBatch({
             batch_id: batchId,
 
             amount: settleFullBalance
@@ -1081,7 +1107,8 @@ export function registerPurchasesIpc(): void {
             ),
 
             actor_id: actorId,
-          }),
+          });
+        },
 
         (result) => ({
           actor_id: actorId,
@@ -1095,6 +1122,10 @@ export function registerPurchasesIpc(): void {
           entity_id: batchId,
 
           details: {
+            before,
+            after: getSupplierPaymentAuditSnapshot(result.batch_id),
+            remaining_supplier_balance: result.remaining_supplier_balance,
+            reapplied_supplier_credit: result.reapplied_supplier_credit,
             supplier_id: result.supplier_id,
             reason,
 
@@ -1222,6 +1253,7 @@ export function registerPurchasesIpc(): void {
         entity_id: result.purchase_order_id,
 
         details: {
+          ...getPurchaseOrder(result.purchase_order_id),
           supplier_id: input.supplier_id,
 
           items_count: result.items_count,
@@ -1252,8 +1284,13 @@ export function registerPurchasesIpc(): void {
       items: normalizePurchaseOrderItems(payload.items),
     };
 
+    let before: ReturnType<typeof getPurchaseOrder> | null = null;
+
     return runCriticalActionWithAudit(
-      () => updatePurchaseOrder(input),
+      () => {
+        before = getPurchaseOrder(orderId);
+        return updatePurchaseOrder(input);
+      },
 
       (result) => ({
         actor_id: actorId,
@@ -1265,6 +1302,8 @@ export function registerPurchasesIpc(): void {
         entity_id: orderId,
 
         details: {
+          before,
+          after: getPurchaseOrder(orderId),
           supplier_id: result.order.supplier_id,
 
           items_count: result.order.items_count,
@@ -1285,13 +1324,17 @@ export function registerPurchasesIpc(): void {
       'رقم أمر الشراء',
     );
 
+    let before: ReturnType<typeof getPurchaseOrder> | null = null;
+
     return runCriticalActionWithAudit(
-      () =>
-        markPurchaseOrderOrdered({
+      () => {
+        before = getPurchaseOrder(orderId);
+        return markPurchaseOrderOrdered({
           purchase_order_id: orderId,
 
           actor_id: actorId,
-        }),
+        });
+      },
 
       () => ({
         actor_id: actorId,
@@ -1302,7 +1345,10 @@ export function registerPurchasesIpc(): void {
 
         entity_id: orderId,
 
-        details: {},
+        details: {
+          before,
+          after: getPurchaseOrder(orderId),
+        },
       }),
     );
   });
@@ -1323,15 +1369,19 @@ export function registerPurchasesIpc(): void {
       500,
     );
 
+    let before: ReturnType<typeof getPurchaseOrder> | null = null;
+
     return runCriticalActionWithAudit(
-      () =>
-        cancelPurchaseOrder({
+      () => {
+        before = getPurchaseOrder(orderId);
+        return cancelPurchaseOrder({
           purchase_order_id: orderId,
 
           reason: reason,
 
           actor_id: actorId,
-        }),
+        });
+      },
 
       (result) => ({
         actor_id: actorId,
@@ -1343,6 +1393,8 @@ export function registerPurchasesIpc(): void {
         entity_id: orderId,
 
         details: {
+          before,
+          after: getPurchaseOrder(orderId),
           reason: reason,
         },
       }),
@@ -1398,15 +1450,19 @@ export function registerPurchasesIpc(): void {
       ...discount,
     };
 
+    let before: ReturnType<typeof getPurchaseOrder> | null = null;
+
     return runCriticalActionWithAudit(
-      () =>
-        receivePurchaseOrder({
+      () => {
+        before = getPurchaseOrder(orderId);
+        return receivePurchaseOrder({
           ...input,
 
           purchase_order_id: orderId,
 
           actor_id: actorId,
-        }),
+        });
+      },
 
       (result) => [
         {
@@ -1419,6 +1475,8 @@ export function registerPurchasesIpc(): void {
           entity_id: result.purchaseId,
 
           details: {
+            items: getPurchaseAuditItems(result.purchaseId),
+            payments: getPurchaseAuditPayments(result.purchaseId),
             source: 'purchase_order',
 
             purchase_order_id: orderId,
@@ -1452,6 +1510,8 @@ export function registerPurchasesIpc(): void {
           entity_id: orderId,
 
           details: {
+            before,
+            after: getPurchaseOrder(orderId),
             purchase_id: result.purchaseId,
 
             total_amount: result.total_amount,

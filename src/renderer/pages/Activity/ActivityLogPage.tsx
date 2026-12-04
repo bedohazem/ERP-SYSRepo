@@ -183,7 +183,7 @@ export default function ActivityLogPage() {
             <td>${escapeHtml(getActionLabel(item.action))}</td>
             <td>${escapeHtml(getEntityLabel(item.entity))}</td>
             <td>${item.entity_id || '—'}</td>
-            <td>${escapeHtml(formatDetails(item.details))}</td>
+            <td>${escapeHtml(formatDetails(item.details, true))}</td>
             <td>${escapeHtml(formatLogUser(item))}</td>
             <td>${escapeHtml(formatApprovalUser(item))}</td>
             <td>${escapeHtml(formatDate(item.created_at))}</td>
@@ -292,7 +292,8 @@ export default function ActivityLogPage() {
 
             td:nth-child(5) {
               max-width: 360px;
-              white-space: normal;
+              white-space: pre-wrap;
+              overflow-wrap: anywhere;
               line-height: 1.6;
             }
 
@@ -682,8 +683,10 @@ export default function ActivityLogPage() {
               {!loading &&
                 logs.map((item) => {
                   const detailsText = formatDetails(item.details);
+                  const fullDetailsText = formatDetails(item.details, true);
                   const isExpanded = Boolean(expandedDetails[item.id]);
-                  const canExpand = detailsText.length > 90;
+                  const canExpand =
+                    detailsText.length > 90 || fullDetailsText !== detailsText;
 
                   return (
                     <tr
@@ -727,7 +730,7 @@ export default function ActivityLogPage() {
                         <div
                           className="activity-details-text"
                           data-collapsed={canExpand && !isExpanded}
-                          title={!isExpanded ? detailsText : undefined}
+                          data-expanded={isExpanded}
                           style={{
                             lineHeight: 1.7,
                             whiteSpace: isExpanded ? 'normal' : 'nowrap',
@@ -736,13 +739,14 @@ export default function ActivityLogPage() {
                             wordBreak: 'break-word',
                           }}
                         >
-                          {detailsText}
+                          {isExpanded ? fullDetailsText : detailsText}
                         </div>
 
                         {canExpand && (
                           <button
                             className="activity-details-toggle"
                             type="button"
+                            aria-expanded={isExpanded}
                             onClick={() => toggleDetails(item.id)}
                             style={{
                               marginTop: '6px',
@@ -754,7 +758,7 @@ export default function ActivityLogPage() {
                               padding: 0,
                             }}
                           >
-                            {isExpanded ? 'عرض أقل' : 'عرض المزيد'}
+                            {isExpanded ? 'إخفاء التفاصيل' : 'عرض التفاصيل'}
                           </button>
                         )}
                       </td>

@@ -110,6 +110,602 @@ describe('domain IPC session scope', () => {
     closeDb();
   });
 
+  it('records actual customer details before and after updates', async () => {
+    const admin = findUserByUsername('admin')!;
+    const { event } = makeClient();
+
+    startAuthSession(event, admin.id);
+
+    const customer = await invoke(event, 'customers:create', {
+      name: 'Old Customer',
+      phone: '01000000001',
+      address: 'Old Address',
+      credit_limit: 500,
+      credit_days: 10,
+    });
+
+    await invoke(event, 'customers:update', {
+      id: customer.id,
+      name: 'New Customer',
+      phone: '01000000002',
+      address: 'New Address',
+      credit_limit: 1500,
+      credit_days: 20,
+    });
+
+    const row = getDb()
+      .prepare(
+        "SELECT details FROM activity_logs WHERE action = 'customer_updated' AND entity_id = ? ORDER BY id DESC LIMIT 1",
+      )
+      .get(customer.id) as { details: string };
+
+    const details = JSON.parse(row.details);
+
+    expect(details.before.name).toBe('Old Customer');
+    expect(details.after.name).toBe('New Customer');
+    expect(details.before.phone).toBe('01000000001');
+    expect(details.after.phone).toBe('01000000002');
+    expect(details.before.address).toBe('Old Address');
+    expect(details.after.address).toBe('New Address');
+    expect(details.before.credit_limit).toBe(500);
+    expect(details.after.credit_limit).toBe(1500);
+    expect(details.before.credit_days).toBe(10);
+    expect(details.after.credit_days).toBe(20);
+  });
+
+  it('records actual supplier details before and after updates', async () => {
+    const admin = findUserByUsername('admin')!;
+    const { event } = makeClient();
+
+    startAuthSession(event, admin.id);
+
+    const supplier = await invoke(event, 'suppliers:create', {
+      name: 'Old Supplier',
+      phone: '01000000001',
+      credit_days: 15,
+    });
+
+    await invoke(event, 'suppliers:update', {
+      id: supplier.id,
+      name: 'New Supplier',
+      phone: '01000000002',
+      credit_days: 30,
+    });
+
+    const row = getDb()
+      .prepare(
+        "SELECT details FROM activity_logs WHERE action = 'supplier_updated' AND entity_id = ? ORDER BY id DESC LIMIT 1",
+      )
+      .get(supplier.id) as { details: string };
+
+    const details = JSON.parse(row.details);
+
+    expect(details.before.name).toBe('Old Supplier');
+    expect(details.after.name).toBe('New Supplier');
+    expect(details.before.phone).toBe('01000000001');
+    expect(details.after.phone).toBe('01000000002');
+    expect(details.before.credit_days).toBe(15);
+    expect(details.after.credit_days).toBe(30);
+  });
+
+  it('records catalog snapshots before and after changes', async () => {
+    const admin = findUserByUsername('admin')!;
+    const { event } = makeClient();
+
+    startAuthSession(event, admin.id);
+
+    const category = await invoke(event, 'products:create-category', {
+      name: 'Audit Category Before',
+      description: 'Before',
+    });
+
+    expect(category.success).toBe(true);
+
+    const variantInput = {
+      barcode: 'AUDIT-CATALOG-001',
+      size: 'M',
+      color: 'Black',
+      buy_price: 100,
+      sell_price: 150,
+      discount_price: 140,
+      min_stock: 2,
+      opening_qty: 0,
+    };
+
+    const product = await invoke(event, 'products:create', {
+      name: 'Audit Product Before',
+      category_id: category.id,
+      description: 'Old description',
+      variants: [variantInput],
+    });
+
+    expect(product.success).toBe(true);
+
+    const variants = await invoke(event, 'products:get-variants', {
+      productId: product.productId,
+      includeInactive: true,
+    });
+
+    const variantId = Number(variants[0].id);
+
+    function getAudit(action: string, id: number) {
+      const row = getDb()
+        .prepare(
+          'SELECT details FROM activity_logs WHERE action = ? AND entity_id = ? ORDER BY id DESC LIMIT 1',
+        )
+        .get(action, id) as { details: string };
+
+      expect(row).toBeTruthy();
+
+      return JSON.parse(row.details);
+    }
+
+    const categoryUpdate = await invoke(event, 'products:update-category', {
+      id: category.id,
+      name: 'Audit Category After',
+      description: 'After',
+    });
+
+    expect(categoryUpdate.success).toBe(true);
+
+    const categoryAudit = getAudit('category_updated', category.id);
+
+    expect(categoryAudit.before.name).toBe('Audit Category Before');
+    expect(categoryAudit.after.name).toBe('Audit Category After');
+
+    const productUpdate = await invoke(event, 'products:update', {
+      id: product.productId,
+      name: 'Audit Product After',
+      category_id: category.id,
+      description: 'New description',
+      variants: [
+        {
+          ...variantInput,
+          id: variantId,
+          sell_price: 200,
+          discount_price: 180,
+          min_stock: 5,
+        },
+      ],
+    });
+
+    expect(productUpdate.success).toBe(true);
+
+    const productAudit = getAudit('product_updated', product.productId);
+
+    expect(productAudit.before.name).toBe('Audit Product Before');
+    expect(productAudit.after.name).toBe('Audit Product After');
+    expect(productAudit.before.description).toBe('Old description');
+    expect(productAudit.after.description).toBe('New description');
+
+    const nestedAudit = getAudit('variant_updated', variantId);
+
+    expect(nestedAudit.before.sell_price).toBe(150);
+    expect(nestedAudit.after.sell_price).toBe(200);
+    expect(nestedAudit.before.discount_price).toBe(140);
+    expect(nestedAudit.after.discount_price).toBe(180);
+    expect(nestedAudit.before.min_stock).toBe(2);
+    expect(nestedAudit.after.min_stock).toBe(5);
+
+    const standaloneUpdate = await invoke(event, 'products:update-variant', {
+      ...variantInput,
+      id: variantId,
+      barcode: 'AUDIT-CATALOG-002',
+      buy_price: 120,
+      sell_price: 220,
+      discount_price: 210,
+    });
+
+    expect(standaloneUpdate.success).toBe(true);
+
+    const standaloneAudit = getAudit('variant_updated', variantId);
+
+    expect(standaloneAudit.before.barcode).toBe('AUDIT-CATALOG-001');
+    expect(standaloneAudit.after.barcode).toBe('AUDIT-CATALOG-002');
+    expect(standaloneAudit.before.buy_price).toBe(100);
+    expect(standaloneAudit.after.buy_price).toBe(120);
+    expect(standaloneAudit.before.sell_price).toBe(200);
+    expect(standaloneAudit.after.sell_price).toBe(220);
+  });
+
+  it('records promotion creation and changes using persisted snapshots', async () => {
+    const admin = findUserByUsername('admin')!;
+    const { event } = makeClient();
+
+    startAuthSession(event, admin.id);
+
+    const product = await invoke(event, 'products:create', {
+      name: 'Promotion Audit Product',
+      variants: [
+        {
+          barcode: 'PROMOTION-AUDIT-001',
+          size: 'M',
+          color: 'Black',
+          buy_price: 100,
+          sell_price: 200,
+          min_stock: 0,
+          opening_qty: 0,
+        },
+      ],
+    });
+
+    expect(product.success).toBe(true);
+
+    const promotion = await invoke(event, 'promotions:create', {
+      name: 'Old Promotion',
+      type: 'percent',
+      value: 10,
+      scope_type: 'all',
+      duration_hours: 24,
+    });
+
+    expect(promotion.success).toBe(true);
+
+    const id = promotion.promotionId;
+
+    function getAudit(action: string) {
+      const row = getDb()
+        .prepare(
+          'SELECT details FROM activity_logs WHERE action = ? AND entity_id = ? ORDER BY id DESC LIMIT 1',
+        )
+        .get(action, id) as { details: string };
+
+      expect(row).toBeTruthy();
+
+      return JSON.parse(row.details);
+    }
+
+    const created = getAudit('promotion_created');
+
+    expect(created.name).toBe('Old Promotion');
+    expect(created.value).toBe(10);
+    expect(created.duration_hours).toBe(24);
+    expect(created.scope_type).toBe('all');
+
+    const updated = await invoke(event, 'promotions:update', {
+      id,
+      name: 'New Promotion',
+      type: 'fixed_per_item',
+      value: 25,
+      scope_type: 'products',
+      product_ids: [product.productId],
+      duration_hours: 48,
+    });
+
+    expect(updated.success).toBe(true);
+
+    const audit = getAudit('promotion_updated');
+
+    expect(audit.before.name).toBe('Old Promotion');
+    expect(audit.after.name).toBe('New Promotion');
+    expect(audit.before.type).toBe('percent');
+    expect(audit.after.type).toBe('fixed_per_item');
+    expect(audit.before.value).toBe(10);
+    expect(audit.after.value).toBe(25);
+    expect(audit.before.duration_hours).toBe(24);
+    expect(audit.after.duration_hours).toBe(48);
+    expect(audit.before.scope_type).toBe('all');
+    expect(audit.after.scope_type).toBe('products');
+
+    expect(audit.after.products).toEqual([
+      {
+        product_id: product.productId,
+        product_name: 'Promotion Audit Product',
+      },
+    ]);
+
+    const activated = await invoke(event, 'promotions:toggle', {
+      id,
+      is_active: 1,
+    });
+
+    expect(activated.success).toBe(true);
+
+    const activeAudit = getAudit('promotion_activated');
+
+    expect(activeAudit.before.is_active).toBe(0);
+    expect(activeAudit.after.is_active).toBe(1);
+    expect(activeAudit.after.ends_at).toBeGreaterThan(Date.now());
+
+    const deactivated = await invoke(event, 'promotions:toggle', {
+      id,
+      is_active: 0,
+    });
+
+    expect(deactivated.success).toBe(true);
+
+    const inactiveAudit = getAudit('promotion_deactivated');
+
+    expect(inactiveAudit.before.is_active).toBe(1);
+    expect(inactiveAudit.after.is_active).toBe(0);
+    expect(inactiveAudit.after.ends_at).toBeNull();
+  });
+
+  it('records salesperson changes and monthly target snapshots', async () => {
+    const admin = findUserByUsername('admin')!;
+    const { event } = makeClient();
+
+    startAuthSession(event, admin.id);
+
+    const seller = await invoke(event, 'salespeople:create', {
+      name: 'Old Seller',
+    });
+
+    const id = seller.id;
+
+    const getAudit = (action: string) => {
+      const row = getDb()
+        .prepare(
+          'SELECT details FROM activity_logs WHERE action = ? AND entity_id = ? ORDER BY id DESC LIMIT 1',
+        )
+        .get(action, id) as { details: string };
+
+      return JSON.parse(row.details);
+    };
+
+    expect(getAudit('salesperson_created').name).toBe('Old Seller');
+
+    await invoke(event, 'salespeople:update', {
+      id,
+      name: 'New Seller',
+    });
+
+    const edited = getAudit('salesperson_updated');
+
+    expect(edited.before.name).toBe('Old Seller');
+    expect(edited.after.name).toBe('New Seller');
+
+    await invoke(event, 'salespeople:set-target', {
+      salesperson_id: id,
+      month: '2026-01',
+      target_amount: 5000,
+    });
+
+    const firstTarget = getAudit('salesperson_target_updated');
+
+    expect(firstTarget.before.target_amount).toBeNull();
+    expect(firstTarget.after.target_amount).toBe(5000);
+
+    await invoke(event, 'salespeople:set-target', {
+      salesperson_id: id,
+      month: '2026-01',
+      target_amount: 7500,
+    });
+
+    const target = getAudit('salesperson_target_updated');
+
+    expect(target.before.target_amount).toBe(5000);
+    expect(target.after.target_amount).toBe(7500);
+    expect(target.after.salesperson_name).toBe('New Seller');
+
+    await invoke(event, 'salespeople:set-active', {
+      id,
+      is_active: false,
+    });
+
+    const disabled = getAudit('salesperson_deactivated');
+
+    expect(disabled.before.is_active).toBe(1);
+    expect(disabled.after.is_active).toBe(0);
+  });
+
+  it('preserves payment and purchase order audit snapshots', async () => {
+    const admin = findUserByUsername('admin')!;
+    const { event } = makeClient();
+
+    startAuthSession(event, admin.id);
+
+    openCashShift({
+      opened_by: admin.id,
+      opening_counted_amount: 0,
+    });
+
+    createProduct({
+      name: 'Financial Audit Product',
+      category_id: null,
+      variants: [
+        {
+          barcode: 'FIN-AUDIT-001',
+          size: 'M',
+          color: 'Black',
+          buy_price: 50,
+          sell_price: 100,
+          min_stock: 0,
+          opening_qty: 10,
+        },
+      ],
+    });
+
+    const variant = getVariantByBarcode('FIN-AUDIT-001') as any;
+
+    const customer = await invoke(event, 'customers:create', {
+      name: 'Financial Audit Customer',
+      credit_limit: 1000,
+    });
+
+    const sale = await invoke(event, 'sales:create', {
+      customer_id: customer.id,
+      promotion_ids: [],
+      sub_total: 200,
+      discount_value: 0,
+      grand_total: 200,
+      paid: 100,
+      remaining_amount: 100,
+      payment_status: 'partial',
+      change_amount: 0,
+      payment_method: 'cash',
+      items: [
+        {
+          variant_id: variant.variant_id,
+          product_name: variant.product_name,
+          barcode: variant.barcode,
+          size: variant.size,
+          color: variant.color,
+          quantity: 2,
+          unit_price: 100,
+        },
+      ],
+    });
+
+    expect(sale.success).toBe(true);
+
+    function getAudit(action: string, id: number) {
+      const row = getDb()
+        .prepare(
+          'SELECT details FROM activity_logs WHERE action = ? AND entity_id = ? ORDER BY id DESC LIMIT 1',
+        )
+        .get(action, id) as { details: string };
+
+      expect(row).toBeTruthy();
+
+      return JSON.parse(row.details);
+    }
+
+    const payment = await invoke(event, 'customers:record-payment', {
+      customer_id: customer.id,
+      sale_id: sale.saleId,
+      amount: 30,
+      payment_method: 'cash',
+    });
+
+    expect(payment.ok).toBe(true);
+
+    const changed = await invoke(event, 'customers:update-payment', {
+      batch_id: payment.payment_batch_id,
+      amount: 40,
+      payment_method: 'cash',
+    });
+
+    expect(changed.success).toBe(true);
+
+    const customerAudit = getAudit(
+      'customer_payment_updated',
+      payment.payment_batch_id,
+    );
+
+    expect(customerAudit.before.amount).toBe(30);
+    expect(customerAudit.after.amount).toBe(40);
+    expect(customerAudit.before.allocations[0].amount).toBe(30);
+    expect(customerAudit.after.allocations[0].amount).toBe(40);
+
+    const customerCancelled = await invoke(event, 'customers:cancel-payment', {
+      batch_id: changed.batch_id,
+    });
+
+    expect(customerCancelled.success).toBe(true);
+
+    const customerCancelAudit = getAudit(
+      'customer_payment_cancelled',
+      changed.batch_id,
+    );
+
+    expect(customerCancelAudit.before.status).toBe('active');
+    expect(customerCancelAudit.after.status).toBe('cancelled');
+
+    const supplier = await invoke(event, 'suppliers:create', {
+      name: 'Financial Audit Supplier',
+    });
+
+    const order = await invoke(event, 'purchases:orders:create', {
+      supplier_id: supplier.id,
+      items: [
+        {
+          variant_id: variant.variant_id,
+          quantity: 2,
+          unit_cost: 50,
+        },
+      ],
+    });
+
+    const orderId = order.purchase_order_id;
+
+    const orderCreatedAudit = getAudit('purchase_order_created', orderId);
+
+    expect(orderCreatedAudit.items[0].quantity).toBe(2);
+
+    await invoke(event, 'purchases:orders:update', {
+      purchase_order_id: orderId,
+      supplier_id: supplier.id,
+      items: [
+        {
+          variant_id: variant.variant_id,
+          quantity: 3,
+          unit_cost: 50,
+        },
+      ],
+    });
+
+    const orderAudit = getAudit('purchase_order_updated', orderId);
+
+    expect(orderAudit.before.items[0].quantity).toBe(2);
+    expect(orderAudit.after.items[0].quantity).toBe(3);
+    expect(orderAudit.before.order.total_amount).toBe(100);
+    expect(orderAudit.after.order.total_amount).toBe(150);
+
+    await invoke(event, 'purchases:orders:mark-ordered', {
+      purchase_order_id: orderId,
+    });
+
+    const orderedAudit = getAudit('purchase_order_ordered', orderId);
+
+    expect(orderedAudit.before.order.status).toBe('draft');
+    expect(orderedAudit.after.order.status).toBe('ordered');
+
+    const received = await invoke(event, 'purchases:orders:receive', {
+      purchase_order_id: orderId,
+      paid_amount: 0,
+      payment_method: 'cash',
+    });
+
+    const receivedAudit = getAudit('purchase_order_received', orderId);
+
+    expect(receivedAudit.before.order.status).toBe('ordered');
+    expect(receivedAudit.after.order.status).toBe('received');
+
+    const supplierPayment = await invoke(event, 'suppliers:record-payment', {
+      supplier_id: supplier.id,
+      purchase_id: received.purchaseId,
+      amount: 25,
+      payment_method: 'cash',
+    });
+
+    expect(supplierPayment.ok).toBe(true);
+
+    const supplierChanged = await invoke(event, 'suppliers:update-payment', {
+      batch_id: supplierPayment.payment_batch_id,
+      amount: 35,
+      payment_method: 'cash',
+      reason: 'Audit regression test',
+    });
+
+    expect(supplierChanged.success, supplierChanged.message).toBe(true);
+
+    const supplierAudit = getAudit(
+      'supplier_payment_updated',
+      supplierPayment.payment_batch_id,
+    );
+
+    expect(supplierAudit.before.amount).toBe(25);
+    expect(supplierAudit.after.amount).toBe(35);
+    expect(supplierAudit.before.cash_amount).toBe(25);
+    expect(supplierAudit.after.cash_amount).toBe(35);
+
+    const supplierCancelled = await invoke(event, 'suppliers:cancel-payment', {
+      batch_id: supplierChanged.batch_id,
+    });
+
+    expect(supplierCancelled.success).toBe(true);
+
+    const supplierCancelAudit = getAudit(
+      'supplier_payment_cancelled',
+      supplierChanged.batch_id,
+    );
+
+    expect(supplierCancelAudit.before.status).toBe('active');
+    expect(supplierCancelAudit.after.status).toBe('cancelled');
+    expect(supplierCancelAudit.cancelled_cash_amount).toBe(35);
+  });
+
   it('requires login for customer reads', async () => {
     const { event } = makeClient();
 
@@ -1876,6 +2472,22 @@ describe('domain IPC session scope', () => {
 
     expect(createdAudit).toBeTruthy();
 
+    expect(createdAudit.details.items).toHaveLength(1);
+
+    expect(Number(createdAudit.details.items[0].quantity)).toBe(1);
+
+    expect(Number(createdAudit.details.items[0].line_total)).toBe(100);
+
+    expect(Number(createdAudit.details.paid)).toBe(100);
+
+    expect(Number(createdAudit.details.remaining_amount)).toBe(0);
+
+    expect(createdAudit.details.payment_status).toBe('paid');
+
+    expect(createdAudit.details.payments).toHaveLength(1);
+
+    expect(Number(createdAudit.details.payments[0].amount)).toBe(100);
+
     expect(updatedAudit).toBeTruthy();
 
     /*
@@ -1957,6 +2569,8 @@ describe('domain IPC session scope', () => {
     expect(Number(cancelledAudit.details.shift_id)).toBe(shift.id);
 
     expect(Number(cancelledAudit.details.refunded_amount)).toBe(200);
+
+    expect(Number(cancelledAudit.details.restored_items)).toBe(1);
 
     /*
      * تفاصيل الشفت نفسها لازم ترى

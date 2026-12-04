@@ -300,6 +300,72 @@ describe('auth IPC authorization', () => {
     expect(cashierLogin.requires_password_change).toBe(false);
   });
 
+  it('records safe user snapshots before and after changes', async () => {
+    const { event } = makeClient();
+
+    await login(event);
+
+    const created = await invoke(event, 'users:create', {
+      name: 'Audit User Before',
+      username: 'audit_user_before',
+      password: 'AuditUser1234',
+      role: 'cashier',
+    });
+
+    expect(created.success).toBe(true);
+
+    const id = created.user.id;
+
+    const updated = await invoke(event, 'users:update', {
+      id,
+      name: 'Audit User After',
+      username: 'audit_user_after',
+      role: 'admin',
+      is_active: 1,
+    });
+
+    expect(updated.success).toBe(true);
+
+    const getAudit = (action: string) => {
+      const row = getDb()
+        .prepare(
+          'SELECT details FROM activity_logs WHERE action = ? AND entity_id = ? ORDER BY id DESC LIMIT 1',
+        )
+        .get(action, id) as { details: string };
+
+      return JSON.parse(row.details);
+    };
+
+    const audit = getAudit('user_updated');
+
+    expect(audit.before.name).toBe('Audit User Before');
+    expect(audit.after.name).toBe('Audit User After');
+    expect(audit.before.username).toBe('audit_user_before');
+    expect(audit.after.username).toBe('audit_user_after');
+    expect(audit.before.role).toBe('cashier');
+    expect(audit.after.role).toBe('admin');
+
+    expect(audit.before.effective_permissions).not.toContain('activity.view');
+
+    expect(audit.after.effective_permissions).toContain('activity.view');
+
+    expect(audit.before.password).toBeUndefined();
+    expect(audit.after.password).toBeUndefined();
+    expect(audit.after.password_hash).toBeUndefined();
+
+    expect(JSON.stringify(audit)).not.toContain('AuditUser1234');
+
+    const disabled = await invoke(event, 'users:set-active', id, 0);
+
+    expect(disabled.success).toBe(true);
+
+    const disabledAudit = getAudit('user_deactivated');
+
+    expect(disabledAudit.before.is_active).toBe(1);
+    expect(disabledAudit.after.is_active).toBe(0);
+    expect(disabledAudit.after.effective_permissions).toEqual([]);
+  });
+
   it('strictly validates users IPC inputs without changing user data', async () => {
     const { event } = makeClient();
 

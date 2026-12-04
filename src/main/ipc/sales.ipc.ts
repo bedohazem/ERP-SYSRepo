@@ -1,4 +1,11 @@
 import { ipcMain } from 'electron';
+import {
+  getSaleAuditItems,
+  getSaleAuditPayments,
+  getReturnAuditItems,
+  getReturnAuditPaymentMethod,
+  getExchangeAuditItems,
+} from '../database/repositories/financial-audit';
 import { CASH_ACCOUNT_KEYS } from '../../shared/cash-accounts';
 import {
   logAction,
@@ -72,6 +79,8 @@ import {
   updateSalesperson,
   getSalespeoplePerformance,
   setSalespersonMonthlyTarget,
+  getSalespersonAuditSnapshot,
+  getSalespersonTargetAuditSnapshot,
 } from '../database/repositories/salespeople.repo';
 import { protectSalesCostData } from './sales-cost-protection';
 import { getSalePrintHistory } from '../database/repositories/sale-print.repo';
@@ -652,25 +661,18 @@ export function registerSalesIpc(): void {
 
     const payload = requireObjectInput(input, 'بيانات البائع');
 
-    const salesperson = createSalesperson(
-      requireTrimmedString(payload.name, 'اسم البائع', 120),
+    const name = requireTrimmedString(payload.name, 'اسم البائع', 120);
+
+    return runCriticalActionWithAudit(
+      () => createSalesperson(name),
+      (salesperson) => ({
+        actor_id: actor.id,
+        action: 'salesperson_created',
+        entity: 'salespeople',
+        entity_id: salesperson.id,
+        details: getSalespersonAuditSnapshot(salesperson.id),
+      }),
     );
-
-    logAction({
-      actor_id: actor.id,
-
-      action: 'salesperson_created',
-
-      entity: 'salespeople',
-
-      entity_id: salesperson.id,
-
-      details: {
-        name: salesperson.name,
-      },
-    });
-
-    return salesperson;
   });
 
   ipcMain.handle('salespeople:update', (event, input) => {
@@ -682,27 +684,28 @@ export function registerSalesIpc(): void {
 
     const salespersonId = requirePositiveInteger(payload.id, 'رقم البائع');
 
-    const salesperson = updateSalesperson(
-      salespersonId,
+    const name = requireTrimmedString(payload.name, 'اسم البائع', 120);
 
-      requireTrimmedString(payload.name, 'اسم البائع', 120),
-    );
+    let before: ReturnType<typeof getSalespersonAuditSnapshot> | null = null;
 
-    logAction({
-      actor_id: actor.id,
+    return runCriticalActionWithAudit(
+      () => {
+        before = getSalespersonAuditSnapshot(salespersonId);
 
-      action: 'salesperson_updated',
-
-      entity: 'salespeople',
-
-      entity_id: salesperson.id,
-
-      details: {
-        name: salesperson.name,
+        return updateSalesperson(salespersonId, name);
       },
-    });
-
-    return salesperson;
+      (salesperson) => ({
+        actor_id: actor.id,
+        action: 'salesperson_updated',
+        entity: 'salespeople',
+        entity_id: salesperson.id,
+        details: {
+          name: salesperson.name,
+          before,
+          after: getSalespersonAuditSnapshot(salesperson.id),
+        },
+      }),
+    );
   });
 
   ipcMain.handle('salespeople:set-active', (event, input) => {
@@ -720,25 +723,27 @@ export function registerSalesIpc(): void {
       throw new Error('حالة البائع مطلوبة');
     }
 
-    const salesperson = setSalespersonActive(salespersonId, isActive);
+    let before: ReturnType<typeof getSalespersonAuditSnapshot> | null = null;
 
-    logAction({
-      actor_id: actor.id,
+    return runCriticalActionWithAudit(
+      () => {
+        before = getSalespersonAuditSnapshot(salespersonId);
 
-      action: isActive ? 'salesperson_activated' : 'salesperson_deactivated',
-
-      entity: 'salespeople',
-
-      entity_id: salesperson.id,
-
-      details: {
-        name: salesperson.name,
-
-        is_active: salesperson.is_active,
+        return setSalespersonActive(salespersonId, isActive);
       },
-    });
-
-    return salesperson;
+      (salesperson) => ({
+        actor_id: actor.id,
+        action: isActive ? 'salesperson_activated' : 'salesperson_deactivated',
+        entity: 'salespeople',
+        entity_id: salesperson.id,
+        details: {
+          name: salesperson.name,
+          is_active: salesperson.is_active,
+          before,
+          after: getSalespersonAuditSnapshot(salesperson.id),
+        },
+      }),
+    );
   });
 
   ipcMain.handle('salespeople:performance', (event, input) => {
@@ -760,7 +765,7 @@ export function registerSalesIpc(): void {
 
     const payload = requireObjectInput(input, 'بيانات تارجت البائع');
 
-    const result = setSalespersonMonthlyTarget({
+    const targetInput = {
       salesperson_id: requirePositiveInteger(
         payload.salesperson_id,
         'رقم البائع',
@@ -772,25 +777,36 @@ export function registerSalesIpc(): void {
         payload.target_amount,
         'قيمة التارجت',
       ),
-    });
+    };
 
-    logAction({
-      actor_id: actor.id,
+    let before: ReturnType<typeof getSalespersonTargetAuditSnapshot> | null =
+      null;
 
-      action: 'salesperson_target_updated',
+    return runCriticalActionWithAudit(
+      () => {
+        before = getSalespersonTargetAuditSnapshot(
+          targetInput.salesperson_id,
+          targetInput.month,
+        );
 
-      entity: 'salespeople',
-
-      entity_id: result.salesperson_id,
-
-      details: {
-        month: result.month,
-
-        target_amount: result.target_amount,
+        return setSalespersonMonthlyTarget(targetInput);
       },
-    });
-
-    return result;
+      (result) => ({
+        actor_id: actor.id,
+        action: 'salesperson_target_updated',
+        entity: 'salespeople',
+        entity_id: result.salesperson_id,
+        details: {
+          month: result.month,
+          target_amount: result.target_amount,
+          before,
+          after: getSalespersonTargetAuditSnapshot(
+            result.salesperson_id,
+            result.month,
+          ),
+        },
+      }),
+    );
   });
 
   ipcMain.handle('sales:create', (event, input) => {
@@ -856,11 +872,20 @@ export function registerSalesIpc(): void {
         entity_id: result.saleId,
 
         details: {
+          items: getSaleAuditItems(result.saleId),
+          remaining_amount: result.remaining_amount,
+          payment_status: result.payment_status,
+          due_date: result.due_date,
+          loyalty_points_earned: result.loyalty_points_earned,
+          loyalty_points_redeemed: result.loyalty_points_redeemed,
+          loyalty_discount_value: result.loyalty_discount_value,
+          promotion_discount_value: result.promotion_discount_value,
+          promotion_name: result.promotion_name,
           customer_id: input?.customer_id ?? null,
           salesperson_id: input?.salesperson_id ?? null,
           grand_total: result.grand_total ?? input?.grand_total,
 
-          paid: input?.paid,
+          paid: result.paid_amount,
 
           payment_method: input?.payment_method,
 
@@ -868,7 +893,7 @@ export function registerSalesIpc(): void {
 
           shift_id: result.shift_id,
 
-          payments: input?.payments ?? null,
+          payments: getSaleAuditPayments(result.saleId),
 
           credit_limit_override_approved_by:
             result.credit_limit_override_approved_by ?? null,
@@ -1272,6 +1297,14 @@ export function registerSalesIpc(): void {
         entity_id: result.exchangeId,
 
         details: {
+          items: getExchangeAuditItems(result.exchangeId),
+          discount_type: result.discount_type,
+          discount_input: result.discount_input,
+          loyalty_earned_points_adjustment:
+            result.loyalty_earned_points_adjustment,
+          loyalty_redeemed_points_adjustment:
+            result.loyalty_redeemed_points_adjustment,
+          loyalty_balance_adjustment: result.loyalty_balance_adjustment,
           exchange_code: result.exchangeCode,
 
           original_sale_id: result.original_sale_id,
@@ -1420,6 +1453,8 @@ export function registerSalesIpc(): void {
           entity_id: input.exchange_id,
 
           details: {
+            exchange_code: result.exchange_code,
+            restored_items: result.restored_items,
             reason: input?.reason,
 
             sale_id: result.sale_id,
@@ -1576,6 +1611,13 @@ export function registerSalesIpc(): void {
         entity_id: result.returnId ?? result.returnSaleId,
 
         details: {
+          return_value: result.return_value,
+          debt_reduction_amount: result.debt_reduction_amount,
+          loyalty_points_reversed: result.loyalty_points_reversed,
+          payment_method: getReturnAuditPaymentMethod(
+            result.returnId ?? result.returnSaleId,
+          ),
+          items: getReturnAuditItems(result.returnId ?? result.returnSaleId),
           return_code: result.returnCode,
 
           original_sale_id: result.originalSaleId,
@@ -1649,6 +1691,7 @@ export function registerSalesIpc(): void {
           entity_id: input.sale_id,
 
           details: {
+            restored_items: result.restored_items,
             reason: input?.reason,
 
             refunded_amount: result.refunded_amount,
@@ -1727,6 +1770,7 @@ export function registerSalesIpc(): void {
           entity_id: input.return_id,
 
           details: {
+            items_count: result.items_count,
             reason: input?.reason,
 
             sale_id: result.sale_id,

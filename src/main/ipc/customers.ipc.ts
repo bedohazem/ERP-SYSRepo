@@ -1,9 +1,10 @@
 import { ipcMain } from 'electron';
+import { getCustomerPaymentAuditSnapshot } from '../database/repositories/financial-audit';
 import {
   requireAdmin,
   requireAdminApprovalForActor,
 } from './permission-helper';
-import { runCriticalActionWithAudit } from './activity-helper';
+import { pickAuditFields, runCriticalActionWithAudit } from './activity-helper';
 import {
   adjustCustomerPoints,
   createCustomer,
@@ -35,6 +36,16 @@ import {
   requireTrimmedString,
   optionalBooleanValue,
 } from './input-validation';
+
+const CUSTOMER_AUDIT_FIELDS = [
+  'name',
+  'phone',
+  'email',
+  'address',
+  'notes',
+  'credit_limit',
+  'credit_days',
+] as const;
 
 const CUSTOMER_PAYMENT_METHODS = [
   'cash',
@@ -160,8 +171,17 @@ export function registerCustomersIpc(): void {
     const actorId = requirePermission(event, 'customers.manage').id;
     input = normalizeCustomerInput(input, true);
 
+    let before: Record<string, unknown> | null = null;
+
     return runCriticalActionWithAudit(
-      () => updateCustomer(input) as any,
+      () => {
+        before = pickAuditFields(
+          getCustomerById(Number(input.id)),
+          CUSTOMER_AUDIT_FIELDS,
+        );
+
+        return updateCustomer(input) as any;
+      },
 
       (customer) => ({
         actor_id: actorId,
@@ -174,8 +194,8 @@ export function registerCustomersIpc(): void {
 
         details: {
           name: customer?.name || input?.name,
-
-          phone: customer?.phone || input?.phone,
+          before,
+          after: pickAuditFields(customer, CUSTOMER_AUDIT_FIELDS),
         },
       }),
     );
@@ -299,6 +319,7 @@ export function registerCustomersIpc(): void {
         entity_id: result.payment_batch_id,
 
         details: {
+          payment: getCustomerPaymentAuditSnapshot(result.payment_batch_id),
           customer_id: result.customer_id,
 
           amount: result.paid_amount,
@@ -365,15 +386,20 @@ export function registerCustomersIpc(): void {
 
       const batchId = input.batch_id;
 
+      let before: ReturnType<typeof getCustomerPaymentAuditSnapshot> | null =
+        null;
+
       const result = runCriticalActionWithAudit(
-        () =>
-          cancelCustomerPaymentBatch({
+        () => {
+          before = getCustomerPaymentAuditSnapshot(batchId);
+          return cancelCustomerPaymentBatch({
             batch_id: batchId,
 
             reason: input?.reason,
 
             actor_id: actorId,
-          }),
+          });
+        },
 
         (result) => ({
           actor_id: actorId,
@@ -387,6 +413,8 @@ export function registerCustomersIpc(): void {
           entity_id: batchId,
 
           details: {
+            before,
+            after: getCustomerPaymentAuditSnapshot(batchId),
             customer_id: result.customer_id,
 
             amount: result.cancelled_amount,
@@ -475,9 +503,13 @@ export function registerCustomersIpc(): void {
 
       const batchId = input.batch_id;
 
+      let before: ReturnType<typeof getCustomerPaymentAuditSnapshot> | null =
+        null;
+
       const result = runCriticalActionWithAudit(
-        () =>
-          updateCustomerPaymentBatch({
+        () => {
+          before = getCustomerPaymentAuditSnapshot(batchId);
+          return updateCustomerPaymentBatch({
             batch_id: batchId,
 
             amount: input.amount,
@@ -487,7 +519,8 @@ export function registerCustomersIpc(): void {
             notes: input?.notes,
 
             actor_id: actorId,
-          }),
+          });
+        },
 
         (result) => ({
           actor_id: actorId,
@@ -501,6 +534,8 @@ export function registerCustomersIpc(): void {
           entity_id: batchId,
 
           details: {
+            before,
+            after: getCustomerPaymentAuditSnapshot(result.batch_id),
             customer_id: result.customer_id,
 
             replacement_batch_id: result.batch_id,

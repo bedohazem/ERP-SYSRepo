@@ -1,5 +1,10 @@
 import { getPaymentMethodLabel } from './payment-method';
 import { formatMoney } from '../../shared/money';
+import { PERMISSION_DEFINITIONS } from '../../shared/permissions';
+import {
+  isSelectiveBackupSection,
+  SELECTIVE_BACKUP_SECTION_LABELS,
+} from '../../shared/selective-backup';
 
 export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
   auth_login_succeeded: 'تسجيل دخول',
@@ -281,6 +286,120 @@ export function getActivityEntityLabel(entity?: string | null) {
 }
 
 const DETAIL_LABELS: Record<string, string> = {
+  sale: 'بيانات فاتورة البيع',
+  purchase: 'بيانات فاتورة الشراء',
+  items: 'الأصناف',
+  payments: 'تفاصيل الدفع',
+  refund_payments: 'توزيع المبالغ المردودة',
+  refund_payment_method: 'طريقة رد المبلغ',
+  paid: 'المدفوع',
+  subtotal: 'الإجمالي قبل الخصومات',
+  discount_total: 'إجمالي الخصومات',
+  discount_value: 'قيمة الخصم',
+  promotion_discount_value: 'خصم العرض',
+  exchange_discount_value: 'خصم الاستبدال',
+  exchange_discount_delta: 'فرق خصم الاستبدال',
+  loyalty_discount_value: 'خصم نقاط الولاء',
+  normal_discount_value: 'الخصم العادي',
+  unit_price: 'سعر الوحدة',
+  line_total: 'إجمالي البند',
+  stock: 'المخزون',
+  salesperson_id: 'رقم البائع',
+  salesperson_name: 'البائع',
+  customer_name: 'العميل',
+  supplier_name: 'المورد',
+  cashier_name: 'الكاشير',
+  created_at: 'تاريخ الإنشاء',
+  updated_at: 'تاريخ التعديل',
+  cancelled_at: 'تاريخ الإلغاء',
+  cancelled_shift_id: 'شفت الإلغاء',
+  cancel_reason: 'سبب الإلغاء',
+  approved_by: 'رقم المدير الموافق',
+  created_by: 'رقم منشئ العملية',
+  opened_by: 'رقم المستخدم الذي فتح الشفت',
+  opened_at: 'وقت فتح الشفت',
+  exact_total_amount: 'الإجمالي قبل التقريب',
+  cash_amount: 'المبلغ النقدي',
+  old_cash_amount: 'المبلغ النقدي قبل التعديل',
+  new_cash_amount: 'المبلغ النقدي بعد التعديل',
+  rounding_adjustment: 'فرق التقريب',
+  reversed_rounding_adjustment: 'فرق التقريب المعكوس',
+  settle_full_balance: 'تسوية كامل الرصيد',
+  settle_cash_refund: 'تسوية المبلغ المردود',
+  cash_refund_amount: 'المبلغ المردود نقدًا',
+  credit_amount: 'الرصيد الدائن',
+  refund_mode: 'طريقة تسوية المرتجع',
+  overpayment_credit: 'زيادة الدفع المرحلة للرصيد',
+  remaining_overpayment_credit: 'المتبقي من زيادة الدفع',
+  balance: 'الرصيد',
+  supplier_balance: 'رصيد المورد',
+  reversed_cash: 'النقدية المعكوسة',
+  reversed_credit: 'الرصيد الدائن المعكوس',
+  restored_total: 'الإجمالي المستعاد',
+  restored_debt: 'المديونية المستعادة',
+  cash_restored: 'النقدية المستعادة',
+  purchase_order_id: 'رقم أمر الشراء',
+  replacement_return_id: 'رقم المرتجع البديل',
+  opening_balance_id: 'رقم الرصيد الافتتاحي',
+  liability_id: 'رقم الالتزام',
+  payment_id: 'رقم الدفعة',
+  credit_limit: 'الحد الائتماني',
+  customer_balance_before: 'رصيد العميل قبل العملية',
+  additional_debt: 'المديونية الإضافية',
+  projected_debt: 'المديونية المتوقعة',
+  credit_limit_override_approved_by: 'رقم المدير الموافق على التجاوز',
+  edited: 'فاتورة معدلة',
+  month: 'الشهر',
+  target_amount: 'التارجت',
+  day_cash_in: 'إجمالي النقدية الداخلة',
+  day_cash_out: 'إجمالي النقدية الخارجة',
+  system_closing_balance: 'رصيد الإغلاق الدفتري',
+  counted_closing_balance: 'رصيد الإغلاق الفعلي',
+  transfer_amount: 'المبلغ المحول',
+  opening_safe_transfer_amount: 'المبلغ المحول للخزنة عند الافتتاح',
+  previous_business_date: 'تاريخ العمل السابق',
+  business_date_gap_days: 'فرق أيام العمل',
+  business_date_approved_by: 'رقم المدير الموافق على تاريخ العمل',
+  previous_opening_counted: 'جرد الافتتاح السابق',
+  corrected_opening_counted: 'جرد الافتتاح المصحح',
+  previous_difference: 'الفرق السابق',
+  new_difference: 'الفرق الجديد',
+  physical_count_performed: 'تم إجراء جرد فعلي',
+  stage: 'مرحلة الشفت',
+  kind: 'نوع الفرق',
+  resolution_type: 'نوع المعالجة',
+  resolution_notes: 'ملاحظات المعالجة',
+  reversal_account: 'حساب عكس الحركة',
+  correction: 'بيانات التصحيح',
+  reverse_movement_id: 'رقم حركة العكس',
+  cash_movement_id: 'رقم حركة الخزنة',
+  original_cash_movement_id: 'رقم حركة الخزنة الأصلية',
+  reverse_cash_movement_id: 'رقم حركة عكس الخزنة',
+  out_id: 'رقم حركة الخروج',
+  in_id: 'رقم حركة الدخول',
+  reverse_out_id: 'رقم عكس حركة الخروج',
+  reverse_in_id: 'رقم عكس حركة الدخول',
+  cancelled_ids: 'أرقام الحركات الملغاة',
+  sections: 'أقسام البيانات',
+  counts: 'عدد السجلات بكل قسم',
+  integrity: 'سلامة الملف',
+  safety_backup_size: 'حجم نسخة الأمان بالبايت',
+  safety_backup_integrity: 'سلامة نسخة الأمان',
+  previous_actor_id: 'رقم المستخدم السابق',
+  previous_actor_name: 'اسم المستخدم السابق',
+  previous_actor_username: 'اسم الدخول السابق',
+  users_require_password_reset: 'حسابات تتطلب تعيين كلمة مرور',
+  stock_units_restored: 'وحدات المخزون المستعادة',
+  request_id: 'رقم طلب الاسترجاع',
+  device_code: 'كود الجهاز',
+  expires_at: 'تاريخ انتهاء الصلاحية',
+  method: 'الطريقة',
+  requires_password_change: 'يتطلب تغيير كلمة المرور',
+  must_change_password: 'يتطلب تغيير كلمة المرور',
+  requires_change: 'يتطلب التغيير',
+  auto_lock_enabled: 'القفل التلقائي',
+  idle_minutes: 'مدة الخمول بالدقائق',
+  permissions: 'الصلاحيات',
   id: 'الرقم',
   action: 'العملية',
   entity: 'القسم',
@@ -480,6 +599,65 @@ const DETAIL_LABELS: Record<string, string> = {
   closed_by: 'تم الإغلاق بواسطة',
   closed_at: 'تاريخ الإغلاق',
   close_reason: 'سبب الإغلاق',
+  credit_days: 'مدة الائتمان بالأيام',
+  category_name: 'التصنيف',
+  has_image: 'يوجد صورة للمنتج',
+  products: 'المنتجات المرتبطة بالعرض',
+  product_ids: 'أرقام المنتجات',
+  duration_hours: 'مدة العرض بالساعات',
+  ends_at: 'موعد انتهاء العرض',
+  effective_permissions: 'الصلاحيات الفعلية',
+  return_value: 'إجمالي قيمة المرتجع',
+  restored_items: 'عدد الأصناف المستعادة',
+  original_sale_item_id: 'رقم بند البيع الأصلي',
+  purchase_item_id: 'رقم بند الشراء',
+  old_variant_id: 'رقم الصنف القديم',
+  new_variant_id: 'رقم الصنف الجديد',
+  old_product_name: 'المنتج القديم',
+  new_product_name: 'المنتج الجديد',
+  old_barcode: 'الباركود القديم',
+  new_barcode: 'الباركود الجديد',
+  old_size: 'المقاس القديم',
+  new_size: 'المقاس الجديد',
+  old_color: 'اللون القديم',
+  new_color: 'اللون الجديد',
+  old_unit_price: 'سعر الوحدة القديم',
+  new_unit_price: 'سعر الوحدة الجديد',
+  old_list_unit_price: 'السعر الأساسي القديم',
+  new_list_unit_price: 'السعر الأساسي الجديد',
+  list_unit_price: 'السعر الأساسي للوحدة',
+  product_discount_value: 'خصم المنتج',
+  unit_cost: 'تكلفة الوحدة',
+  previous_buy_price: 'سعر الشراء السابق',
+  is_gift: 'قطعة هدية',
+  old_is_gift: 'الصنف القديم هدية',
+  new_is_gift: 'الصنف الجديد هدية',
+  discount_input: 'قيمة الخصم المدخلة',
+  promotion_name: 'اسم العرض',
+  loyalty_points_earned: 'النقاط المكتسبة',
+  loyalty_points_redeemed: 'النقاط المستخدمة',
+  loyalty_earned_points_adjustment: 'تعديل النقاط المكتسبة',
+  loyalty_redeemed_points_adjustment: 'تعديل النقاط المستخدمة',
+  loyalty_balance_adjustment: 'تغير رصيد نقاط الولاء',
+  remaining_supplier_balance: 'رصيد المورد المتبقي',
+  sub_total: 'الإجمالي قبل الخصم',
+  list_sub_total: 'الإجمالي بالأسعار الأساسية',
+  change_amount: 'الباقي للعميل',
+  payment: 'بيانات الدفعة',
+  order: 'بيانات أمر الشراء',
+  cancelled_cash_amount: 'النقدية المستعادة عند الإلغاء',
+  cancelled_rounding_adjustment: 'فرق التقريب الملغي',
+  reapplied_supplier_credit: 'رصيد المورد الدائن المعاد استخدامه',
+  ordered_at: 'تاريخ اعتماد أمر الشراء',
+  ordered_by: 'رقم المستخدم الذي اعتمد الأمر',
+  received_at: 'تاريخ الاستلام',
+  received_by: 'رقم المستخدم المستلم',
+  cancelled_by: 'رقم المستخدم الذي ألغى العملية',
+  created_by_name: 'منشئ العملية',
+  current_product_name: 'اسم المنتج الحالي',
+  current_barcode: 'الباركود الحالي',
+  current_size: 'المقاس الحالي',
+  current_color: 'اللون الحالي',
 };
 
 const MONEY_KEYS = new Set([
@@ -522,10 +700,66 @@ const MONEY_KEYS = new Set([
   'closing_difference',
   'left_for_next_shift',
   'safe_transfer_amount',
-  'closing_variance_id',
-  'closed_by',
-  'closed_at',
-  'close_reason',
+  'paid',
+  'subtotal',
+  'discount_total',
+  'promotion_discount_value',
+  'exchange_discount_value',
+  'exchange_discount_delta',
+  'loyalty_discount_value',
+  'normal_discount_value',
+  'unit_price',
+  'line_total',
+  'buy_price',
+  'sell_price',
+  'discount_price',
+  'exact_total_amount',
+  'cash_amount',
+  'old_cash_amount',
+  'new_cash_amount',
+  'rounding_adjustment',
+  'reversed_rounding_adjustment',
+  'cash_refund_amount',
+  'credit_amount',
+  'overpayment_credit',
+  'remaining_overpayment_credit',
+  'balance',
+  'supplier_balance',
+  'reversed_cash',
+  'reversed_credit',
+  'restored_total',
+  'restored_debt',
+  'cash_restored',
+  'credit_limit',
+  'customer_balance_before',
+  'additional_debt',
+  'projected_debt',
+  'target_amount',
+  'day_cash_in',
+  'day_cash_out',
+  'system_closing_balance',
+  'counted_closing_balance',
+  'transfer_amount',
+  'opening_safe_transfer_amount',
+  'previous_opening_counted',
+  'corrected_opening_counted',
+  'previous_difference',
+  'new_difference',
+  'return_value',
+  'old_unit_price',
+  'new_unit_price',
+  'old_list_unit_price',
+  'new_list_unit_price',
+  'list_unit_price',
+  'product_discount_value',
+  'unit_cost',
+  'previous_buy_price',
+  'remaining_supplier_balance',
+  'sub_total',
+  'list_sub_total',
+  'change_amount',
+  'cancelled_cash_amount',
+  'cancelled_rounding_adjustment',
 ]);
 
 const STATUS_LABELS: Record<string, string> = {
@@ -541,6 +775,9 @@ const STATUS_LABELS: Record<string, string> = {
   closed: 'مغلق',
   pending: 'قيد المراجعة',
   resolved: 'تمت المعالجة',
+  draft: 'مسودة',
+  ordered: 'تم الاعتماد',
+  received: 'تم الاستلام',
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -565,6 +802,8 @@ const TYPE_LABELS: Record<string, string> = {
   amount: 'مبلغ ثابت',
 
   buy_x_get_y: 'اشتري وخد',
+  fixed_per_item: 'خصم مبلغ ثابت لكل قطعة',
+  fixed_invoice: 'خصم مبلغ ثابت على الفاتورة',
 };
 
 const SCOPE_LABELS: Record<string, string> = {
@@ -590,13 +829,114 @@ const SOURCE_LABELS: Record<string, string> = {
   shutdown: 'إغلاق البرنامج',
 };
 
-export function formatActivityDetails(value?: string | null) {
+const PRIVATE_DETAIL_KEYS = new Set([
+  'password',
+  'old_password',
+  'new_password',
+  'password_hash',
+  'password_salt',
+  'confirm_password',
+  'admin_password',
+  'recovery_code',
+  'activation_code',
+  'activation_token',
+  'private_key',
+  'access_token',
+  'refresh_token',
+  'secret',
+]);
+
+function getDetailLabel(key: string): string {
+  if (Object.prototype.hasOwnProperty.call(DETAIL_LABELS, key)) {
+    return DETAIL_LABELS[key];
+  }
+
+  if (isSelectiveBackupSection(key)) {
+    return SELECTIVE_BACKUP_SECTION_LABELS[key];
+  }
+
+  return 'حقل غير مترجم (' + key + ')';
+}
+
+function getDisplayValue(value: unknown): string {
+  if (value === null || value === undefined || value === '') {
+    return '—';
+  }
+
+  const text = String(value);
+
+  const permission = PERMISSION_DEFINITIONS.find((item) => item.key === text);
+
+  if (permission) {
+    return permission.label;
+  }
+
+  if (isSelectiveBackupSection(text)) {
+    return SELECTIVE_BACKUP_SECTION_LABELS[text];
+  }
+
+  return text;
+}
+
+function formatExpandedDetail(value: unknown, depth = 0): string {
+  const indent = '  '.repeat(depth);
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return indent + 'لا يوجد';
+    }
+
+    return value
+      .map((entry, index) => {
+        const label = indent + (index + 1) + '.';
+
+        if (entry && typeof entry === 'object') {
+          return label + '\n' + formatExpandedDetail(entry, depth + 1);
+        }
+
+        return label + ' ' + getDisplayValue(entry);
+      })
+      .join('\n');
+  }
+
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).filter(
+      ([key]) => !PRIVATE_DETAIL_KEYS.has(key.toLowerCase()),
+    );
+
+    return (
+      entries
+        .map(([key, entry]) => {
+          const label = indent + getDetailLabel(key);
+
+          if (entry && typeof entry === 'object') {
+            return label + ':\n' + formatExpandedDetail(entry, depth + 1);
+          }
+
+          if (entry === null || entry === undefined || entry === '') {
+            return label + ': —';
+          }
+
+          return label + ': ' + formatDetailValue(key, entry);
+        })
+        .join('\n') || indent + 'لا توجد تفاصيل إضافية مسجلة'
+    );
+  }
+
+  return indent + getDisplayValue(value);
+}
+
+export function formatActivityDetails(value?: string | null, expanded = false) {
   if (!value) {
     return '—';
   }
 
   try {
     const parsed = JSON.parse(value);
+
+    if (expanded) {
+      return formatExpandedDetail(parsed);
+    }
 
     if (Array.isArray(parsed)) {
       return `${parsed.length} عنصر`;
@@ -615,10 +955,14 @@ export function formatActivityDetails(value?: string | null) {
 function formatDetailObject(parsed: Record<string, unknown>) {
   const parts = Object.entries(parsed)
     .filter(
-      ([, value]) => value !== null && value !== undefined && value !== '',
+      ([key, value]) =>
+        !PRIVATE_DETAIL_KEYS.has(key.toLowerCase()) &&
+        value !== null &&
+        value !== undefined &&
+        value !== '',
     )
     .map(([key, value]) => {
-      const label = DETAIL_LABELS[key] || 'بيان إضافي';
+      const label = getDetailLabel(key);
 
       return `${label}: ${formatDetailValue(key, value)}`;
     });
@@ -639,8 +983,21 @@ function formatDetailValue(key: string, value: unknown): string {
     return value ? 'نعم' : 'لا';
   }
 
-  if (MONEY_KEYS.has(key)) {
+  if (
+    MONEY_KEYS.has(key) &&
+    (typeof value === 'number' || typeof value === 'string') &&
+    String(value).trim() !== '' &&
+    Number.isFinite(Number(value))
+  ) {
     return moneyValue(value);
+  }
+
+  if (key === 'ends_at' && typeof value === 'number') {
+    const date = new Date(value);
+
+    if (Number.isFinite(date.getTime())) {
+      return date.toLocaleString('ar-EG');
+    }
   }
 
   const text = String(value ?? '');
@@ -649,7 +1006,9 @@ function formatDetailValue(key: string, value: unknown): string {
     key === 'payment_method' ||
     key === 'from_account' ||
     key === 'to_account' ||
-    key === 'target_account'
+    key === 'target_account' ||
+    key === 'refund_payment_method' ||
+    key === 'reversal_account'
   ) {
     return getPaymentMethodLabel(text);
   }
@@ -687,11 +1046,11 @@ function formatDetailValue(key: string, value: unknown): string {
   }
 
   if (key === 'type') {
-    return TYPE_LABELS[text] || 'نوع آخر';
+    return TYPE_LABELS[text] || text;
   }
 
   if (key === 'scope_type') {
-    return SCOPE_LABELS[text] || 'نطاق آخر';
+    return SCOPE_LABELS[text] || text;
   }
 
   if (key === 'reason') {
@@ -699,7 +1058,7 @@ function formatDetailValue(key: string, value: unknown): string {
   }
 
   if (key === 'source') {
-    return SOURCE_LABELS[text] || 'مصدر آخر';
+    return SOURCE_LABELS[text] || text;
   }
 
   if (key === 'discount_type') {
@@ -712,6 +1071,29 @@ function formatDetailValue(key: string, value: unknown): string {
     }
   }
 
+  if (key === 'is_gift' || key === 'old_is_gift' || key === 'new_is_gift') {
+    if (text === '1') return 'نعم';
+    if (text === '0') return 'لا';
+  }
+
+  if (key === 'stage') {
+    if (text === 'opening') return 'الافتتاح';
+    if (text === 'closing') return 'الإغلاق';
+  }
+
+  if (key === 'kind') {
+    if (text === 'shortage') return 'عجز';
+    if (text === 'surplus') return 'زيادة';
+  }
+
+  if (key === 'method' && text === 'support_signed_recovery') {
+    return 'استرجاع بكود موقع من الدعم';
+  }
+
+  if (key === 'integrity' || key === 'safety_backup_integrity') {
+    if (text === 'ok') return 'سليم';
+  }
+
   if (key === 'theme') {
     if (text === 'dark') {
       return 'داكن';
@@ -722,7 +1104,12 @@ function formatDetailValue(key: string, value: unknown): string {
     }
   }
 
-  if (key === 'is_active' || key === 'enabled' || key.endsWith('_enabled')) {
+  if (
+    key === 'is_active' ||
+    key === 'enabled' ||
+    key === 'has_image' ||
+    key.endsWith('_enabled')
+  ) {
     if (text === '1') {
       return 'نعم';
     }
@@ -732,7 +1119,7 @@ function formatDetailValue(key: string, value: unknown): string {
     }
   }
 
-  return text;
+  return getDisplayValue(value);
 }
 
 function moneyValue(value: unknown) {

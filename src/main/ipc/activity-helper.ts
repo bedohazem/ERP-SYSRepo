@@ -116,3 +116,18 @@ export function runCriticalActionWithAudit<T>(
 
   return tx();
 }
+
+export function pickAuditFields(
+  value: unknown,
+  fields: readonly string[],
+): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object') {
+    return null;
+  }
+
+  const source = value as Record<string, unknown>;
+
+  return Object.fromEntries(
+    fields.map((field) => [field, source[field] ?? null]),
+  );
+}

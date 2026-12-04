@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron';
-import { runCriticalActionWithAudit } from './activity-helper';
+import { pickAuditFields, runCriticalActionWithAudit } from './activity-helper';
 import {
   createSupplier,
   deleteSupplier,
@@ -36,6 +36,15 @@ import {
   requirePositiveFinancialMoney,
 } from './input-validation';
 import { roundMoney } from '../../shared/money';
+
+const SUPPLIER_AUDIT_FIELDS = [
+  'name',
+  'phone',
+  'email',
+  'address',
+  'notes',
+  'credit_days',
+] as const;
 
 export function registerSuppliersIpc(): void {
   ipcMain.handle('suppliers:create-opening-balance', (event, input) => {
@@ -286,10 +295,19 @@ export function registerSuppliersIpc(): void {
       ),
     };
 
-    return runCriticalActionWithAudit(
-      () => updateSupplier(supplierInput),
+    let before: Record<string, unknown> | null = null;
 
-      () => ({
+    return runCriticalActionWithAudit(
+      () => {
+        before = pickAuditFields(
+          getSupplierById(supplierInput.id),
+          SUPPLIER_AUDIT_FIELDS,
+        );
+
+        return updateSupplier(supplierInput);
+      },
+
+      (supplier) => ({
         actor_id: actorId,
 
         action: 'supplier_updated',
@@ -300,8 +318,8 @@ export function registerSuppliersIpc(): void {
 
         details: {
           name: supplierInput.name,
-
-          phone: supplierInput.phone,
+          before,
+          after: pickAuditFields(supplier, SUPPLIER_AUDIT_FIELDS),
         },
       }),
     );

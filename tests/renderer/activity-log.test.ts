@@ -127,3 +127,86 @@ describe('activity log Arabic display', () => {
     expect(result).toContain('رقم الشفت');
   });
 });
+
+describe('activity log expanded details', () => {
+  it('shows actual payment allocations and items', () => {
+    const result = formatActivityDetails(
+      JSON.stringify({
+        allocations: [
+          { sale_id: 20, amount: 150 },
+          { sale_id: 21, amount: 50 },
+        ],
+        items: [{ product_name: 'منتج اختبار', quantity: 2, unit_price: 100 }],
+      }),
+      true,
+    );
+
+    expect(result).toContain('منتج اختبار');
+    expect(result).toContain('150 ج.م');
+    expect(result).toContain('50 ج.م');
+    expect(result).toContain('رقم فاتورة البيع: 20');
+    expect(result).toContain('الكمية: 2');
+  });
+
+  it('separates historical snapshots', () => {
+    const result = formatActivityDetails(
+      JSON.stringify({
+        before: { sale: { grand_total: 250 } },
+        after: { sale: { grand_total: 205 } },
+      }),
+      true,
+    );
+
+    expect(result).toContain('قبل التعديل');
+    expect(result).toContain('بعد التعديل');
+    expect(result).toContain('250 ج.م');
+    expect(result).toContain('205 ج.م');
+  });
+
+  it('does not format identifiers as money', () => {
+    const result = formatActivityDetails(
+      JSON.stringify({
+        closing_variance_id: 12,
+        closed_by: 5,
+        close_reason: 'إغلاق طارئ',
+        closing_difference: 50,
+      }),
+      true,
+    );
+
+    expect(result).not.toContain('12 ج.م');
+    expect(result).not.toContain('5 ج.م');
+    expect(result).toContain('إغلاق طارئ');
+    expect(result).toContain('50 ج.م');
+  });
+
+  it('preserves unknown details and historical source paths', () => {
+    const result = formatActivityDetails(
+      JSON.stringify({
+        extra_reference: 123,
+        source: 'backup.db',
+      }),
+      true,
+    );
+
+    expect(result).toContain('extra_reference');
+    expect(result).toContain('123');
+    expect(result).toContain('backup.db');
+  });
+
+  it('does not display password fields in either view', () => {
+    const input = JSON.stringify({
+      username: 'admin',
+      password: 'private-value',
+      before: { password_hash: 'private-hash' },
+    });
+
+    for (const expanded of [false, true]) {
+      const result = formatActivityDetails(input, expanded);
+
+      expect(result).not.toContain('private-value');
+      expect(result).not.toContain('private-hash');
+      expect(result).toContain('admin');
+    }
+  });
+});

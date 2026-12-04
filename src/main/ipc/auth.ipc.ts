@@ -21,6 +21,7 @@ import {
   updateUser,
   getEffectiveUserPermissions,
   getUserPermissionSettings,
+  getUserAuditSnapshot,
   setUserPermissions,
   upgradeUserPasswordHash,
 } from '../database/repositories/user.repo';
@@ -860,8 +861,13 @@ export function registerAuthIpc(): void {
             }),
       };
 
+      let before: ReturnType<typeof getUserAuditSnapshot> | null = null;
+
       const user = runCriticalActionWithAudit(
-        () => updateUser(userInput),
+        () => {
+          before = getUserAuditSnapshot(userInput.id);
+          return updateUser(userInput);
+        },
 
         (user) => ({
           actor_id: actorId,
@@ -880,6 +886,8 @@ export function registerAuthIpc(): void {
             role: user.role,
 
             is_active: user.is_active,
+            before,
+            after: getUserAuditSnapshot(user.id),
           },
         }),
       );
@@ -907,8 +915,13 @@ export function registerAuthIpc(): void {
 
         const activeFlag = requireBinaryFlag(isActive, 'حالة المستخدم');
 
+        let before: ReturnType<typeof getUserAuditSnapshot> | null = null;
+
         const user = runCriticalActionWithAudit(
-          () => setUserActive(targetUserId, activeFlag),
+          () => {
+            before = getUserAuditSnapshot(targetUserId);
+            return setUserActive(targetUserId, activeFlag);
+          },
 
           (user) => ({
             actor_id: actorId,
@@ -923,6 +936,8 @@ export function registerAuthIpc(): void {
               username: user.username,
 
               is_active: user.is_active,
+              before,
+              after: getUserAuditSnapshot(targetUserId),
             },
           }),
         );

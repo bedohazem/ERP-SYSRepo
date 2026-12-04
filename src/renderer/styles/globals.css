@@ -17299,3 +17299,38 @@ html[data-theme='light'] {
   fill: var(--erp-dropdown-arrow) !important;
   stroke: none;
 }
+
+/* Structured activity log details */
+
+.activity-details-text[data-expanded='true'] {
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  min-width: 0;
+  max-width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  color: var(--text);
+  text-align: right;
+  direction: rtl;
+  line-height: 1.9 !important;
+  font-size: 13px;
+}
+
+.activity-details-toggle[aria-expanded='true'] {
+  color: var(--accent) !important;
+  background: rgba(139, 92, 246, 0.12) !important;
+}
+
+html[data-theme='light'] .activity-details-toggle {
+  color: #1d4ed8 !important;
+}
+
+@media (max-width: 600px) {
+  .activity-details-text[data-expanded='true'] {
+    padding: 9px;
+    font-size: 12px;
+  }
+}

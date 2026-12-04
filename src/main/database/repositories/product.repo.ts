@@ -1409,3 +1409,67 @@ export function getCatalogVariantSnapshots(variantIds: number[]) {
     stock: number;
   }>;
 }
+
+export function getCatalogAuditSnapshot(
+  type: 'category' | 'product' | 'variant',
+  id: number,
+): Record<string, unknown> {
+  const db = getDb();
+
+  const queries = {
+    category: `
+      SELECT
+        id,
+        name,
+        description,
+        is_active
+      FROM categories
+      WHERE id = ?
+    `,
+
+    product: `
+      SELECT
+        p.id,
+        p.name,
+        p.category_id,
+        c.name AS category_name,
+        p.description,
+        p.is_active,
+        CASE
+          WHEN p.image_path IS NOT NULL AND p.image_path <> ''
+          THEN 1
+          ELSE 0
+        END AS has_image
+      FROM products p
+      LEFT JOIN categories c ON c.id = p.category_id
+      WHERE p.id = ?
+    `,
+
+    variant: `
+      SELECT
+        v.id,
+        v.product_id,
+        p.name AS product_name,
+        v.barcode,
+        v.size,
+        v.color,
+        v.buy_price,
+        v.sell_price,
+        v.discount_price,
+        v.min_stock,
+        v.is_active
+      FROM product_variants v
+      JOIN products p ON p.id = v.product_id
+      WHERE v.id = ?
+    `,
+  };
+
+  const row = db.prepare(queries[type]).get(id) as
+    Record<string, unknown> | undefined;
+
+  if (!row) {
+    throw new Error('Catalog audit snapshot not found.');
+  }
+
+  return row;
+}

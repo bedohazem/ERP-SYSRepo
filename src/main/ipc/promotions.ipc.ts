@@ -4,6 +4,7 @@ import {
   createPromotion,
   getActivePromotions,
   getPromotion,
+  getPromotionAuditSnapshot,
   listPromotions,
   togglePromotion,
   updatePromotion,
@@ -170,19 +171,7 @@ export function registerPromotionsIpc(): void {
 
           entity_id: result.promotionId,
 
-          details: {
-            name: promotion.name,
-
-            type: promotion.type,
-
-            value: promotion.value,
-
-            buy_qty: promotion.buy_qty,
-
-            free_qty: promotion.free_qty,
-
-            scope_type: promotion.scope_type,
-          },
+          details: getPromotionAuditSnapshot(result.promotionId),
         }),
       );
 
@@ -206,15 +195,18 @@ export function registerPromotionsIpc(): void {
 
       const promotion = normalizePromotionWriteInput(payload);
 
+      let before: ReturnType<typeof getPromotionAuditSnapshot> | null = null;
+
       const result = runCriticalActionWithAudit(
-        () =>
-          updatePromotion({
+        () => {
+          before = getPromotionAuditSnapshot(promotionId);
+
+          return updatePromotion({
             id: promotionId,
-
             ...promotion,
-
             actor_id: actorId,
-          }),
+          });
+        },
 
         () => ({
           actor_id: actorId,
@@ -227,16 +219,8 @@ export function registerPromotionsIpc(): void {
 
           details: {
             name: promotion.name,
-
-            type: promotion.type,
-
-            value: promotion.value,
-
-            buy_qty: promotion.buy_qty,
-
-            free_qty: promotion.free_qty,
-
-            scope_type: promotion.scope_type,
+            before,
+            after: getPromotionAuditSnapshot(promotionId),
           },
         }),
       );
@@ -261,8 +245,14 @@ export function registerPromotionsIpc(): void {
 
       const isActive = requireBinaryFlag(payload.is_active, 'حالة العرض');
 
+      let before: ReturnType<typeof getPromotionAuditSnapshot> | null = null;
+
       const result = runCriticalActionWithAudit(
-        () => togglePromotion(promotionId, isActive),
+        () => {
+          before = getPromotionAuditSnapshot(promotionId);
+
+          return togglePromotion(promotionId, isActive);
+        },
 
         () => ({
           actor_id: actorId,
@@ -275,6 +265,8 @@ export function registerPromotionsIpc(): void {
 
           details: {
             is_active: isActive,
+            before,
+            after: getPromotionAuditSnapshot(promotionId),
           },
         }),
       );

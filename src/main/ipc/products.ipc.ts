@@ -22,6 +22,7 @@ import {
   updateCategory,
   listProductsPage,
   getCatalogVariantSnapshots,
+  getCatalogAuditSnapshot,
   toggleCategoryActive,
 } from '../database/repositories/product.repo';
 import { userHasPermission } from '../database/repositories/user.repo';
@@ -257,8 +258,14 @@ export function registerProductsIpc(): void {
         ),
       };
 
+      let before: Record<string, unknown> | null = null;
+
       return runCatalogMutationWithAudit(
-        () => updateCategory(input),
+        () => {
+          before = getCatalogAuditSnapshot('category', input.id);
+
+          return updateCategory(input);
+        },
 
         () => ({
           actor_id: actorId,
@@ -271,6 +278,8 @@ export function registerProductsIpc(): void {
 
           details: {
             name: input.name,
+            before,
+            after: getCatalogAuditSnapshot('category', input.id),
           },
         }),
       );
@@ -557,8 +566,22 @@ export function registerProductsIpc(): void {
         variants,
       };
 
+      let before: Record<string, unknown> | null = null;
+
+      const variantSnapshots = new Map<number, Record<string, unknown>>();
+
       return runCatalogMutationWithAudit(
-        () => updateProduct(input),
+        () => {
+          before = getCatalogAuditSnapshot('product', input.id);
+
+          for (const variant of variants ?? []) {
+            const id = Number(variant.id);
+
+            variantSnapshots.set(id, getCatalogAuditSnapshot('variant', id));
+          }
+
+          return updateProduct(input);
+        },
 
         () => {
           const logs: ActionLogInput[] = [
@@ -575,6 +598,8 @@ export function registerProductsIpc(): void {
                 name: input.name,
 
                 category_id: input.category_id,
+                before,
+                after: getCatalogAuditSnapshot('product', input.id),
 
                 variants_count: Array.isArray(input.variants)
                   ? input.variants.length
@@ -597,18 +622,9 @@ export function registerProductsIpc(): void {
 
               details: {
                 product_id: input.id,
-
                 barcode: variant.barcode,
-                size: variant.size,
-                color: variant.color,
-
-                buy_price: variant.buy_price,
-
-                sell_price: variant.sell_price,
-
-                discount_price: variant.discount_price ?? null,
-
-                min_stock: variant.min_stock,
+                before: variantSnapshots.get(Number(variant.id)),
+                after: getCatalogAuditSnapshot('variant', Number(variant.id)),
               },
             });
           }
@@ -633,8 +649,14 @@ export function registerProductsIpc(): void {
         withId: true,
       });
 
+      let before: Record<string, unknown> | null = null;
+
       return runCatalogMutationWithAudit(
-        () => updateVariant(input),
+        () => {
+          before = getCatalogAuditSnapshot('variant', input.id);
+
+          return updateVariant(input);
+        },
 
         () => ({
           actor_id: actorId,
@@ -647,16 +669,8 @@ export function registerProductsIpc(): void {
 
           details: {
             barcode: input.barcode,
-            size: input.size,
-            color: input.color,
-
-            buy_price: input.buy_price,
-
-            sell_price: input.sell_price,
-
-            discount_price: input.discount_price ?? null,
-
-            min_stock: input.min_stock,
+            before,
+            after: getCatalogAuditSnapshot('variant', input.id),
           },
         }),
       );

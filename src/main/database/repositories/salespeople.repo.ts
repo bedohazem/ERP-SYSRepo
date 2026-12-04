@@ -835,3 +835,45 @@ export function getOrCreateSalespersonForUser(
 
   return salesperson;
 }
+
+export function getSalespersonAuditSnapshot(id: number) {
+  const salesperson = getSalespersonById(id);
+
+  if (!salesperson) {
+    throw new Error('Salesperson audit snapshot not found.');
+  }
+
+  return {
+    id: salesperson.id,
+    user_id: salesperson.user_id,
+    name: salesperson.name,
+    is_active: salesperson.is_active,
+  };
+}
+
+export function getSalespersonTargetAuditSnapshot(
+  salespersonId: number,
+  monthInput: string,
+) {
+  const month = normalizeTargetMonth(monthInput);
+
+  const salesperson = getSalespersonAuditSnapshot(salespersonId);
+
+  const row = getDb()
+    .prepare(
+      `
+    SELECT target_amount
+    FROM salesperson_targets
+    WHERE salesperson_id = ?
+      AND month = ?
+  `,
+    )
+    .get(salespersonId, month) as { target_amount: number } | undefined;
+
+  return {
+    salesperson_id: salespersonId,
+    salesperson_name: salesperson.name,
+    month,
+    target_amount: row?.target_amount ?? null,
+  };
+}

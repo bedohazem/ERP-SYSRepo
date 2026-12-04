@@ -682,3 +682,20 @@ export function upgradeUserPasswordHash(
     userId,
   );
 }
+
+export function getUserAuditSnapshot(userId: number) {
+  const user = getUserByIdInternal(userId);
+
+  if (!user) {
+    throw new Error('User audit snapshot not found.');
+  }
+
+  return {
+    id: user.id,
+    name: user.name,
+    username: user.username,
+    role: user.role,
+    is_active: user.is_active,
+    effective_permissions: getEffectiveUserPermissions(user.id).sort(),
+  };
+}

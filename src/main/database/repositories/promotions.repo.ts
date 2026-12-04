@@ -983,3 +983,53 @@ export function togglePromotion(promotionId: number, isActive: number) {
 
   return tx();
 }
+
+export function getPromotionAuditSnapshot(id: number) {
+  const db = getDb();
+
+  const promotion = db
+    .prepare(
+      `
+    SELECT
+      pr.id,
+      pr.name,
+      pr.type,
+      pr.value,
+      pr.buy_qty,
+      pr.free_qty,
+      pr.scope_type,
+      pr.category_id,
+      c.name AS category_name,
+      pr.duration_hours,
+      pr.ends_at,
+      pr.is_active
+    FROM promotions pr
+    LEFT JOIN categories c ON c.id = pr.category_id
+    WHERE pr.id = ?
+  `,
+    )
+    .get(id) as Record<string, unknown> | undefined;
+
+  if (!promotion) {
+    throw new Error('Promotion audit snapshot not found.');
+  }
+
+  const products = db
+    .prepare(
+      `
+    SELECT
+      pp.product_id,
+      p.name AS product_name
+    FROM promotion_products pp
+    LEFT JOIN products p ON p.id = pp.product_id
+    WHERE pp.promotion_id = ?
+    ORDER BY pp.product_id ASC
+  `,
+    )
+    .all(id);
+
+  return {
+    ...promotion,
+    products,
+  };
+}
