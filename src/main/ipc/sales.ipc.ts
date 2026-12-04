@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron';
 import {
   getSaleAuditItems,
+  getSaleAuditIdentity,
   getSaleAuditPayments,
   getReturnAuditItems,
   getReturnAuditPaymentMethod,
@@ -881,8 +882,7 @@ export function registerSalesIpc(): void {
           loyalty_discount_value: result.loyalty_discount_value,
           promotion_discount_value: result.promotion_discount_value,
           promotion_name: result.promotion_name,
-          customer_id: input?.customer_id ?? null,
-          salesperson_id: input?.salesperson_id ?? null,
+          ...getSaleAuditIdentity(result.saleId),
           grand_total: result.grand_total ?? input?.grand_total,
 
           paid: result.paid_amount,

@@ -658,6 +658,15 @@ const DETAIL_LABELS: Record<string, string> = {
   current_barcode: 'الباركود الحالي',
   current_size: 'المقاس الحالي',
   current_color: 'اللون الحالي',
+  preserved_admin: 'حساب المدير المحتفظ به',
+  source_size: 'حجم الملف الأصلي بالبايت',
+  current_buy_price: 'سعر الشراء الحالي',
+  current_inventory_value: 'قيمة المخزون الحالية',
+  inventory_cost: 'تكلفة المخزون',
+  cost_adjustment: 'تسوية التكلفة',
+  cost_value: 'قيمة التكلفة',
+  old_cost_value: 'قيمة التكلفة السابقة',
+  new_cost_value: 'قيمة التكلفة الجديدة',
 };
 
 const MONEY_KEYS = new Set([
@@ -917,7 +926,11 @@ function formatExpandedDetail(value: unknown, depth = 0): string {
             return label + ': —';
           }
 
-          return label + ': ' + formatDetailValue(key, entry);
+          return (
+            label +
+            ': ' +
+            formatDetailValue(key, entry, value as Record<string, unknown>)
+          );
         })
         .join('\n') || indent + 'لا توجد تفاصيل إضافية مسجلة'
     );
@@ -964,13 +977,44 @@ function formatDetailObject(parsed: Record<string, unknown>) {
     .map(([key, value]) => {
       const label = getDetailLabel(key);
 
-      return `${label}: ${formatDetailValue(key, value)}`;
+      return `${label}: ${formatDetailValue(key, value, parsed)}`;
     });
 
   return parts.join(' • ') || '—';
 }
 
-function formatDetailValue(key: string, value: unknown): string {
+function formatDetailValue(
+  key: string,
+  value: unknown,
+  context?: Record<string, unknown>,
+): string {
+  const discountKind =
+    key === 'value'
+      ? context?.type
+      : key === 'discount_input'
+        ? context?.discount_type
+        : undefined;
+
+  if (
+    discountKind &&
+    (typeof value === 'number' || typeof value === 'string') &&
+    String(value).trim() !== '' &&
+    Number.isFinite(Number(value))
+  ) {
+    if (discountKind === 'percent' || discountKind === 'percentage') {
+      return String(Number(value)) + '%';
+    }
+
+    if (
+      discountKind === 'amount' ||
+      discountKind === 'fixed' ||
+      discountKind === 'fixed_per_item' ||
+      discountKind === 'fixed_invoice'
+    ) {
+      return moneyValue(value);
+    }
+  }
+
   if (Array.isArray(value)) {
     return value.length > 0 ? `${value.length} عنصر` : 'لا يوجد';
   }

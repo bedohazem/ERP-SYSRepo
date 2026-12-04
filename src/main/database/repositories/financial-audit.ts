@@ -302,3 +302,28 @@ export function getSupplierPaymentAuditSnapshot(batchId: number) {
     allocations,
   };
 }
+
+export function getSaleAuditIdentity(saleId: number) {
+  const row = getDb()
+    .prepare(
+      `
+    SELECT
+      s.customer_id,
+      c.name AS customer_name,
+      s.salesperson_id,
+      s.salesperson_name,
+      u.name AS cashier_name
+    FROM sales s
+    LEFT JOIN customers c ON c.id = s.customer_id
+    LEFT JOIN users u ON u.id = s.user_id
+    WHERE s.id = ?
+  `,
+    )
+    .get(saleId) as Record<string, unknown> | undefined;
+
+  if (!row) {
+    throw new Error('Sale audit identity not found.');
+  }
+
+  return row;
+}

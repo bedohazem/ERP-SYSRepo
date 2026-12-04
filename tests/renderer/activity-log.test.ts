@@ -210,3 +210,37 @@ describe('activity log expanded details', () => {
     }
   });
 });
+
+describe('activity discount formatting', () => {
+  it('distinguishes percentage and monetary promotion values', () => {
+    const input = JSON.stringify({
+      before: {
+        type: 'percent',
+        value: 10,
+      },
+      after: {
+        type: 'fixed_per_item',
+        value: 25,
+      },
+    });
+
+    for (const expanded of [false, true]) {
+      const result = formatActivityDetails(input, expanded);
+
+      expect(result).toContain('10%');
+      expect(result).toContain('25 ج.م');
+    }
+  });
+
+  it('formats exchange discount input according to its type', () => {
+    const result = formatActivityDetails(
+      JSON.stringify({
+        discount_type: 'percent',
+        discount_input: 15,
+      }),
+      true,
+    );
+
+    expect(result).toContain('15%');
+  });
+});

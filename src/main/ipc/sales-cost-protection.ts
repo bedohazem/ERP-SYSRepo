@@ -7,6 +7,18 @@ const SALES_COST_FIELDS = new Set([
   'new_unit_cost',
   'original_unit_cost',
   'current_unit_cost',
+  'previous_buy_price',
+  'current_buy_price',
+  'current_inventory_value',
+  'inventory_value',
+  'inventory_cost',
+  'cost_adjustment',
+  'cost_value',
+  'old_cost_value',
+  'new_cost_value',
+  'original_cost_value',
+  'current_cost_value',
+  'buy_difference_value',
 ]);
 
 const SALES_COST_JSON_FIELDS = new Set([

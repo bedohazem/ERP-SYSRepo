@@ -38,6 +38,7 @@ import { registerPurchasesIpc } from '../../src/main/ipc/purchases.ipc';
 
 import { registerLiabilitiesIpc } from '../../src/main/ipc/liabilities.ipc';
 import { registerSalesIpc } from '../../src/main/ipc/sales.ipc';
+import { protectSalesCostData } from '../../src/main/ipc/sales-cost-protection';
 import { registerExpenseIpc } from '../../src/main/ipc/expense.ipc';
 import { registerPromotionsIpc } from '../../src/main/ipc/promotions.ipc';
 import { registerSettingsIpc } from '../../src/main/ipc/settings.ipc';
@@ -2472,6 +2473,23 @@ describe('domain IPC session scope', () => {
 
     expect(createdAudit).toBeTruthy();
 
+    const savedSeller = getDb()
+      .prepare(
+        'SELECT salesperson_id, salesperson_name FROM sales WHERE id = ?',
+      )
+      .get(saleId) as {
+      salesperson_id: number;
+      salesperson_name: string;
+    };
+
+    expect(savedSeller.salesperson_id).toBeGreaterThan(0);
+    expect(createdAudit.details.salesperson_id).toBe(
+      savedSeller.salesperson_id,
+    );
+    expect(createdAudit.details.salesperson_name).toBe(
+      savedSeller.salesperson_name,
+    );
+
     expect(createdAudit.details.items).toHaveLength(1);
 
     expect(Number(createdAudit.details.items[0].quantity)).toBe(1);
@@ -2659,6 +2677,36 @@ describe('domain IPC session scope', () => {
     expect(getEffectiveUserPermissions(auditReviewer.id)).not.toContain(
       'costs.view',
     );
+
+    const costSnapshot = {
+      items: [
+        {
+          unit_cost: 40,
+          previous_buy_price: 35,
+          current_buy_price: 50,
+          current_inventory_value: 500,
+          old_cost_value: 40,
+          new_cost_value: 50,
+          quantity: 2,
+        },
+      ],
+    };
+
+    const protectedSnapshot = protectSalesCostData(auditReviewer, costSnapshot);
+
+    expect(protectedSnapshot.items[0]).toEqual({
+      unit_cost: 0,
+      previous_buy_price: 0,
+      current_buy_price: 0,
+      current_inventory_value: 0,
+      old_cost_value: 0,
+      new_cost_value: 0,
+      quantity: 2,
+    });
+
+    expect(protectSalesCostData(admin, costSnapshot)).toEqual(costSnapshot);
+
+    expect(costSnapshot.items[0].previous_buy_price).toBe(35);
 
     const reviewerClient = makeClient();
 
