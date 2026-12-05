@@ -2337,6 +2337,17 @@ declare global {
         filePath?: string;
       }>;
 
+      getReceiptPrintOptions: (
+        input: import('../shared/tracked-receipt-print').ReceiptTarget,
+      ) => Promise<
+        import('../shared/tracked-receipt-print').ReceiptPrintOptions
+      >;
+      printReceiptCopies: (
+        input: import('../shared/tracked-receipt-print').ReceiptPrintRequest,
+      ) => Promise<
+        import('../shared/tracked-receipt-print').ReceiptPrintResult
+      >;
+
       printHtmlSilent: (input: {
         html: string;
         sale_id?: number;

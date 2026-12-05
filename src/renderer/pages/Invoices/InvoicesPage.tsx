@@ -12,6 +12,7 @@ import {
 import { hasUserPermission } from '../../utils/permissions';
 import { printSaleReceiptHtml } from '../../utils/receiptPrint';
 import { printSaleExchangeReceiptHtml } from '../../utils/exchangeReceiptPrint';
+import { printSaleReturnReceiptHtml } from '../../utils/returnReceiptPrint';
 import FinancialCancelModal from '../../components/FinancialCancelModal';
 import SaleExchangeModal from '../../components/SaleExchangeModal';
 import { scrollPaginationToTableTop } from '../../components/PaginationBar';
@@ -759,6 +760,21 @@ export default function InvoicesPage() {
       setPrintHistorySaleId(null);
     } finally {
       setPrintHistoryLoading(false);
+    }
+  }
+
+  async function printReturnById(ret: ReturnRow) {
+    try {
+      const result = await printSaleReturnReceiptHtml(
+        ret.original_sale_id,
+        ret.id,
+      );
+      if (!result.ok && !result.canceled)
+        setMessage(result.message || 'تعذر طباعة إيصال المرتجع');
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : 'تعذر طباعة إيصال المرتجع',
+      );
     }
   }
 
@@ -2852,6 +2868,14 @@ export default function InvoicesPage() {
                         style={smallButtonStyle}
                       >
                         عرض الفاتورة
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void printReturnById(ret)}
+                        style={smallButtonStyle}
+                      >
+                        طباعة إيصال المرتجع
                       </button>
 
                       <button

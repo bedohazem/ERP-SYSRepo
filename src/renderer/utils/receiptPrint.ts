@@ -1,5 +1,10 @@
 import QRCode from 'qrcode';
 import {
+  printTrackedReceipt,
+  trackedReceiptPaperWidth,
+} from './tracked-receipt-dialog';
+import { SALE_RECEIPT_COPY_MARKER } from '../../shared/sale-print-copy';
+import {
   getPaymentMethodLabel,
   getPaymentMethodShortLabel,
 } from './payment-method';
@@ -1266,6 +1271,17 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
             text-align: center;
           }
 
+        
+          .receipt-copy-number {
+            display: block;
+            text-align: center;
+            direction: rtl;
+            font-size: 1rem;
+            font-weight: 900;
+            line-height: 1.3;
+            margin: 0 0 4px;
+          }
+
         </style>
 
       </head>
@@ -1275,6 +1291,8 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
         <div class="receipt">
 
         <div class="header">
+
+          ${SALE_RECEIPT_COPY_MARKER}
 
           <div class="store-main-row">
 
@@ -1670,61 +1688,38 @@ export async function printSaleReceiptHtml(options: {
   onBlocked?: () => void;
   onError?: (message: string) => void;
 }) {
-  const storeInfo = await loadReceiptStoreInfo();
-  const printSettings = await loadReceiptPrintSettings();
-  const qrDataUrl = await buildReceiptQrDataUrl(storeInfo);
-  const saleId = Number(options.receipt.sale.id);
-
-  const html = buildSaleReceiptHtml(
-    options.receipt,
-    options.returnHistory || [],
-    storeInfo,
-    qrDataUrl,
-    printSettings,
-  );
-
-  if (printSettings.receipt_silent_print) {
-    try {
-      const result = await window.api.printHtmlSilent({
-        html,
-        sale_id: saleId,
-        print_source: options.printSource,
-      });
-
-      if (result?.log_failed) {
-        options.onError?.(
-          result.message || 'تعذر تسجيل عملية الطباعة في السجل',
-        );
-      }
-
-      if (!result?.ok) {
-        options.onError?.(result?.message || 'فشل تنفيذ الطباعة الصامتة');
-
-        return false;
-      }
-
-      return true;
-    } catch (error) {
-      console.error('Silent receipt print failed:', error);
-
-      options.onError?.(
-        error instanceof Error ? error.message : 'فشل تنفيذ الطباعة الصامتة',
-      );
-
-      return false;
+  try {
+    const storeInfo = await loadReceiptStoreInfo();
+    const printSettings = await loadReceiptPrintSettings();
+    const qrDataUrl = await buildReceiptQrDataUrl(storeInfo);
+    const html = buildSaleReceiptHtml(
+      options.receipt,
+      options.returnHistory || [],
+      storeInfo,
+      qrDataUrl,
+      printSettings,
+    );
+    const result = await printTrackedReceipt({
+      kind: 'sale',
+      id: Number(options.receipt.sale.id),
+      html,
+      silent: printSettings.receipt_silent_print,
+      source: options.printSource,
+      paperWidth: trackedReceiptPaperWidth(printSettings),
+    });
+    if (result.canceled) return true;
+    if (!result.ok) {
+      if (options.onError)
+        options.onError(result.message || 'تعذر طباعة الفاتورة');
+      else options.onBlocked?.();
     }
+    return result.ok;
+  } catch (error) {
+    if (options.onError)
+      options.onError(
+        error instanceof Error ? error.message : 'تعذر طباعة الفاتورة',
+      );
+    else options.onBlocked?.();
+    return false;
   }
-
-  const opened = await openReceiptPrintWindow(
-    html,
-    saleId,
-    options.onError,
-    options.printSource,
-  );
-
-  if (!opened) {
-    options.onBlocked?.();
-  }
-
-  return opened;
 }

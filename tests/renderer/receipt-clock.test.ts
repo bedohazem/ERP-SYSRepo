@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+
+import {
+  SALE_RECEIPT_COPY_MARKER,
+  stampSaleReceiptCopyNumber,
+} from '../../src/shared/sale-print-copy';
 import { getStoredShiftCloseReceiptData } from '../../src/renderer/utils/shiftReceiptPrint';
 import { buildSaleExchangeReceiptHtml } from '../../src/renderer/utils/exchangeReceiptPrint';
 
@@ -417,5 +422,66 @@ describe('receipt settlement and original change', () => {
     expect(paid).toMatch(/<strong>\s*220\s*ج\.م/);
     expect(html).toContain('المديونية');
     expect(html).not.toContain('الباقي عند البيع');
+  });
+});
+
+describe('sale receipt copy numbering', () => {
+  function buildReceipt() {
+    return buildSaleReceiptHtml(
+      {
+        sale: {
+          id: 2008,
+          grand_total: 250,
+          remaining_amount: 0,
+          payment_method: 'cash',
+        },
+        items: [],
+      },
+      [],
+      {
+        app_name: 'Preview Store',
+      },
+    );
+  }
+
+  it('keeps the original receipt without a copy number', () => {
+    const html = stampSaleReceiptCopyNumber(buildReceipt(), 0);
+
+    expect(html).not.toContain('نسخة:');
+    expect(html).not.toContain(SALE_RECEIPT_COPY_MARKER);
+    expect(html).toContain('Preview Store');
+  });
+
+  it('shows copy numbers starting from the second print', () => {
+    for (const count of [1, 2, 3, 9, 99]) {
+      const html = stampSaleReceiptCopyNumber(buildReceipt(), count);
+
+      expect(html).toContain('نسخة: ' + String(count + 1));
+
+      expect(html).not.toContain(SALE_RECEIPT_COPY_MARKER);
+    }
+  });
+
+  it('places the copy number above the store header', () => {
+    const html = stampSaleReceiptCopyNumber(buildReceipt(), 1);
+
+    const copyIndex = html.indexOf('<div class="receipt-copy-number">');
+
+    const storeIndex = html.indexOf('<div class="store-main-row">');
+
+    expect(copyIndex).toBeGreaterThan(-1);
+    expect(copyIndex).toBeLessThan(storeIndex);
+  });
+
+  it('does not number unrelated print documents', () => {
+    const html = '<html><body>Other receipt</body></html>';
+
+    expect(stampSaleReceiptCopyNumber(html, 5)).toBe(html);
+  });
+
+  it('rejects invalid print counters', () => {
+    for (const count of [-1, NaN, 1.5]) {
+      expect(() => stampSaleReceiptCopyNumber(buildReceipt(), count)).toThrow();
+    }
   });
 });

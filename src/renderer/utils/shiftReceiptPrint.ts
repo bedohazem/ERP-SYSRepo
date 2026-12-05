@@ -9,6 +9,10 @@ import {
   type ReceiptPrintSettings,
   type StoreReceiptInfo,
 } from './receiptPrint';
+import {
+  printTrackedReceipt,
+  trackedReceiptPaperWidth,
+} from './tracked-receipt-dialog';
 
 export type ShiftCloseReceiptData = {
   shift_id: number;
@@ -839,59 +843,16 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
 export async function printShiftCloseReceipt(
   data: ShiftCloseReceiptData,
 ): Promise<ShiftReceiptPrintResult> {
-  const storeInfo = await loadReceiptStoreInfo();
-
-  const printSettings = await loadReceiptPrintSettings();
-
-  const html = buildShiftCloseReceiptHtml(data, storeInfo, printSettings);
-
-  if (printSettings.receipt_silent_print) {
-    try {
-      const result = await window.api.printHtmlSilent({
-        html,
-      });
-
-      if (!result?.ok) {
-        return {
-          ok: false,
-
-          message: result?.message || 'تعذر طباعة إيصال الشفت',
-        };
-      }
-
-      return {
-        ok: true,
-      };
-    } catch (error) {
-      return {
-        ok: false,
-
-        message:
-          error instanceof Error ? error.message : 'تعذر طباعة إيصال الشفت',
-      };
-    }
-  }
-
   try {
-    const result = await window.api.printHtmlWithDialog({
-      html,
-      previewHeight: 700,
-      previewWidth: 420,
+    const storeInfo = await loadReceiptStoreInfo();
+    const printSettings = await loadReceiptPrintSettings();
+    return await printTrackedReceipt({
+      kind: 'shift',
+      id: Number(data.shift_id),
+      html: buildShiftCloseReceiptHtml(data, storeInfo, printSettings),
+      silent: printSettings.receipt_silent_print,
+      paperWidth: trackedReceiptPaperWidth(printSettings),
     });
-
-    if (result?.canceled) {
-      return {
-        ok: false,
-        canceled: true,
-      };
-    }
-
-    return {
-      ok: Boolean(result?.ok),
-      message: result?.ok
-        ? undefined
-        : result?.message || 'تعذر طباعة إيصال الشفت',
-    };
   } catch (error) {
     return {
       ok: false,

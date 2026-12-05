@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { registerTrackedReceiptPrintIpc } from './tracked-receipt-print.ipc';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,10 +25,31 @@ import {
 } from './input-validation';
 import {
   assertSalePrintTarget,
+  getSalePrintHistory,
   recordSalePrint,
 } from '../database/repositories/sale-print.repo';
 
+import {
+  SALE_RECEIPT_COPY_MARKER,
+  stampSaleReceiptCopyNumber,
+} from '../../shared/sale-print-copy';
+
 let dialogPrintInProgress = false;
+
+const salePrintInProgress = new Set<number>();
+
+function prepareSaleReceiptPrintHtml(
+  html: string,
+  saleId: number | null,
+): string {
+  if (saleId === null || !html.includes(SALE_RECEIPT_COPY_MARKER)) {
+    return html;
+  }
+
+  const previousPrintCount = getSalePrintHistory(saleId).length;
+
+  return stampSaleReceiptCopyNumber(html, previousPrintCount);
+}
 const SALE_PRINT_SOURCES = ['sale', 'history'] as const;
 const PRINT_CSP = [
   "default-src 'none'",
@@ -84,6 +106,7 @@ function normalizePrintHtmlInput(input: unknown, label: string) {
 }
 
 export function registerPrintIpc(): void {
+  registerTrackedReceiptPrintIpc(hardenPrintHtml);
   ipcMain.handle('print:save-pdf', async (event, input: unknown) => {
     /*
      * Export PDF مستخدم حاليًا في
@@ -352,10 +375,19 @@ export function registerPrintIpc(): void {
     if (saleId !== null) {
       requirePermission(event, 'sales.history');
       assertSalePrintTarget(saleId);
+      throw new Error('استخدم مسار طباعة الإيصالات المرقمة');
     }
 
     if (!html) {
       throw new Error('لا يوجد محتوى للطباعة');
+    }
+
+    if (saleId !== null && salePrintInProgress.has(saleId)) {
+      return {
+        ok: false,
+        busy: true,
+        message: 'جاري طباعة هذه الفاتورة بالفعل',
+      };
     }
 
     const printWindow = new BrowserWindow({
@@ -374,13 +406,19 @@ export function registerPrintIpc(): void {
     hardenAuxiliaryWindow(printWindow);
     let tempHtmlPath = '';
 
+    if (saleId !== null) {
+      salePrintInProgress.add(saleId);
+    }
+
     try {
       tempHtmlPath = path.join(
         os.tmpdir(),
         `erp-silent-print-${Date.now()}.html`,
       );
 
-      await fs.writeFile(tempHtmlPath, hardenPrintHtml(html), 'utf8');
+      const preparedHtml = prepareSaleReceiptPrintHtml(html, saleId);
+
+      await fs.writeFile(tempHtmlPath, hardenPrintHtml(preparedHtml), 'utf8');
 
       await printWindow.loadFile(tempHtmlPath);
 
@@ -441,6 +479,10 @@ export function registerPrintIpc(): void {
           error instanceof Error ? error.message : 'فشل تنفيذ الطباعة الصامتة',
       };
     } finally {
+      if (saleId !== null) {
+        salePrintInProgress.delete(saleId);
+      }
+
       printWindow.destroy();
 
       if (tempHtmlPath) {
@@ -470,6 +512,7 @@ export function registerPrintIpc(): void {
     if (saleId !== null) {
       requirePermission(event, 'sales.history');
       assertSalePrintTarget(saleId);
+      throw new Error('استخدم مسار طباعة الإيصالات المرقمة');
     }
 
     const previewWidth = clampWindowDimension(
@@ -499,6 +542,14 @@ export function registerPrintIpc(): void {
         'إبقاء معاينة الطباعة مفتوحة',
       ) ?? false;
 
+    if (saleId !== null && salePrintInProgress.has(saleId)) {
+      return {
+        ok: false,
+        busy: true,
+        message: 'جاري طباعة هذه الفاتورة بالفعل',
+      };
+    }
+
     if (dialogPrintInProgress) {
       return {
         ok: false,
@@ -513,6 +564,10 @@ export function registerPrintIpc(): void {
 
     let printWindow: BrowserWindow | null = null;
     let tempHtmlPath = '';
+
+    if (saleId !== null) {
+      salePrintInProgress.add(saleId);
+    }
 
     try {
       const activePrintWindow = new BrowserWindow({
@@ -543,7 +598,9 @@ export function registerPrintIpc(): void {
         `erp-dialog-print-${Date.now()}.html`,
       );
 
-      await fs.writeFile(tempHtmlPath, hardenPrintHtml(html), 'utf8');
+      const preparedHtml = prepareSaleReceiptPrintHtml(html, saleId);
+
+      await fs.writeFile(tempHtmlPath, hardenPrintHtml(preparedHtml), 'utf8');
 
       await activePrintWindow.loadFile(tempHtmlPath);
 
@@ -631,6 +688,10 @@ export function registerPrintIpc(): void {
           error instanceof Error ? error.message : 'تعذر فتح نافذة الطباعة',
       };
     } finally {
+      if (saleId !== null) {
+        salePrintInProgress.delete(saleId);
+      }
+
       if (printWindow && !printWindow.isDestroyed()) {
         printWindow.destroy();
       }

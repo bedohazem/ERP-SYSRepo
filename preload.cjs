@@ -440,6 +440,8 @@ contextBridge.exposeInMainWorld('api', {
   saveReportPdfFromHtml: (input) => invokeMain('print:save-report-pdf', input),
 
   saveReportCsvText: (input) => invokeMain('print:save-report-csv', input),
+  getReceiptPrintOptions: (input) => invokeMain('print:receipt-options', input),
+  printReceiptCopies: (input) => invokeMain('print:receipt-copies', input),
   printHtmlSilent: (input) => invokeMain('print:silent-html', input),
 
   printHtmlWithDialog: (input) => invokeMain('print:dialog-html', input),

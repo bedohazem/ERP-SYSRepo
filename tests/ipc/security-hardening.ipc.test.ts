@@ -619,6 +619,22 @@ describe('IPC security hardening', () => {
     ).rejects.toThrow();
   });
 
+  it('requires authentication for tracked receipt options and printing', async () => {
+    const { event } = makeClient();
+    await expect(
+      invoke(event, 'print:receipt-options', { kind: 'sale', id: 1 }),
+    ).rejects.toThrow();
+    await expect(
+      invoke(event, 'print:receipt-copies', {
+        kind: 'sale',
+        id: 1,
+        html: '<html></html>',
+        copies: 2,
+        interactive: true,
+      }),
+    ).rejects.toThrow();
+  });
+
   it('keeps admin cash-flow alerts true admin only', async () => {
     const cashier = createUser(
       'Cash Flow Cashier',

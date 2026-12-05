@@ -7,12 +7,15 @@ import {
   loadReceiptPrintSettings,
   loadReceiptStoreInfo,
   money,
-  openReceiptPrintWindow,
   type ReceiptPrintSettings,
   type StoreReceiptInfo,
 } from './receiptPrint';
 
 import { getPaymentMethodShortLabel } from './payment-method';
+import {
+  printTrackedReceipt,
+  trackedReceiptPaperWidth,
+} from './tracked-receipt-dialog';
 
 export function buildSaleExchangeReceiptHtml(
   exchange: any,
@@ -746,54 +749,40 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
 
 export async function printSaleExchangeReceiptHtml(options: {
   exchange: any;
-
   onBlocked?: () => void;
-
   onError?: (message: string) => void;
 }) {
-  const storeInfo = await loadReceiptStoreInfo();
-
-  const printSettings = await loadReceiptPrintSettings();
-
-  const qrDataUrl = await buildReceiptQrDataUrl(storeInfo);
-
-  const html = buildSaleExchangeReceiptHtml(
-    options.exchange,
-
-    storeInfo,
-
-    qrDataUrl,
-
-    printSettings,
-  );
-
-  if (printSettings.receipt_silent_print) {
-    try {
-      const result = await window.api.printHtmlSilent({
-        html,
-      });
-
-      if (!result?.ok) {
-        options.onError?.(result?.message || 'فشل طباعة إيصال الاستبدال');
-
-        return false;
-      }
-
-      return true;
-    } catch (error) {
-      options.onError?.(
-        error instanceof Error ? error.message : 'فشل طباعة إيصال الاستبدال',
-      );
-
-      return false;
+  try {
+    const storeInfo = await loadReceiptStoreInfo();
+    const printSettings = await loadReceiptPrintSettings();
+    const qrDataUrl = await buildReceiptQrDataUrl(storeInfo);
+    const html = buildSaleExchangeReceiptHtml(
+      options.exchange,
+      storeInfo,
+      qrDataUrl,
+      printSettings,
+    );
+    const result = await printTrackedReceipt({
+      kind: 'exchange',
+      id: Number(options.exchange.id),
+      html,
+      silent: printSettings.receipt_silent_print,
+      source: 'history',
+      paperWidth: trackedReceiptPaperWidth(printSettings),
+    });
+    if (result.canceled) return true;
+    if (!result.ok) {
+      if (options.onError)
+        options.onError(result.message || 'تعذر طباعة إيصال الاستبدال');
+      else options.onBlocked?.();
     }
+    return result.ok;
+  } catch (error) {
+    if (options.onError)
+      options.onError(
+        error instanceof Error ? error.message : 'تعذر طباعة إيصال الاستبدال',
+      );
+    else options.onBlocked?.();
+    return false;
   }
-
-  const opened = await openReceiptPrintWindow(html);
-
-  if (!opened) {
-    options.onBlocked?.();
-  }
-
-  return opened;
 }
