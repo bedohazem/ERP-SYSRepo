@@ -254,6 +254,10 @@ export async function printTrackedReceipt(
     };
   } finally {
     active = false;
-    window.dispatchEvent(new Event('erp:receipt-print-changed'));
+    window.dispatchEvent(
+      new CustomEvent('erp:receipt-print-changed', {
+        detail: { kind: request.kind, id: request.id },
+      }),
+    );
   }
 }

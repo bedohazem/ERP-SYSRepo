@@ -619,6 +619,77 @@ describe('IPC security hardening', () => {
     ).rejects.toThrow();
   });
 
+  it('validates batch receipt counts even for authenticated users', async () => {
+    const { event } = makeClient();
+    const admin = findUserByUsername('admin')!;
+    startAuthSession(event, admin.id);
+    await expect(invoke(event, 'print:receipt-counts', [])).resolves.toEqual(
+      [],
+    );
+    await expect(
+      invoke(
+        event,
+        'print:receipt-counts',
+        Array.from({ length: 201 }, () => ({ kind: 'sale', id: 1 })),
+      ),
+    ).rejects.toThrow();
+    await expect(
+      invoke(event, 'print:receipt-counts', [{ kind: 'sale', id: -1 }]),
+    ).rejects.toThrow();
+    await expect(
+      invoke(event, 'print:receipt-counts', [
+        { kind: 'return', id: 999999999 },
+      ]),
+    ).rejects.toThrow('المرتجع غير موجود');
+    await expect(
+      invoke(event, 'print:receipt-counts', [{ kind: 'invalid', id: 1 }]),
+    ).rejects.toThrow();
+  });
+
+  it('does not allow count batches to bypass document permissions', async () => {
+    const cashier = createUser(
+      'Receipt Count Cashier',
+      'receipt_count_cashier',
+      'Cashier5678',
+      'cashier',
+    );
+
+    const denied = [
+      'sales.history',
+      'sales.returns',
+      'sales.exchanges',
+      'shifts.manage',
+      'shifts.operate_own',
+    ];
+
+    setUserPermissions(
+      cashier.id,
+      getEffectiveUserPermissions(cashier.id).filter(
+        (permission) => !denied.includes(permission),
+      ),
+    );
+
+    const effective = getEffectiveUserPermissions(cashier.id);
+
+    for (const permission of denied) {
+      expect(effective).not.toContain(permission);
+    }
+
+    const { event } = makeClient();
+
+    startAuthSession(event, cashier.id);
+
+    for (const kind of ['sale', 'return', 'exchange', 'shift']) {
+      await expect(
+        invoke(event, 'print:receipt-counts', [{ kind, id: 1 }]),
+      ).rejects.toThrow('غير مصرح لك بتنفيذ هذه العملية');
+
+      await expect(
+        invoke(event, 'print:receipt-history', { kind, id: 1 }),
+      ).rejects.toThrow('غير مصرح لك بتنفيذ هذه العملية');
+    }
+  });
+
   it('requires authentication for receipt count and history reads', async () => {
     const { event } = makeClient();
     await expect(

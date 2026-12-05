@@ -15,6 +15,7 @@ import {
 } from '../../utils/payment-method';
 import { printSaleReceiptHtml } from '../../utils/receiptPrint';
 import { showReceiptPrintHistory } from '../../utils/receipt-print-history-dialog';
+import { useReceiptPrintCounts } from '../../utils/receipt-print-counts';
 import { roundMoney } from '../../../shared/money';
 import {
   getUserScopedDraftKey,
@@ -768,7 +769,12 @@ export default function SalesPage() {
   } | null>(null);
 
   const [receiptData, setReceiptData] = useState<SaleReceipt | null>(null);
-  const [receiptPrintCount, setReceiptPrintCount] = useState(0);
+  const receiptCounts = useReceiptPrintCounts(
+    receiptData ? [{ kind: 'sale', id: Number(receiptData.sale.id) }] : [],
+  );
+  const receiptPrintCount = receiptData
+    ? (receiptCounts['sale:' + Number(receiptData.sale.id)]?.successful ?? '…')
+    : 0;
   const [printingReceipt, setPrintingReceipt] = useState(false);
   const [salesDraftHydrated, setSalesDraftHydrated] = useState(false);
   const [heldSales, setHeldSales] = useState<HeldSaleListRow[]>([]);
@@ -2521,16 +2527,6 @@ export default function SalesPage() {
       console.error('Failed to print receipt:', error);
       showMessage('error', 'حدث خطأ أثناء طباعة الفاتورة', false);
     } finally {
-      try {
-        const history = await window.api.getSalePrintHistory(
-          Number(receiptData.sale.id),
-        );
-
-        setReceiptPrintCount(history.length);
-      } catch (error) {
-        console.error('Failed to refresh receipt print count:', error);
-      }
-
       setPrintingReceipt(false);
     }
   }
@@ -2878,19 +2874,7 @@ export default function SalesPage() {
         const receipt = await window.api.getSaleReceipt(Number(savedSaleId));
 
         setShowPaymentModal(false);
-        setReceiptPrintCount(0);
         setReceiptData(receipt);
-
-        void window.api
-          .getSalePrintHistory(savedSaleId)
-          .then((history) => {
-            setReceiptPrintCount((current) =>
-              Math.max(current, history.length),
-            );
-          })
-          .catch((error) => {
-            console.error('Failed to load receipt print count:', error);
-          });
 
         setReceiptWasEdit(wasEditing);
       } catch (receiptError) {

@@ -7,9 +7,11 @@ import {
   getSecureWebPreferences,
   hardenAuxiliaryWindow,
 } from '../electron-security';
-import { requireAuthenticatedUser, requirePermission } from '../auth-session';
+import { requireAuthenticatedUser } from '../auth-session';
+import { withReceiptPrintTimeout } from './receipt-print-timeout';
 import { getDb } from '../database/db';
-import { userHasPermission } from '../database/repositories/user.repo';
+import { getEffectiveUserPermissions } from '../database/repositories/user.repo';
+import type { PermissionKey } from '../../shared/permissions';
 import { assertSalePrintTarget } from '../database/repositories/sale-print.repo';
 import {
   finishReceiptCopy,
@@ -40,20 +42,37 @@ const active = new Set<string>();
 
 const SYSTEM_DEFAULT_PRINTER = '__ERP_SYSTEM_DEFAULT__';
 
+function createReceiptAccess(event: IpcMainInvokeEvent) {
+  const actor = requireAuthenticatedUser(event);
+  const permissions =
+    actor.role === 'admin'
+      ? null
+      : new Set(getEffectiveUserPermissions(actor.id));
+  return {
+    actor,
+    has: (permission: PermissionKey) =>
+      actor.role === 'admin' || Boolean(permissions?.has(permission)),
+  };
+}
+
 function validateTarget(
   event: IpcMainInvokeEvent,
   payload: Record<string, unknown>,
+  access = createReceiptAccess(event),
 ) {
-  const actor = requireAuthenticatedUser(event);
+  const { actor } = access;
+  function requireAccess(permission: PermissionKey) {
+    if (!access.has(permission))
+      throw new Error('غير مصرح لك بتنفيذ هذه العملية');
+  }
   const kind = requireEnumValue(payload.kind, RECEIPT_KINDS, 'نوع الإيصال');
   const id = requirePositiveInteger(payload.id, 'رقم الإيصال');
   if (!Number.isSafeInteger(id)) throw new Error('رقم الإيصال غير صحيح');
   const target: ReceiptTarget = { kind, id };
   const db = getDb();
   if (kind === 'shift') {
-    const manage =
-      actor.role === 'admin' || userHasPermission(actor.id, 'shifts.manage');
-    requirePermission(event, manage ? 'shifts.manage' : 'shifts.operate_own');
+    const manage = access.has('shifts.manage');
+    requireAccess(manage ? 'shifts.manage' : 'shifts.operate_own');
     const shift = db
       .prepare(
         `SELECT opened_by FROM cash_shifts WHERE id = ?
@@ -65,7 +84,7 @@ function validateTarget(
       throw new Error('إيصال إغلاق الشفت غير متاح');
     }
   } else {
-    requirePermission(event, 'sales.history');
+    requireAccess('sales.history');
     if (kind === 'sale') assertSalePrintTarget(id);
     if (
       kind === 'return' &&
@@ -87,7 +106,7 @@ export function registerTrackedReceiptPrintIpc(
   hardenHtml: (html: string) => string,
 ) {
   ipcMain.handle('print:receipt-counts', (event, input: unknown) => {
-    requireAuthenticatedUser(event);
+    const access = createReceiptAccess(event);
     if (!Array.isArray(input) || input.length > RECEIPT_COUNT_BATCH_LIMIT)
       throw new Error('قائمة الإيصالات غير صحيحة');
     const unique = new Map<string, ReceiptTarget>();
@@ -95,6 +114,7 @@ export function registerTrackedReceiptPrintIpc(
       const { target } = validateTarget(
         event,
         requireObjectInput(value, 'بيانات الإيصال'),
+        access,
       );
       unique.set(target.kind + ':' + target.id, target);
     }
@@ -115,7 +135,11 @@ export function registerTrackedReceiptPrintIpc(
   ipcMain.handle('print:receipt-options', async (event, input: unknown) => {
     const payload = requireObjectInput(input, 'بيانات الإيصال');
     const { target } = validateTarget(event, payload);
-    const printers = await event.sender.getPrintersAsync();
+    const printers = await withReceiptPrintTimeout(
+      event.sender.getPrintersAsync(),
+      30_000,
+      'انتهت مهلة تحميل الطابعات',
+    );
     return {
       nextCopy: nextReceiptCopy(target),
       printers: [
@@ -176,7 +200,11 @@ export function registerTrackedReceiptPrintIpc(
       let dispatched = false;
       let tempPath = '';
       try {
-        const printers = await event.sender.getPrintersAsync();
+        const printers = await withReceiptPrintTimeout(
+          event.sender.getPrintersAsync(),
+          30_000,
+          'انتهت مهلة تحميل الطابعات',
+        );
         const useSystemDefault =
           !printerName || printerName === SYSTEM_DEFAULT_PRINTER;
 
@@ -231,13 +259,20 @@ export function registerTrackedReceiptPrintIpc(
             hardenHtml(stampTrackedReceipt(html, record.copy)),
             'utf8',
           );
-          await win.loadFile(tempPath);
+          await withReceiptPrintTimeout(
+            win.loadFile(tempPath),
+            30_000,
+            'انتهت مهلة تجهيز الإيصال',
+          );
           win.showInactive();
           await new Promise<void>((resolve) => setTimeout(resolve, 250));
+          // Permissions may change while loading HTML; recheck before dispatch.
+          if (validateTarget(event, payload).actor.id !== actor.id)
+            throw new Error('تغير المستخدم أثناء الطباعة');
           const contents = win.webContents;
           dispatched = true;
-          const result = await new Promise<{ ok: boolean; reason: string }>(
-            (resolve) => {
+          const result = await withReceiptPrintTimeout(
+            new Promise<{ ok: boolean; reason: string }>((resolve) => {
               contents.print(
                 {
                   silent: true,
@@ -247,7 +282,9 @@ export function registerTrackedReceiptPrintIpc(
                 },
                 (ok, reason) => resolve({ ok, reason: reason || '' }),
               );
-            },
+            }),
+            90_000,
+            'انتهت مهلة تأكيد إرسال النسخة للطابعة',
           );
           if (!result.ok) {
             finishReceiptCopy(target, record.id, false);

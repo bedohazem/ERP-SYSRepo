@@ -586,7 +586,6 @@ export default function InvoicesPage() {
   const [auditRows, setAuditRows] = useState<SaleAuditRow[]>([]);
 
   const [auditLoading, setAuditLoading] = useState(false);
-  const [printCounts, setPrintCounts] = useState<Record<number, number>>({});
 
   const [printingSaleId, setPrintingSaleId] = useState<number | null>(null);
   const [total, setTotal] = useState(0);
@@ -756,11 +755,8 @@ export default function InvoicesPage() {
     }
   }
 
-  function getPrintCount(saleId: number, fallback = 0) {
-    return (
-      receiptCounts['sale:' + saleId]?.successful ??
-      Math.max(Number(fallback || 0), Number(printCounts[saleId] || 0))
-    );
+  function getPrintCount(saleId: number, fallback?: number) {
+    return receiptCounts['sale:' + saleId]?.successful ?? fallback ?? '…';
   }
 
   async function printReturnById(ret: ReturnRow) {
@@ -920,16 +916,11 @@ export default function InvoicesPage() {
 
   async function openReceipt(saleId: number) {
     try {
-      const [receipt, history, printHistory] = await Promise.all([
+      const [receipt, history] = await Promise.all([
         loadCurrentReceiptData(saleId),
         window.api.getSaleReturnHistory(saleId),
-        window.api.getSalePrintHistory(saleId),
       ]);
 
-      setPrintCounts((current) => ({
-        ...current,
-        [saleId]: printHistory.length,
-      }));
       setSelectedReceipt(receipt);
 
       setSelectedReturnHistory(getActiveSaleReturnHistory(history));
@@ -1034,19 +1025,6 @@ export default function InvoicesPage() {
       console.error('Failed to print sale receipt:', error);
       setMessage('حدث خطأ أثناء طباعة الفاتورة');
     } finally {
-      try {
-        // نقرأ العدد الحقيقي من قاعدة البيانات حتى لو المستخدم
-        // ألغى الطباعة أو فشل إرسالها للطابعة.
-        const history = await window.api.getSalePrintHistory(saleId);
-
-        setPrintCounts((current) => ({
-          ...current,
-          [saleId]: history.length,
-        }));
-      } catch (error) {
-        console.error('Failed to refresh print count:', error);
-      }
-
       setPrintingSaleId(null);
     }
   }
