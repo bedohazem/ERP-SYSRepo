@@ -446,7 +446,10 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
         }
 
         try {
-          const printResult = await printShiftCloseReceipt(receiptData);
+          const printResult = await printShiftCloseReceipt(
+            receiptData,
+            'shift_close',
+          );
 
           if (printResult.canceled) {
             showToast('success', 'تم إغلاق الشفت بدون طباعة إيصال الإغلاق');

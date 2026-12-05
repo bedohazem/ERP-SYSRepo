@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useReceiptPrintCounts } from '../../utils/receipt-print-counts';
+import { showReceiptPrintHistory } from '../../utils/receipt-print-history-dialog';
 import {
   getStoredShiftCloseReceiptData,
   printShiftCloseReceipt,
@@ -850,6 +852,11 @@ function ShiftDetailsModal({
   const [closeReceiptMessage, setCloseReceiptMessage] = useState('');
 
   const storedCloseReceipt = getStoredShiftCloseReceiptData(shift);
+  const receiptCounts = useReceiptPrintCounts(
+    storedCloseReceipt ? [{ kind: 'shift', id: Number(shift.id) }] : [],
+  );
+  const closeReceiptCount =
+    receiptCounts['shift:' + shift.id]?.successful ?? '…';
 
   async function reprintCloseReceipt() {
     if (!storedCloseReceipt || printingCloseReceipt) {
@@ -860,7 +867,10 @@ function ShiftDetailsModal({
     setCloseReceiptMessage('');
 
     try {
-      const result = await printShiftCloseReceipt(storedCloseReceipt);
+      const result = await printShiftCloseReceipt(
+        storedCloseReceipt,
+        'history',
+      );
 
       if (result.canceled) {
         setCloseReceiptMessage('');
@@ -1494,6 +1504,7 @@ function ShiftDetailsModal({
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: '12px',
+            flexWrap: 'wrap',
             marginBottom: '16px',
           }}
         >
@@ -1523,19 +1534,37 @@ function ShiftDetailsModal({
             style={{
               display: 'flex',
               gap: '8px',
+              flexWrap: 'wrap',
             }}
           >
             {storedCloseReceipt && (
-              <button
-                type="button"
-                onClick={() => void reprintCloseReceipt()}
-                disabled={printingCloseReceipt}
-                style={secondaryButtonStyle}
-              >
-                {printingCloseReceipt
-                  ? 'جاري الطباعة...'
-                  : 'طباعة إيصال الإغلاق'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void reprintCloseReceipt()}
+                  disabled={printingCloseReceipt}
+                  style={secondaryButtonStyle}
+                >
+                  {printingCloseReceipt
+                    ? 'جاري الطباعة...'
+                    : `طباعة إيصال الإغلاق (${closeReceiptCount})`}
+                </button>
+                <button
+                  type="button"
+                  disabled={printingCloseReceipt}
+                  onClick={() =>
+                    void showReceiptPrintHistory({
+                      kind: 'shift',
+                      id: Number(shift.id),
+                    }).catch(() =>
+                      setCloseReceiptMessage('تعذر فتح سجل الطباعة'),
+                    )
+                  }
+                  style={secondaryButtonStyle}
+                >
+                  سجل الطباعة
+                </button>
+              </>
             )}
 
             <button

@@ -1,8 +1,12 @@
 import { getDb } from '../db';
 import { createActivityLog } from './activity.repo';
-import type {
-  ReceiptKind,
-  ReceiptTarget,
+import {
+  RECEIPT_HISTORY_PAGE_SIZE,
+  type ReceiptKind,
+  type ReceiptTarget,
+  type ReceiptPrintSummary,
+  type ReceiptPrintHistory,
+  type ReceiptPrintHistoryRow,
 } from '../../../shared/tracked-receipt-print';
 
 const definitions: Record<ReceiptKind, { entity: string; action: string }> = {
@@ -34,7 +38,7 @@ export function reserveReceiptCopy(
   actorId: number,
   method: 'silent' | 'dialog',
   printerName: string,
-  source: 'sale' | 'history' | null,
+  source: 'sale' | 'history' | 'shift_close' | null,
 ) {
   const db = getDb();
   return db.transaction(() => {
@@ -72,4 +76,127 @@ export function finishReceiptCopy(
   if (result.changes !== 1) {
     throw new Error('تعذر تأكيد نتيجة تسجيل النسخة');
   }
+}
+
+export function getReceiptPrintSummary(
+  target: ReceiptTarget,
+): ReceiptPrintSummary {
+  const { entity, action } = definitions[target.kind];
+  const row = getDb()
+    .prepare(
+      `
+    SELECT
+      COALESCE(SUM(CASE WHEN action = ? THEN 1 ELSE 0 END),0) AS successful,
+      COALESCE(SUM(CASE WHEN action = ? THEN 1 ELSE 0 END),0) AS failed,
+      COALESCE(SUM(CASE WHEN action = ? THEN 1 ELSE 0 END),0) AS pending
+    FROM activity_logs
+    WHERE entity = ? AND entity_id = ? AND action IN (?, ?, ?)
+  `,
+    )
+    .get(
+      action,
+      FAILED,
+      PENDING,
+      entity,
+      target.id,
+      action,
+      FAILED,
+      PENDING,
+    ) as {
+    successful: number;
+    failed: number;
+    pending: number;
+  };
+  return { ...target, ...row, nextCopy: row.successful + row.pending + 1 };
+}
+
+export function getReceiptPrintHistory(
+  target: ReceiptTarget,
+  requestedPage = 1,
+): ReceiptPrintHistory {
+  const summary = getReceiptPrintSummary(target);
+  const { entity, action } = definitions[target.kind];
+  const total = summary.successful + summary.failed + summary.pending;
+  const totalPages = Math.max(1, Math.ceil(total / RECEIPT_HISTORY_PAGE_SIZE));
+  const page = Math.min(totalPages, Math.max(1, requestedPage));
+  // Number historical success records in insertion order, before pagination.
+  // Explicit stored copy numbers are authoritative for new records.
+  const records = getDb()
+    .prepare(
+      `
+    WITH journal AS (
+      SELECT al.id, al.action, al.details, al.created_at,
+        u.name AS user_name, u.username,
+        SUM(CASE WHEN al.action IN (?, ?) THEN 1 ELSE 0 END)
+          OVER (ORDER BY al.id ROWS UNBOUNDED PRECEDING) AS sequence_number
+      FROM activity_logs al LEFT JOIN users u ON u.id = al.user_id
+      WHERE al.entity = ? AND al.entity_id = ? AND al.action IN (?, ?, ?)
+    )
+    SELECT * FROM journal ORDER BY id DESC LIMIT ? OFFSET ?
+  `,
+    )
+    .all(
+      action,
+      PENDING,
+      entity,
+      target.id,
+      action,
+      FAILED,
+      PENDING,
+      RECEIPT_HISTORY_PAGE_SIZE,
+      (page - 1) * RECEIPT_HISTORY_PAGE_SIZE,
+    ) as Array<{
+    id: number;
+    action: string;
+    details: string | null;
+    created_at: string;
+    user_name: string | null;
+    username: string | null;
+    sequence_number: number;
+  }>;
+  const rows: ReceiptPrintHistoryRow[] = records.map((r) => {
+    let details: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(r.details || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        details = parsed as Record<string, unknown>;
+    } catch {
+      /* Historical malformed details remain readable. */
+    }
+    const copy = details.copy_number;
+    const explicit =
+      typeof copy === 'number' && Number.isSafeInteger(copy) && copy > 0;
+    const status =
+      r.action === action
+        ? 'success'
+        : r.action === FAILED
+          ? 'failed'
+          : 'pending';
+    return {
+      id: r.id,
+      copyNumber: explicit
+        ? (copy as number)
+        : status === 'success'
+          ? r.sequence_number
+          : null,
+      legacy: !explicit,
+      status,
+      userName: r.user_name,
+      username: r.username,
+      createdAt: r.created_at,
+      printerName:
+        typeof details.printer_name === 'string' ? details.printer_name : null,
+      method:
+        details.method === 'silent' || details.method === 'dialog'
+          ? details.method
+          : null,
+      source:
+        details.source === 'sale' ||
+        details.source === 'history' ||
+        details.source === 'shift_close'
+          ? details.source
+          : null,
+    };
+  });
+  return { summary, rows, page, totalPages };
 }

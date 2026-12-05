@@ -842,12 +842,14 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
 
 export async function printShiftCloseReceipt(
   data: ShiftCloseReceiptData,
+  source: 'shift_close' | 'history',
 ): Promise<ShiftReceiptPrintResult> {
   try {
     const storeInfo = await loadReceiptStoreInfo();
     const printSettings = await loadReceiptPrintSettings();
     return await printTrackedReceipt({
       kind: 'shift',
+      source,
       id: Number(data.shift_id),
       html: buildShiftCloseReceiptHtml(data, storeInfo, printSettings),
       silent: printSettings.receipt_silent_print,

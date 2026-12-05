@@ -11,6 +11,9 @@ import {
 } from '../../utils/payment-method';
 import { hasUserPermission } from '../../utils/permissions';
 import { printSaleReceiptHtml } from '../../utils/receiptPrint';
+import { useReceiptPrintCounts } from '../../utils/receipt-print-counts';
+import { showReceiptPrintHistory } from '../../utils/receipt-print-history-dialog';
+import type { ReceiptKind } from '../../../shared/tracked-receipt-print';
 import { printSaleExchangeReceiptHtml } from '../../utils/exchangeReceiptPrint';
 import { printSaleReturnReceiptHtml } from '../../utils/returnReceiptPrint';
 import FinancialCancelModal from '../../components/FinancialCancelModal';
@@ -81,16 +84,6 @@ type SaleRow = {
   exchange_count?: number;
   cancelled_exchange_count?: number;
   exchange_difference_total?: number;
-};
-
-type SalePrintHistoryRow = {
-  id: number;
-  user_id: number | null;
-  user_name: string | null;
-  username: string | null;
-  created_at: string;
-  method: 'silent' | 'dialog' | null;
-  source: 'sale' | 'history' | null;
 };
 
 type SaleAuditRow = {
@@ -593,16 +586,6 @@ export default function InvoicesPage() {
   const [auditRows, setAuditRows] = useState<SaleAuditRow[]>([]);
 
   const [auditLoading, setAuditLoading] = useState(false);
-  const [printHistorySaleId, setPrintHistorySaleId] = useState<number | null>(
-    null,
-  );
-
-  const [printHistoryRows, setPrintHistoryRows] = useState<
-    SalePrintHistoryRow[]
-  >([]);
-
-  const [printHistoryLoading, setPrintHistoryLoading] = useState(false);
-
   const [printCounts, setPrintCounts] = useState<Record<number, number>>({});
 
   const [printingSaleId, setPrintingSaleId] = useState<number | null>(null);
@@ -703,6 +686,44 @@ export default function InvoicesPage() {
   const [savingReturn, setSavingReturn] = useState(false);
   const [exchangeSaleId, setExchangeSaleId] = useState<number | null>(null);
 
+  const receiptCounts = useReceiptPrintCounts(
+    canManageSaleHistory
+      ? [
+          ...(activeTab === 'sales'
+            ? rows.map((row) => ({ kind: 'sale' as const, id: row.id }))
+            : []),
+          ...(activeTab === 'returns'
+            ? returnRows.flatMap((row) => [
+                { kind: 'return' as const, id: row.id },
+                { kind: 'sale' as const, id: row.original_sale_id },
+              ])
+            : []),
+          ...(activeTab === 'exchanges'
+            ? exchangeRows.map((row) => ({
+                kind: 'exchange' as const,
+                id: row.id,
+              }))
+            : []),
+          ...(selectedReceipt
+            ? [{ kind: 'sale' as const, id: Number(selectedReceipt.sale.id) }]
+            : []),
+          ...(selectedExchange
+            ? [{ kind: 'exchange' as const, id: selectedExchange.id }]
+            : []),
+        ]
+      : [],
+  );
+
+  function receiptCount(kind: ReceiptKind, id: number) {
+    return receiptCounts[kind + ':' + id]?.successful ?? '…';
+  }
+
+  function openReceiptHistory(kind: ReceiptKind, id: number) {
+    void showReceiptPrintHistory({ kind, id }).catch(() =>
+      setMessage('تعذر فتح سجل الطباعة'),
+    );
+  }
+
   async function loadInvoices(page = salesPage) {
     setLoading(true);
 
@@ -736,31 +757,10 @@ export default function InvoicesPage() {
   }
 
   function getPrintCount(saleId: number, fallback = 0) {
-    return Math.max(Number(fallback || 0), Number(printCounts[saleId] || 0));
-  }
-
-  async function openPrintHistory(saleId: number) {
-    setPrintHistorySaleId(saleId);
-    setPrintHistoryRows([]);
-    setPrintHistoryLoading(true);
-
-    try {
-      const history = await window.api.getSalePrintHistory(saleId);
-      const records = Array.isArray(history) ? history : [];
-
-      setPrintHistoryRows(records);
-
-      setPrintCounts((current) => ({
-        ...current,
-        [saleId]: records.length,
-      }));
-    } catch (error) {
-      console.error('Failed to load sale print history:', error);
-      setMessage('تعذر تحميل سجل طباعة الفاتورة');
-      setPrintHistorySaleId(null);
-    } finally {
-      setPrintHistoryLoading(false);
-    }
+    return (
+      receiptCounts['sale:' + saleId]?.successful ??
+      Math.max(Number(fallback || 0), Number(printCounts[saleId] || 0))
+    );
   }
 
   async function printReturnById(ret: ReturnRow) {
@@ -2579,6 +2579,14 @@ export default function InvoicesPage() {
                             )})`}
                       </button>
 
+                      <button
+                        type="button"
+                        onClick={() => openReceiptHistory('sale', sale.id)}
+                        style={smallButtonStyle}
+                      >
+                        سجل الطباعة
+                      </button>
+
                       {canExchangeSales && !sale.cancelled_at && (
                         <button
                           type="button"
@@ -2875,7 +2883,14 @@ export default function InvoicesPage() {
                         onClick={() => void printReturnById(ret)}
                         style={smallButtonStyle}
                       >
-                        طباعة إيصال المرتجع
+                        طباعة المرتجع ({receiptCount('return', ret.id)})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openReceiptHistory('return', ret.id)}
+                        style={smallButtonStyle}
+                      >
+                        سجل المرتجع
                       </button>
 
                       <button
@@ -3402,7 +3417,16 @@ export default function InvoicesPage() {
                         }
                         style={smallButtonStyle}
                       >
-                        طباعة
+                        طباعة ({receiptCount('exchange', exchange.id)})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openReceiptHistory('exchange', exchange.id)
+                        }
+                        style={smallButtonStyle}
+                      >
+                        سجل الطباعة
                       </button>
 
                       <button
@@ -3758,6 +3782,7 @@ export default function InvoicesPage() {
                 display: 'flex',
 
                 justifyContent: 'flex-end',
+                flexWrap: 'wrap',
 
                 gap: '10px',
 
@@ -3777,7 +3802,17 @@ export default function InvoicesPage() {
                 }
                 style={primaryButtonStyle}
               >
-                طباعة إيصال الاستبدال
+                طباعة إيصال الاستبدال (
+                {receiptCount('exchange', selectedExchange.id)})
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openReceiptHistory('exchange', selectedExchange.id)
+                }
+                style={secondaryButtonStyle}
+              >
+                سجل الطباعة
               </button>
 
               <button
@@ -4671,6 +4706,7 @@ export default function InvoicesPage() {
               style={{
                 display: 'flex',
                 justifyContent: 'flex-start',
+                flexWrap: 'wrap',
                 gap: '10px',
                 marginTop: '22px',
               }}
@@ -4696,7 +4732,7 @@ export default function InvoicesPage() {
               <button
                 type="button"
                 onClick={() =>
-                  void openPrintHistory(Number(selectedReceipt.sale.id))
+                  openReceiptHistory('sale', Number(selectedReceipt.sale.id))
                 }
                 style={{
                   ...secondaryButtonStyle,
@@ -4710,195 +4746,6 @@ export default function InvoicesPage() {
               <button
                 type="button"
                 onClick={() => setSelectedReceipt(null)}
-                style={secondaryButtonStyle}
-              >
-                إغلاق
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {printHistorySaleId !== null && (
-        <div
-          className="theme-modal-overlay invoice-dialog-overlay"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 100002,
-            background: 'rgba(0,0,0,0.72)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px',
-          }}
-        >
-          <div
-            className="theme-modal-card invoice-dialog invoice-print-history"
-            style={{
-              width: 'min(650px, calc(100vw - 40px))',
-              maxHeight: '85vh',
-              overflowY: 'auto',
-              borderRadius: '16px',
-              border: '1px solid rgba(148,163,184,0.20)',
-              background: '#111827',
-              padding: '22px',
-              direction: 'rtl',
-              color: '#f8fafc',
-              boxShadow: '0 24px 70px rgba(0,0,0,0.55)',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '14px',
-                marginBottom: '18px',
-              }}
-            >
-              <div style={{ display: 'grid', gap: '5px' }}>
-                <h3 style={{ margin: 0 }}>
-                  سجل طباعة الفاتورة #{printHistorySaleId}
-                </h3>
-
-                <span
-                  style={{
-                    color: '#94a3b8',
-                    fontSize: '13px',
-                  }}
-                >
-                  إجمالي مرات الطباعة: {printHistoryRows.length}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPrintHistorySaleId(null);
-                  setPrintHistoryRows([]);
-                }}
-                style={closeButtonStyle}
-              >
-                ×
-              </button>
-            </div>
-
-            {printHistoryLoading ? (
-              <div
-                style={{
-                  padding: '30px',
-                  textAlign: 'center',
-                  color: '#94a3b8',
-                }}
-              >
-                جاري تحميل سجل الطباعة...
-              </div>
-            ) : printHistoryRows.length === 0 ? (
-              <div
-                style={{
-                  padding: '30px 15px',
-                  textAlign: 'center',
-                  borderRadius: '12px',
-                  background: 'rgba(148,163,184,0.06)',
-                  color: '#94a3b8',
-                  fontSize: '14px',
-                }}
-              >
-                لم يتم تسجيل أي عملية طباعة لهذه الفاتورة بعد.
-              </div>
-            ) : (
-              <div
-                style={{
-                  display: 'grid',
-                  gap: '9px',
-                }}
-              >
-                {printHistoryRows.map((item, index) => (
-                  <div
-                    key={item.id}
-                    style={{
-                      padding: '13px 15px',
-                      borderRadius: '12px',
-                      border: '1px solid rgba(148,163,184,0.13)',
-                      background: 'rgba(255,255,255,0.035)',
-                      display: 'grid',
-                      gap: '9px',
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: '10px',
-                      }}
-                    >
-                      <strong style={{ color: '#86efac' }}>
-                        الطباعة رقم {printHistoryRows.length - index}
-                      </strong>
-
-                      <span
-                        style={{
-                          fontSize: '12px',
-                          color: '#cbd5e1',
-                        }}
-                      >
-                        {formatPrintTimestamp(item.created_at)}
-                      </span>
-                    </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: '10px',
-                        fontSize: '13px',
-                        color: '#cbd5e1',
-                      }}
-                    >
-                      <span>
-                        المستخدم:{' '}
-                        <strong style={{ color: '#f8fafc' }}>
-                          {item.user_name || item.username || 'مستخدم غير متاح'}
-                        </strong>
-                        {item.username && (
-                          <span style={{ color: '#94a3b8' }}>
-                            {' '}
-                            ({item.username})
-                          </span>
-                        )}
-                      </span>
-
-                      <span style={{ color: '#94a3b8' }}>
-                        {item.source === 'sale'
-                          ? 'طباعة أثناء البيع'
-                          : item.source === 'history'
-                            ? 'طباعة من سجل الفواتير'
-                            : 'طباعة سابقة (المصدر غير مسجل)'}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-start',
-                marginTop: '18px',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setPrintHistorySaleId(null);
-                  setPrintHistoryRows([]);
-                }}
                 style={secondaryButtonStyle}
               >
                 إغلاق
@@ -5933,26 +5780,6 @@ function SummaryLine({
 
 function money(value: unknown) {
   return formatMoney(value);
-}
-
-function formatPrintTimestamp(value: string) {
-  if (!value) return '—';
-
-  const raw = String(value);
-  const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
-
-  const date = new Date(normalized);
-
-  if (Number.isNaN(date.getTime())) return raw;
-
-  return date.toLocaleString('ar-EG', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
 }
 
 function formatDate(value?: string) {

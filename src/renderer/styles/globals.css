@@ -11181,13 +11181,18 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
 }
 
 .shift-history-filters {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
   min-width: 0;
   max-width: 100%;
+  gap: 10px !important;
+  align-items: end;
 }
 
 .shift-history-filters > label {
+  width: 100%;
   min-width: 0;
-  flex: 1 1 145px;
 }
 
 .shift-history-filters input,
@@ -11199,21 +11204,21 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
 }
 
 .shift-history-filters > button {
+  grid-column: 1 / -1;
+  justify-self: start;
   min-height: 38px;
   white-space: normal;
 }
 
-@container shift-history-section (max-width: 1050px) {
+@container shift-history-section (max-width: 760px) {
   .shift-history-filters {
-    display: grid !important;
-    width: 100%;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@container shift-history-section (max-width: 600px) {
+@container shift-history-section (max-width: 340px) {
   .shift-history-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

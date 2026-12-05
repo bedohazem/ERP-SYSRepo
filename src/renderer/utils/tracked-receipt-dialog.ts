@@ -10,7 +10,7 @@ import {
 type Request = ReceiptTarget & {
   html: string;
   silent: boolean;
-  source?: 'sale' | 'history';
+  source?: 'sale' | 'history' | 'shift_close';
   paperWidth: number;
 };
 let active = false;
@@ -254,5 +254,6 @@ export async function printTrackedReceipt(
     };
   } finally {
     active = false;
+    window.dispatchEvent(new Event('erp:receipt-print-changed'));
   }
 }

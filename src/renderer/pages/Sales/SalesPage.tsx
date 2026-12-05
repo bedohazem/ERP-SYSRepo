@@ -14,6 +14,7 @@ import {
   ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS,
 } from '../../utils/payment-method';
 import { printSaleReceiptHtml } from '../../utils/receiptPrint';
+import { showReceiptPrintHistory } from '../../utils/receipt-print-history-dialog';
 import { roundMoney } from '../../../shared/money';
 import {
   getUserScopedDraftKey,
@@ -3102,6 +3103,12 @@ export default function SalesPage() {
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
+      if (
+        document.querySelector(
+          'dialog.erp-receipt-history[open], dialog.erp-tracked-receipt-dialog[open]',
+        )
+      )
+        return;
       if (e.key === 'F12' && receiptData) {
         e.preventDefault();
         e.stopPropagation();
@@ -6076,6 +6083,21 @@ export default function SalesPage() {
                 {printingReceipt
                   ? 'جاري الطباعة...'
                   : `طباعة الفاتورة (${receiptPrintCount}) F12`}
+              </button>
+              <button
+                type="button"
+                disabled={printingReceipt}
+                onClick={() =>
+                  void showReceiptPrintHistory({
+                    kind: 'sale',
+                    id: Number(receiptData.sale.id),
+                  }).catch(() =>
+                    showMessage('error', 'تعذر فتح سجل الطباعة', false),
+                  )
+                }
+                style={secondaryOutlineButtonStyle}
+              >
+                سجل الطباعة
               </button>
 
               <button

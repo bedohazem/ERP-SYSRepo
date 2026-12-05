@@ -3,6 +3,34 @@ export type ReceiptKind = (typeof RECEIPT_KINDS)[number];
 export const MAX_RECEIPT_COPIES = 20;
 
 export type ReceiptTarget = { kind: ReceiptKind; id: number };
+export type ReceiptPrintStatus = 'success' | 'failed' | 'pending';
+export type ReceiptPrintSummary = ReceiptTarget & {
+  successful: number;
+  failed: number;
+  pending: number;
+  nextCopy: number;
+};
+export type ReceiptPrintHistoryRow = {
+  id: number;
+  copyNumber: number | null;
+  legacy: boolean;
+  status: ReceiptPrintStatus;
+  userName: string | null;
+  username: string | null;
+  createdAt: string;
+  printerName: string | null;
+  method: 'silent' | 'dialog' | null;
+  source: 'sale' | 'history' | 'shift_close' | null;
+};
+export type ReceiptPrintHistory = {
+  summary: ReceiptPrintSummary;
+  rows: ReceiptPrintHistoryRow[];
+  page: number;
+  totalPages: number;
+};
+export const RECEIPT_HISTORY_PAGE_SIZE = 50;
+export const RECEIPT_COUNT_BATCH_LIMIT = 200;
+
 export type ReceiptPrintOptions = {
   nextCopy: number;
   printers: Array<{ name: string; displayName: string; isDefault: boolean }>;
@@ -12,7 +40,7 @@ export type ReceiptPrintRequest = ReceiptTarget & {
   copies: number;
   printerName?: string;
   interactive: boolean;
-  source?: 'sale' | 'history';
+  source?: 'sale' | 'history' | 'shift_close';
 };
 export type ReceiptPrintResult = {
   ok: boolean;

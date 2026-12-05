@@ -13,6 +13,8 @@ import { userHasPermission } from '../database/repositories/user.repo';
 import { assertSalePrintTarget } from '../database/repositories/sale-print.repo';
 import {
   finishReceiptCopy,
+  getReceiptPrintHistory,
+  getReceiptPrintSummary,
   nextReceiptCopy,
   reserveReceiptCopy,
 } from '../database/repositories/tracked-receipt-print.repo';
@@ -27,6 +29,7 @@ import {
 } from './input-validation';
 import {
   MAX_RECEIPT_COPIES,
+  RECEIPT_COUNT_BATCH_LIMIT,
   RECEIPT_KINDS,
   stampTrackedReceipt,
   type ReceiptTarget,
@@ -83,6 +86,32 @@ function validateTarget(
 export function registerTrackedReceiptPrintIpc(
   hardenHtml: (html: string) => string,
 ) {
+  ipcMain.handle('print:receipt-counts', (event, input: unknown) => {
+    requireAuthenticatedUser(event);
+    if (!Array.isArray(input) || input.length > RECEIPT_COUNT_BATCH_LIMIT)
+      throw new Error('قائمة الإيصالات غير صحيحة');
+    const unique = new Map<string, ReceiptTarget>();
+    for (const value of input) {
+      const { target } = validateTarget(
+        event,
+        requireObjectInput(value, 'بيانات الإيصال'),
+      );
+      unique.set(target.kind + ':' + target.id, target);
+    }
+    return [...unique.values()].map(getReceiptPrintSummary);
+  });
+
+  ipcMain.handle('print:receipt-history', (event, input: unknown) => {
+    const payload = requireObjectInput(input, 'بيانات سجل الطباعة');
+    const { target } = validateTarget(event, payload);
+    const page =
+      payload.page == null
+        ? 1
+        : requirePositiveInteger(payload.page, 'رقم الصفحة');
+    if (!Number.isSafeInteger(page)) throw new Error('رقم الصفحة غير صحيح');
+    return getReceiptPrintHistory(target, page);
+  });
+
   ipcMain.handle('print:receipt-options', async (event, input: unknown) => {
     const payload = requireObjectInput(input, 'بيانات الإيصال');
     const { target } = validateTarget(event, payload);
@@ -127,7 +156,7 @@ export function registerTrackedReceiptPrintIpc(
       const source =
         optionalEnumValue(
           payload.source,
-          ['sale', 'history'] as const,
+          ['sale', 'history', 'shift_close'] as const,
           'مصدر الطباعة',
         ) ?? null;
       if (!interactive && copies !== 1)

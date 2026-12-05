@@ -838,6 +838,9 @@ const REASON_LABELS: Record<string, string> = {
 };
 
 const SOURCE_LABELS: Record<string, string> = {
+  sale: 'شاشة البيع',
+  history: 'السجل',
+  shift_close: 'شاشة إغلاق الشفت',
   exact: 'محفوظ من وقت العملية',
   manual: 'يدوي',
   startup: 'تشغيل البرنامج',

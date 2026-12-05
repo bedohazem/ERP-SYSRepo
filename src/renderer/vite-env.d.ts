@@ -2337,6 +2337,18 @@ declare global {
         filePath?: string;
       }>;
 
+      getReceiptPrintCounts: (
+        input: import('../shared/tracked-receipt-print').ReceiptTarget[],
+      ) => Promise<
+        import('../shared/tracked-receipt-print').ReceiptPrintSummary[]
+      >;
+      getReceiptPrintHistory: (
+        input: import('../shared/tracked-receipt-print').ReceiptTarget & {
+          page?: number;
+        },
+      ) => Promise<
+        import('../shared/tracked-receipt-print').ReceiptPrintHistory
+      >;
       getReceiptPrintOptions: (
         input: import('../shared/tracked-receipt-print').ReceiptTarget,
       ) => Promise<

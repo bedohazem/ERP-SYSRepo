@@ -619,6 +619,16 @@ describe('IPC security hardening', () => {
     ).rejects.toThrow();
   });
 
+  it('requires authentication for receipt count and history reads', async () => {
+    const { event } = makeClient();
+    await expect(
+      invoke(event, 'print:receipt-counts', [{ kind: 'sale', id: 1 }]),
+    ).rejects.toThrow();
+    await expect(
+      invoke(event, 'print:receipt-history', { kind: 'shift', id: 1 }),
+    ).rejects.toThrow();
+  });
+
   it('requires authentication for tracked receipt options and printing', async () => {
     const { event } = makeClient();
     await expect(
