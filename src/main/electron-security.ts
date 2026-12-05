@@ -169,6 +169,15 @@ export function configureMainWindowSecurity(
   options: RuntimeSecurityOptions,
 ): void {
   window.webContents.on('will-frame-navigate', (event) => {
+    const isLocalInlineDocument =
+      !event.isMainFrame &&
+      event.url === 'about:srcdoc' &&
+      isTrustedRendererUrl(window.webContents.getURL(), options);
+
+    if (isLocalInlineDocument) {
+      return;
+    }
+
     if (!event.isMainFrame || !isTrustedRendererUrl(event.url, options)) {
       event.preventDefault();
     }

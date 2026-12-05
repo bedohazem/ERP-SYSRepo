@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import ReceiptPrintPreview from '../../components/ReceiptPrintPreview';
+import { updateReceiptPrintField } from '../../utils/receipt-print-preview';
 
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.store';
@@ -649,18 +650,9 @@ export default function SettingsPage() {
     key: K,
     value: ReceiptPrintSettings[K],
   ) {
-    setReceiptPrintSettings((prev) => ({
-      ...prev,
-
-      receipt_paper_size:
-        key === 'receipt_paper_size'
-          ? (value as ReceiptPaperSize)
-          : key === 'receipt_silent_print'
-            ? prev.receipt_paper_size
-            : 'custom',
-
-      [key]: value,
-    }));
+    setReceiptPrintSettings((prev) =>
+      updateReceiptPrintField(prev, key, value),
+    );
   }
 
   function applyReceiptPrintPreset(paperSize: ReceiptPaperSize) {

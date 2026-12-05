@@ -317,3 +317,105 @@ describe('exchange receipt print settings', () => {
     expect(html).not.toContain('width: 280px');
   });
 });
+
+describe('receipt settlement and original change', () => {
+  const baseSale = {
+    id: 301,
+    grand_total: 500,
+    sub_total: 500,
+    remaining_amount: 0,
+    current_net_total: 500,
+    current_paid_amount: 500,
+    change_amount: 100,
+    payment_method: 'cash',
+  };
+
+  function getPaidSection(html: string): string {
+    const start = html.indexOf('<div class="summary-row paid">');
+
+    expect(start).toBeGreaterThan(-1);
+
+    const end = html.indexOf('</div>', start);
+
+    expect(end).toBeGreaterThan(start);
+
+    return html.slice(start, end);
+  }
+
+  it('preserves original payment and change on ordinary sales', () => {
+    const html = buildSaleReceiptHtml({
+      sale: baseSale,
+      items: [],
+    });
+
+    const paid = getPaidSection(html);
+
+    expect(paid).toContain('المدفوع');
+    expect(paid).toMatch(/<strong>\s*600\s*ج\.م/);
+    expect(html).toContain('الباقي للعميل');
+    expect(html).not.toContain('الباقي عند البيع');
+  });
+
+  it('excludes original change from current settlement after returns', () => {
+    const html = buildSaleReceiptHtml(
+      {
+        sale: {
+          ...baseSale,
+          total_return_amount: 200,
+          current_net_total: 300,
+          current_paid_amount: 300,
+        },
+        items: [],
+      },
+      [{ refund_amount: 200 }],
+    );
+
+    const paid = getPaidSection(html);
+
+    expect(paid).toContain('صافي المسدد');
+    expect(paid).toMatch(/<strong>\s*300\s*ج\.م/);
+    expect(paid).not.toContain('400');
+    expect(html).toContain('الباقي عند البيع');
+  });
+
+  it('excludes original change after exchanges', () => {
+    const html = buildSaleReceiptHtml({
+      sale: {
+        ...baseSale,
+        grand_total: 550,
+        current_net_total: 550,
+        current_paid_amount: 550,
+        exchange_count: 1,
+      },
+      items: [],
+    });
+
+    const paid = getPaidSection(html);
+
+    expect(paid).toContain('صافي المسدد');
+    expect(paid).toMatch(/<strong>\s*550\s*ج\.م/);
+    expect(paid).not.toContain('650');
+    expect(html).toContain('الباقي عند البيع');
+  });
+
+  it('shows current settlement separately from remaining debt', () => {
+    const html = buildSaleReceiptHtml({
+      sale: {
+        ...baseSale,
+        total_return_amount: 200,
+        current_net_total: 300,
+        current_paid_amount: 220,
+        remaining_amount: 80,
+        change_amount: 0,
+      },
+      items: [],
+    });
+
+    const paid = getPaidSection(html);
+
+    expect(paid).toContain('صافي المسدد');
+    expect(paid).toMatch(/<strong>\s*220\s*ج\.م/);
+    expect(html).toContain('المديونية');
+    expect(html).not.toContain('الباقي عند البيع');
+  });
+});

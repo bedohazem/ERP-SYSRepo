@@ -162,6 +162,66 @@ describe('Electron runtime security policy', () => {
     expect(openedExternalUrls).toEqual(['https://wa.me/201155559287']);
   });
 
+  it('allows local inline previews without allowing external frame navigation', () => {
+    const handlers = new Map<string, (event: any) => void>();
+
+    let rendererUrl = 'http://localhost:3000/#/settings';
+
+    const fakeWindow = {
+      webContents: {
+        getURL: () => rendererUrl,
+
+        on: (name: string, handler: (event: any) => void) => {
+          handlers.set(name, handler);
+        },
+
+        setWindowOpenHandler: () => undefined,
+      },
+    } as any;
+
+    configureMainWindowSecurity(fakeWindow, devOptions);
+
+    function isBlocked(
+      url: string,
+      isMainFrame = false,
+      eventName = 'will-frame-navigate',
+    ) {
+      let blocked = false;
+
+      const handler = handlers.get(eventName);
+
+      expect(handler).toBeDefined();
+
+      handler?.({
+        url,
+        isMainFrame,
+        preventDefault: () => {
+          blocked = true;
+        },
+      });
+
+      return blocked;
+    }
+
+    expect(isBlocked('about:srcdoc')).toBe(false);
+
+    expect(isBlocked('about:srcdoc', true)).toBe(true);
+
+    expect(isBlocked('https://example.com')).toBe(true);
+
+    expect(isBlocked('file:///C:/Windows/test.html')).toBe(true);
+
+    expect(isBlocked('javascript:alert(1)')).toBe(true);
+
+    expect(isBlocked('data:text/html,hello')).toBe(true);
+
+    expect(isBlocked('about:srcdoc', false, 'will-redirect')).toBe(true);
+
+    rendererUrl = 'https://example.com';
+
+    expect(isBlocked('about:srcdoc')).toBe(true);
+  });
+
   it('normalizes preview window dimensions safely', () => {
     expect(clampWindowDimension(undefined, 1000, 420, 1400)).toBe(1000);
 

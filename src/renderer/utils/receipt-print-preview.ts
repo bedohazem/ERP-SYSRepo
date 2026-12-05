@@ -35,6 +35,17 @@ export function isValidReceiptPreviewSettings(
   });
 }
 
+export function updateReceiptPrintField<K extends keyof ReceiptPrintSettings>(
+  settings: ReceiptPrintSettings,
+  key: K,
+  value: ReceiptPrintSettings[K],
+): ReceiptPrintSettings {
+  return {
+    ...settings,
+    [key]: value,
+  };
+}
+
 export function getReceiptPreviewPageWidth(
   settings: ReceiptPrintSettings,
 ): number {

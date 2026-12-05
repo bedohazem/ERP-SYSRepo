@@ -35,6 +35,8 @@ export default function ReceiptPrintPreview({ settings, storeInfo }: Props) {
 
   const printLock = useRef(false);
 
+  const previewFrameRef = useRef<HTMLIFrameElement>(null);
+
   const [message, setMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -85,6 +87,29 @@ export default function ReceiptPrintPreview({ settings, storeInfo }: Props) {
   const previewHtml = valid
     ? buildReceiptPreviewHtml(type, settings, storeInfo, qrDataUrl)
     : '';
+
+  useEffect(() => {
+    if (!valid || !previewHtml) {
+      return;
+    }
+
+    let secondFrame = 0;
+
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        const frame = previewFrameRef.current;
+
+        if (frame && frame.isConnected) {
+          frame.srcdoc = previewHtml;
+        }
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+    };
+  }, [valid, previewHtml]);
 
   async function printTest() {
     if (!valid || !qrReady || printLock.current) {
@@ -233,9 +258,9 @@ export default function ReceiptPrintPreview({ settings, storeInfo }: Props) {
           >
             <iframe
               title="معاينة الريسيت الحراري"
-              srcDoc={previewHtml}
               sandbox=""
               referrerPolicy="no-referrer"
+              ref={previewFrameRef}
               style={{
                 display: 'block',
                 width: paperWidth + 'px',

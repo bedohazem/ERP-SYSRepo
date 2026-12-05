@@ -421,14 +421,14 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
         /* THERMAL_HEADER_FIX */
 
         html {
-          direction: ltr;
+          direction: rtl;
           margin: 0;
           min-width: 0;
           max-width: 100%;
         }
 
         body {
-          direction: ltr;
+          direction: rtl;
           box-sizing: border-box;
           min-width: 0;
           max-width: 100%;
@@ -592,17 +592,13 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
         }
 
         @media print {
-          @page {
-            margin: 0;
-          }
-
           html,
           body {
             width: auto;
             min-width: 0;
             max-width: 100%;
             margin: 0;
-            direction: ltr;
+            direction: rtl;
           }
 
           body {

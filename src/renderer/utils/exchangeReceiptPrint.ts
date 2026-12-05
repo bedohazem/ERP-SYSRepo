@@ -340,6 +340,70 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
             }
           }
 
+        
+          
+          /* UNIFIED_CENTERED_STORE_HEADER_V1 */
+
+          .store {
+            text-align: center;
+            padding: 3px 0 4px;
+          }
+
+          .store-main-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            direction: ltr;
+            width: 100%;
+            min-width: 0;
+            gap: 7px;
+          }
+
+          .store .logo {
+            width: 48px;
+            height: 48px;
+            flex-shrink: 0;
+            margin: 0;
+            display: block;
+            object-fit: cover;
+            border-radius: 50%;
+          }
+
+          .store .store-name {
+            font-size: 1.6em;
+            font-weight: 900;
+            line-height: 1.3;
+            min-width: 0;
+            max-width: 100%;
+            text-align: center;
+            overflow-wrap: anywhere;
+          }
+
+          .store .contact {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            direction: rtl;
+            text-align: center;
+            gap: 2px;
+            margin-top: 3px;
+            font-size: 1rem;
+            line-height: 1.4;
+            font-weight: 700;
+          }
+
+          .store .contact span {
+            min-width: 0;
+            overflow-wrap: anywhere;
+          }
+
+          .store .contact .phone {
+            direction: ltr;
+          }
+
+          .store .contact .address {
+            direction: rtl;
+          }
+
         </style>
 
       </head>
@@ -350,29 +414,41 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
 
           <div class="store">
 
-            ${
-              logo
-                ? `
-                  <img
-                    class="logo"
-                    src="${escapeHtml(logo)}"
-                    alt=""
-                  />
-                `
-                : ''
-            }
+            <div class="store-main-row">
 
-            <div class="store-name">
-              ${escapeHtml(storeName)}
+              ${
+                logo
+                  ? `
+                    <img
+                      class="logo"
+                      src="${escapeHtml(logo)}"
+                      alt="Logo"
+                    />
+                  `
+                  : ''
+              }
+
+              <div class="store-name">
+                ${escapeHtml(storeName)}
+              </div>
+
             </div>
 
             ${
               storePhone || storeAddress
                 ? `
                   <div class="contact">
-                    ${escapeHtml(
-                      [storePhone, storeAddress].filter(Boolean).join(' — '),
-                    )}
+                    ${
+                      storePhone
+                        ? `<span class="phone">${escapeHtml(storePhone)}</span>`
+                        : ''
+                    }
+
+                    ${
+                      storeAddress
+                        ? `<span class="address">${escapeHtml(storeAddress)}</span>`
+                        : ''
+                    }
                   </div>
                 `
                 : ''

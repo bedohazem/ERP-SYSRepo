@@ -375,6 +375,9 @@ export function buildSaleReceiptHtml(
         : getPaymentMethodShortLabel(sale.payment_method) || '—';
   const finance = getReceiptFinance(receipt, returnHistory);
 
+  const hasReceiptAdjustments =
+    Number(sale.exchange_count || 0) > 0 || finance.totalReturns > 0;
+
   const {
     remainingAmount,
     grandTotal,
@@ -1228,6 +1231,41 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
             white-space: normal !important;
           }
 
+        
+          /* UNIFIED_CENTERED_STORE_HEADER_V1 */
+
+          .store-main-row {
+            justify-content: center;
+            width: 100%;
+            text-align: center;
+          }
+
+          .logo {
+            margin: 0;
+          }
+
+          .store-name {
+            text-align: center;
+            justify-self: center;
+            margin-inline: 0;
+          }
+
+          .store-contact-row {
+            justify-content: center;
+            text-align: center;
+          }
+
+          .store-contact-item {
+            justify-content: center;
+            text-align: center;
+          }
+
+          .store-contact-item.phone,
+          .store-contact-item.address {
+            justify-content: center;
+            text-align: center;
+          }
+
         </style>
 
       </head>
@@ -1535,9 +1573,15 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
             </div>
 
             <div class="summary-row paid">
-              <span>المدفوع</span>
+              <span>
+                ${hasReceiptAdjustments ? 'صافي المسدد' : 'المدفوع'}
+              </span>
               <strong>
-                ${money(finance.receivedAmount)}
+                ${money(
+                  hasReceiptAdjustments
+                    ? finance.netPaidAmount
+                    : finance.receivedAmount,
+                )}
                 ج.م
               </strong>
             </div>
@@ -1548,8 +1592,7 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
                   <div class="summary-row">
                     <span>
                       ${
-                        Number(sale.exchange_count || 0) > 0 ||
-                        finance.totalReturns > 0
+                        hasReceiptAdjustments
                           ? 'الباقي عند البيع'
                           : 'الباقي للعميل'
                       }

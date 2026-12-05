@@ -6,6 +6,7 @@ import {
   buildReceiptPreviewHtml,
   buildReceiptTestHtml,
   getReceiptPreviewPageWidth,
+  updateReceiptPrintField,
   isValidReceiptPreviewSettings,
   RECEIPT_PREVIEW_TYPES,
 } from '../../src/renderer/utils/receipt-print-preview';
@@ -114,5 +115,124 @@ describe('live receipt print preview', () => {
     expect(html).not.toContain('closing_difference');
     expect(html).not.toContain('عجز');
     expect(html).not.toContain('زيادة');
+  });
+});
+
+describe('receipt physical paper size', () => {
+  it('preserves 80mm paper when changing typography or margins', () => {
+    let settings = updateReceiptPrintField(
+      DEFAULT_RECEIPT_PRINT_SETTINGS,
+      'receipt_font_size_px',
+      14,
+    );
+
+    settings = updateReceiptPrintField(settings, 'receipt_padding_left_px', 40);
+
+    settings = updateReceiptPrintField(settings, 'receipt_width_px', 280);
+
+    expect(settings.receipt_paper_size).toBe('80mm');
+    expect(settings.receipt_font_size_px).toBe(14);
+
+    const requestedWidth =
+      settings.receipt_width_px +
+      settings.receipt_padding_left_px +
+      settings.receipt_padding_right_px;
+
+    expect(getReceiptPreviewPageWidth(settings)).toBe(302);
+
+    expect(requestedWidth).toBeGreaterThan(
+      getReceiptPreviewPageWidth(settings),
+    );
+  });
+
+  it('preserves 58mm paper when customizing the layout', () => {
+    const settings = updateReceiptPrintField(
+      {
+        ...DEFAULT_RECEIPT_PRINT_SETTINGS,
+        receipt_paper_size: '58mm',
+      },
+      'receipt_width_px',
+      190,
+    );
+
+    expect(settings.receipt_paper_size).toBe('58mm');
+    expect(getReceiptPreviewPageWidth(settings)).toBe(219);
+  });
+
+  it('allows explicitly selecting custom paper', () => {
+    const settings = updateReceiptPrintField(
+      DEFAULT_RECEIPT_PRINT_SETTINGS,
+      'receipt_paper_size',
+      'custom',
+    );
+
+    expect(settings.receipt_paper_size).toBe('custom');
+  });
+});
+
+describe('unified centered store header', () => {
+  it('keeps sales receipt header centered override', () => {
+    const file = require('fs').readFileSync(
+      'src/renderer/utils/receiptPrint.ts',
+      'utf8',
+    );
+
+    expect(file).toContain('UNIFIED_CENTERED_STORE_HEADER_V1');
+    expect(file).toContain('.store-main-row');
+    expect(file).toContain('justify-content: center;');
+    expect(file).toContain('.store-name');
+    expect(file).toContain('text-align: center;');
+  });
+
+  it('keeps exchange receipt header centered override', () => {
+    const file = require('fs').readFileSync(
+      'src/renderer/utils/exchangeReceiptPrint.ts',
+      'utf8',
+    );
+
+    expect(file).toContain('UNIFIED_CENTERED_STORE_HEADER_V1');
+    expect(file).toContain('.store .logo');
+    expect(file).toContain('margin: 0;');
+  });
+});
+
+describe('consistent thermal receipt alignment', () => {
+  it('groups the exchange logo and store name in one row', () => {
+    const html = buildReceiptTestHtml(
+      'exchange',
+      DEFAULT_RECEIPT_PRINT_SETTINGS,
+      {
+        app_name: 'Preview Store',
+        app_logo_url: 'https://example.com/logo.png',
+        store_phone: '01000000000',
+        store_address: 'Cairo',
+      },
+    );
+
+    const start = html.indexOf('<div class="store-main-row">');
+    const end = html.indexOf('<div class="contact">', start);
+
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+
+    const header = html.slice(start, end);
+
+    expect(header).toContain('class="logo"');
+    expect(header).toContain('class="store-name"');
+    expect(header).toContain('Preview Store');
+
+    expect(html).toContain('class="phone"');
+    expect(html).toContain('class="address"');
+  });
+
+  it('keeps the shift page RTL without forcing zero page margins', () => {
+    const html = buildReceiptTestHtml('shift', DEFAULT_RECEIPT_PRINT_SETTINGS);
+
+    expect(html).not.toMatch(
+      /(?:html,\s*body|html|body)\s*\{[^}]*direction:\s*ltr/,
+    );
+
+    expect(html).not.toContain('@page');
+    expect(html).toContain('direction: rtl;');
   });
 });
