@@ -903,7 +903,15 @@ export function registerCashIpc(): void {
       return closedShift;
     }
 
-    return getCashierShiftView(closedShift);
+    return {
+      ...getCashierShiftView(closedShift),
+
+      closing_counted_amount: closedShift.closing_counted_amount,
+
+      left_for_next_shift: closedShift.left_for_next_shift,
+
+      safe_transfer_amount: closedShift.safe_transfer_amount,
+    };
   });
 
   ipcMain.handle('cash-shifts:force-close', (event, input) => {

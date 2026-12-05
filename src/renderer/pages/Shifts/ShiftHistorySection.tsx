@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react';
+import {
+  getStoredShiftCloseReceiptData,
+  printShiftCloseReceipt,
+} from '../../utils/shiftReceiptPrint';
 import { formatMoney, roundFinancial } from '../../../shared/money';
 import {
   formatCashShiftDuration,
@@ -841,6 +845,37 @@ function ShiftDetailsModal({
 }) {
   const shift = details.shift;
 
+  const [printingCloseReceipt, setPrintingCloseReceipt] = useState(false);
+
+  const [closeReceiptMessage, setCloseReceiptMessage] = useState('');
+
+  const storedCloseReceipt = getStoredShiftCloseReceiptData(shift);
+
+  async function reprintCloseReceipt() {
+    if (!storedCloseReceipt || printingCloseReceipt) {
+      return;
+    }
+
+    setPrintingCloseReceipt(true);
+    setCloseReceiptMessage('');
+
+    try {
+      const result = await printShiftCloseReceipt(storedCloseReceipt);
+
+      if (result.canceled) {
+        setCloseReceiptMessage('');
+      } else if (result.ok) {
+        setCloseReceiptMessage('تمت طباعة إيصال الإغلاق');
+      } else {
+        setCloseReceiptMessage(result.message || 'تعذر طباعة إيصال الإغلاق');
+      }
+    } catch {
+      setCloseReceiptMessage('تعذر طباعة إيصال الإغلاق');
+    } finally {
+      setPrintingCloseReceipt(false);
+    }
+  }
+
   async function printReport() {
     try {
       const printSettings = await loadReceiptPrintSettings();
@@ -1490,8 +1525,22 @@ function ShiftDetailsModal({
               gap: '8px',
             }}
           >
+            {storedCloseReceipt && (
+              <button
+                type="button"
+                onClick={() => void reprintCloseReceipt()}
+                disabled={printingCloseReceipt}
+                style={secondaryButtonStyle}
+              >
+                {printingCloseReceipt
+                  ? 'جاري الطباعة...'
+                  : 'طباعة إيصال الإغلاق'}
+              </button>
+            )}
+
             <button
               type="button"
+              disabled={printingCloseReceipt}
               onClick={() => void printReport()}
               style={primaryButtonStyle}
             >
@@ -1507,6 +1556,19 @@ function ShiftDetailsModal({
             </button>
           </div>
         </div>
+
+        {closeReceiptMessage && (
+          <div
+            role="status"
+            style={{
+              marginBottom: '12px',
+              fontWeight: 700,
+              overflowWrap: 'anywhere',
+            }}
+          >
+            {closeReceiptMessage}
+          </div>
+        )}
 
         <div
           className="shift-details-summary-grid"

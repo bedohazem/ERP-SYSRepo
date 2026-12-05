@@ -151,7 +151,8 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
           }
 
           .receipt {
-            width: 280px;
+            width: ${printSettings.receipt_width_px}px;
+            max-width: 100%;
             margin: 0 auto;
           }
 
@@ -295,6 +296,50 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
             text-align: center;
             font-size: 0.6667rem;
           }
+        
+          .store-name,
+          .contact,
+          .meta-row > *,
+          .summary-row > * {
+            min-width: 0;
+            overflow-wrap: anywhere;
+          }
+
+          table {
+            table-layout: fixed;
+          }
+
+          td,
+          th {
+            overflow-wrap: anywhere;
+          }
+
+          .footer {
+            overflow-wrap: anywhere;
+          }
+
+          @media print {
+            body {
+              margin: 0;
+              padding:
+                ${printSettings.receipt_padding_top_px}px
+                ${printSettings.receipt_padding_right_px}px
+                ${printSettings.receipt_padding_bottom_px}px
+                ${printSettings.receipt_padding_left_px}px;
+            }
+
+            .receipt {
+              width: ${printSettings.receipt_width_px}px;
+              max-width: 100%;
+              margin: 0 auto;
+            }
+
+            tr,
+            .summary {
+              break-inside: avoid;
+            }
+          }
+
         </style>
 
       </head>

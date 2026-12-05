@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { printShiftCloseReceipt } from '../../utils/shiftReceiptPrint';
+import {
+  getStoredShiftCloseReceiptData,
+  printShiftCloseReceipt,
+} from '../../utils/shiftReceiptPrint';
 import { formatMoney } from '../../../shared/money';
 
 type ShiftUser = {
@@ -429,27 +432,34 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
       );
 
       if (user?.role === 'cashier') {
-        const printResult = await printShiftCloseReceipt({
-          shift_id: openShift.id,
+        const receiptData = getStoredShiftCloseReceiptData(
+          closedShift,
+          openShift.opened_by_name || user.name || 'الكاشير',
+        );
 
-          cashier_name: openShift.opened_by_name || user.name || 'الكاشير',
-
-          opened_at: openShift.opened_at,
-
-          closed_at: closedShift?.closed_at || new Date().toISOString(),
-
-          closing_counted_amount: counted,
-
-          left_for_next_shift: leftAmount,
-        });
-
-        if (printResult.ok) {
-          showToast('success', 'تم إغلاق الشفت وطباعة إيصال الإغلاق');
-        } else {
+        if (!receiptData) {
           showToast(
             'error',
-            `تم إغلاق الشفت لكن ${printResult.message || 'تعذر طباعة الإيصال'}`,
+            'تم إغلاق الشفت لكن بيانات إيصال الإغلاق غير مكتملة',
           );
+          return;
+        }
+
+        try {
+          const printResult = await printShiftCloseReceipt(receiptData);
+
+          if (printResult.canceled) {
+            showToast('success', 'تم إغلاق الشفت بدون طباعة إيصال الإغلاق');
+          } else if (printResult.ok) {
+            showToast('success', 'تم إغلاق الشفت وطباعة إيصال الإغلاق');
+          } else {
+            showToast(
+              'error',
+              `تم إغلاق الشفت لكن ${printResult.message || 'تعذر طباعة الإيصال'}`,
+            );
+          }
+        } catch {
+          showToast('error', 'تم إغلاق الشفت لكن تعذر طباعة إيصال الإغلاق');
         }
       } else {
         showToast('success', 'تم إغلاق الشفت وتسجيل نتيجة الجرد');

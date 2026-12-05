@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ReceiptPrintPreview from '../../components/ReceiptPrintPreview';
 
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.store';
@@ -3079,6 +3080,19 @@ export default function SettingsPage() {
               لو الطباعة بتاكل من الشمال زوّد هامش شمال. لو الفاتورة صغيرة زوّد
               عرض الفاتورة تدريجيًا.
             </div>
+
+            <ReceiptPrintPreview
+              settings={receiptPrintSettings}
+              storeInfo={{
+                app_name: appName,
+                app_logo_url: appLogoUrl,
+                store_phone: storePhone,
+                store_address: storeAddress,
+                store_qr_enabled: storeQrEnabled,
+                store_qr_title: storeQrTitle,
+                store_qr_primary_url: storeQrPrimaryUrl,
+              }}
+            />
 
             <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
               <button

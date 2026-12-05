@@ -28,7 +28,9 @@ export function getSaleCurrentState(saleIdInput: number) {
         c.name AS customer_name,
         c.phone AS customer_phone,
 
-        u.name AS cashier_name
+        u.name AS cashier_name,
+
+        sp.user_id AS salesperson_user_id
 
       FROM sales s
 
@@ -37,6 +39,9 @@ export function getSaleCurrentState(saleIdInput: number) {
 
       LEFT JOIN users u
         ON u.id = s.user_id
+
+      LEFT JOIN salespeople sp
+        ON sp.id = s.salesperson_id
 
       WHERE s.id = ?
         AND IFNULL(

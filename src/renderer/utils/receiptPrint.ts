@@ -159,7 +159,11 @@ function renderSaleInfoItems(
   }
 
   items.push({
-    label: 'طريقة الدفع',
+    label:
+      Number(sale.exchange_count || 0) > 0 ||
+      Number(sale.total_return_amount || 0) > 0
+        ? 'الدفع الأصلي'
+        : 'طريقة الدفع',
     value: paymentText || '—',
   });
 
@@ -303,12 +307,26 @@ function getReceiptFinance(
   const activeReturnHistory = returnHistory.filter(
     (item: any) => !item?.cancelled_at,
   );
-  const totalReturns = activeReturnHistory.reduce((sum, item: any) => {
-    return sum + Number(item.refund_amount || item.total_return_amount || 0);
+  const calculatedReturns = activeReturnHistory.reduce((sum, item: any) => {
+    return sum + Number(item.refund_amount ?? item.total_return_amount ?? 0);
   }, 0);
 
-  const netPaidAmount = Math.max(0, paidNetAmount - totalReturns);
-  const netTotal = Math.max(0, grandTotal - totalReturns);
+  const totalReturns = Math.max(
+    0,
+    roundFinancial(receipt.sale.total_return_amount ?? calculatedReturns),
+  );
+
+  const netTotal = Math.max(
+    0,
+    roundFinancial(receipt.sale.current_net_total ?? grandTotal - totalReturns),
+  );
+
+  const netPaidAmount = Math.max(
+    0,
+    roundFinancial(
+      receipt.sale.current_paid_amount ?? netTotal - remainingAmount,
+    ),
+  );
 
   const changeAmount = Math.max(0, Number(receipt.sale.change_amount || 0));
 
@@ -334,6 +352,9 @@ export function buildSaleReceiptHtml(
   printSettings: ReceiptPrintSettings = DEFAULT_RECEIPT_PRINT_SETTINGS,
 ) {
   const sale = receipt.sale;
+
+  const isCancelled =
+    Boolean(sale.cancelled_at) || sale.payment_status === 'cancelled';
   const validPayments = (receipt.payments ?? []).filter(
     (payment) =>
       payment.payment_method !== 'split' && Number(payment.amount || 0) > 0,
@@ -1167,6 +1188,46 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
             text-align: center;
           }
 
+        
+          /* RECEIPT_FINANCIAL_STATUS_V1 */
+
+          .receipt-cancelled-notice {
+            margin: 5px 0;
+            padding: 6px 4px;
+            border: 2px solid #222;
+            border-radius: 5px;
+            text-align: center;
+            color: #111;
+            font-size: .92rem;
+            line-height: 1.4;
+            overflow-wrap: anywhere;
+          }
+
+          .receipt-cancelled-notice strong {
+            display: block;
+            font-size: 1.3rem;
+            font-weight: 900;
+          }
+
+          .receipt-historical-note {
+            font-size: .9rem;
+            text-align: center;
+            font-weight: 900;
+            margin-bottom: 5px;
+            padding-bottom: 4px;
+            border-bottom: 1px dashed #777;
+          }
+
+          .summary-row > *,
+          .items-table td {
+            min-width: 0;
+            overflow-wrap: anywhere;
+          }
+
+          .items-table td div[style] {
+            white-space: normal !important;
+          }
+
         </style>
 
       </head>
@@ -1299,6 +1360,31 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
           ${renderSaleInfoItems(sale, paymentText)}
 
           ${
+            isCancelled
+              ? `
+                <div class="receipt-cancelled-notice">
+                  <strong>فاتورة ملغاة</strong>
+                  <div>لا يعتد بها كفاتورة بيع سارية</div>
+
+                  ${
+                    sale.cancelled_at
+                      ? `<div>${escapeHtml(
+                          formatReceiptDate(sale.cancelled_at),
+                        )}</div>`
+                      : ''
+                  }
+
+                  ${
+                    sale.cancel_reason
+                      ? `<div>${escapeHtml(sale.cancel_reason)}</div>`
+                      : ''
+                  }
+                </div>
+              `
+              : ''
+          }
+
+          ${
             String(sale.notes || '').trim()
               ? `
                 <div
@@ -1334,6 +1420,14 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
           </table>
 
           <div class="summary-box">
+
+            ${
+              isCancelled
+                ? `<div class="receipt-historical-note">
+                    بيانات الفاتورة التاريخية
+                  </div>`
+                : ''
+            }
 
             <div class="summary-row">
               <span>قبل الخصومات</span>
@@ -1398,6 +1492,19 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
             }
 
             ${
+              Number(sale.exchange_discount_value || 0) > 0
+                ? `
+                  <div class="summary-row discount">
+                    <span>خصم الاستبدال</span>
+                    <strong>
+                      -${money(sale.exchange_discount_value)}
+                    </strong>
+                  </div>
+                `
+                : ''
+            }
+
+            ${
               finance.totalReturns > 0
                 ? `
                   <div class="summary-row">
@@ -1439,7 +1546,14 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
               finance.changeAmount > 0
                 ? `
                   <div class="summary-row">
-                    <span>الباقي للعميل</span>
+                    <span>
+                      ${
+                        Number(sale.exchange_count || 0) > 0 ||
+                        finance.totalReturns > 0
+                          ? 'الباقي عند البيع'
+                          : 'الباقي للعميل'
+                      }
+                    </span>
 
                     <strong class="remaining-zero">
                       ${money(finance.changeAmount)}

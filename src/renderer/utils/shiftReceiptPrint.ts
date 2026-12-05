@@ -6,7 +6,6 @@ import {
   loadReceiptPrintSettings,
   loadReceiptStoreInfo,
   money,
-  openReceiptPrintWindow,
   type ReceiptPrintSettings,
   type StoreReceiptInfo,
 } from './receiptPrint';
@@ -23,12 +22,71 @@ export type ShiftCloseReceiptData = {
   closing_counted_amount: number;
 
   left_for_next_shift: number;
+
+  safe_transfer_amount?: number | null;
 };
 
 export type ShiftReceiptPrintResult = {
   ok: boolean;
+  canceled?: boolean;
   message?: string;
 };
+
+export function getStoredShiftCloseReceiptData(
+  shift: {
+    id: number;
+    status: string;
+    opened_by_name?: string | null;
+    opened_at: string;
+    closed_at?: string | null;
+    closing_counted_amount?: number | null;
+    left_for_next_shift?: number | null;
+    safe_transfer_amount?: number | null;
+  },
+  fallbackName = '—',
+): ShiftCloseReceiptData | null {
+  if (
+    shift.status !== 'closed' ||
+    !shift.closed_at ||
+    !shift.opened_at ||
+    shift.closing_counted_amount == null ||
+    shift.left_for_next_shift == null
+  ) {
+    return null;
+  }
+
+  const counted = Number(shift.closing_counted_amount);
+  const left = Number(shift.left_for_next_shift);
+
+  if (
+    !Number.isFinite(counted) ||
+    !Number.isFinite(left) ||
+    counted < 0 ||
+    left < 0 ||
+    left > counted
+  ) {
+    return null;
+  }
+
+  const transferred =
+    shift.safe_transfer_amount == null
+      ? counted - left
+      : Number(shift.safe_transfer_amount);
+
+  if (!Number.isFinite(transferred) || transferred < 0) {
+    return null;
+  }
+
+  return {
+    shift_id: Number(shift.id),
+    cashier_name: shift.opened_by_name || fallbackName,
+    opened_at: shift.opened_at,
+    closed_at: shift.closed_at,
+    closing_counted_amount: counted,
+    left_for_next_shift: left,
+    safe_transfer_amount: transferred,
+  };
+}
 
 export function buildShiftCloseReceiptHtml(
   data: ShiftCloseReceiptData,
@@ -47,7 +105,10 @@ export function buildShiftCloseReceiptHtml(
 
   const leftAmount = Math.max(0, Number(data.left_for_next_shift || 0));
 
-  const safeTransferAmount = Math.max(0, closingAmount - leftAmount);
+  const safeTransferAmount = Math.max(
+    0,
+    Number(data.safe_transfer_amount ?? closingAmount - leftAmount),
+  );
 
   const closedAt = data.closed_at || new Date().toISOString();
 
@@ -815,17 +876,31 @@ export async function printShiftCloseReceipt(
     }
   }
 
-  const opened = await openReceiptPrintWindow(html);
+  try {
+    const result = await window.api.printHtmlWithDialog({
+      html,
+      previewHeight: 700,
+      previewWidth: 420,
+    });
 
-  if (!opened) {
+    if (result?.canceled) {
+      return {
+        ok: false,
+        canceled: true,
+      };
+    }
+
+    return {
+      ok: Boolean(result?.ok),
+      message: result?.ok
+        ? undefined
+        : result?.message || 'تعذر طباعة إيصال الشفت',
+    };
+  } catch (error) {
     return {
       ok: false,
-
-      message: 'تعذر فتح نافذة الطباعة',
+      message:
+        error instanceof Error ? error.message : 'تعذر طباعة إيصال الشفت',
     };
   }
-
-  return {
-    ok: true,
-  };
 }

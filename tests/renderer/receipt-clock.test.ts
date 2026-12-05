@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { getStoredShiftCloseReceiptData } from '../../src/renderer/utils/shiftReceiptPrint';
+import { buildSaleExchangeReceiptHtml } from '../../src/renderer/utils/exchangeReceiptPrint';
 
 import {
   buildSaleReceiptHtml,
@@ -155,5 +157,163 @@ describe('receipt info rendering regression', () => {
     expect(info).not.toContain('bank_transfer');
 
     expect(info.match(/<div\b/g)?.length).toBe(info.match(/<\/div>/g)?.length);
+  });
+});
+
+describe('receipt financial details', () => {
+  const baseSale = {
+    id: 125,
+    grand_total: 430,
+    sub_total: 480,
+    list_sub_total: 500,
+    product_discount_value: 20,
+    exchange_discount_value: 50,
+    exchange_count: 1,
+    remaining_amount: 0,
+    current_net_total: 430,
+    current_paid_amount: 430,
+    payment_method: 'cash',
+  };
+
+  it('shows the actual exchange discount', () => {
+    const html = buildSaleReceiptHtml({
+      sale: baseSale,
+      items: [],
+    });
+
+    expect(html).toContain('خصم الاستبدال');
+    expect(html).toContain('-50');
+    expect(html).toContain('430');
+    expect(html).toContain('الدفع الأصلي');
+  });
+
+  it('uses saved return totals without subtracting them twice', () => {
+    const html = buildSaleReceiptHtml(
+      {
+        sale: {
+          ...baseSale,
+          total_return_amount: 100,
+          current_net_total: 330,
+          current_paid_amount: 280,
+          remaining_amount: 50,
+        },
+        items: [],
+      },
+      [{ refund_amount: 100 }],
+    );
+
+    expect(html).toContain('الصافي النهائي');
+    expect(html).toContain('330');
+    expect(html).toContain('280');
+    expect(html).toContain('المديونية');
+  });
+
+  it('clearly marks cancelled receipts', () => {
+    const html = buildSaleReceiptHtml({
+      sale: {
+        ...baseSale,
+        cancelled_at: '2026-12-05 10:00:00',
+        cancel_reason: 'Test cancellation',
+        payment_status: 'cancelled',
+      },
+      items: [],
+    });
+
+    expect(html).toContain('فاتورة ملغاة');
+    expect(html).toContain('بيانات الفاتورة التاريخية');
+    expect(html).toContain('Test cancellation');
+  });
+
+  it('does not mark active receipts as cancelled', () => {
+    const html = buildSaleReceiptHtml({
+      sale: baseSale,
+      items: [],
+    });
+
+    expect(html).not.toContain('فاتورة ملغاة');
+  });
+});
+
+describe('stored shift receipt data', () => {
+  const closedShift = {
+    id: 7,
+    status: 'closed',
+    opened_by_name: 'Cashier',
+    opened_at: '2026-12-05 09:00:00',
+    closed_at: '2026-12-05 17:00:00',
+    closing_counted_amount: 500,
+    left_for_next_shift: 100,
+    safe_transfer_amount: 400,
+    expected_closing_amount: 490,
+    closing_difference: 10,
+  };
+
+  it('uses persisted values without reconciliation secrets', () => {
+    const receipt = getStoredShiftCloseReceiptData(closedShift);
+
+    expect(receipt).toEqual({
+      shift_id: 7,
+      cashier_name: 'Cashier',
+      opened_at: closedShift.opened_at,
+      closed_at: closedShift.closed_at,
+      closing_counted_amount: 500,
+      left_for_next_shift: 100,
+      safe_transfer_amount: 400,
+    });
+  });
+
+  it('rejects emergency closures without physical counts', () => {
+    expect(
+      getStoredShiftCloseReceiptData({
+        ...closedShift,
+        closing_counted_amount: null,
+      }),
+    ).toBeNull();
+  });
+
+  it('rejects open shifts', () => {
+    expect(
+      getStoredShiftCloseReceiptData({
+        ...closedShift,
+        status: 'open',
+      }),
+    ).toBeNull();
+  });
+
+  it('accepts a genuinely empty closed cash drawer', () => {
+    expect(
+      getStoredShiftCloseReceiptData({
+        ...closedShift,
+        closing_counted_amount: 0,
+        left_for_next_shift: 0,
+        safe_transfer_amount: 0,
+      }),
+    ).not.toBeNull();
+  });
+});
+
+describe('exchange receipt print settings', () => {
+  it('uses configured width and print margins', () => {
+    const html = buildSaleExchangeReceiptHtml(
+      {
+        id: 1,
+        items: [],
+      },
+      {},
+      '',
+      {
+        ...DEFAULT_RECEIPT_PRINT_SETTINGS,
+        receipt_width_px: 180,
+        receipt_padding_top_px: 7,
+        receipt_padding_right_px: 4,
+        receipt_padding_bottom_px: 8,
+        receipt_padding_left_px: 9,
+      },
+    );
+
+    expect(html).toContain('width: 180px');
+    expect(html).toContain('max-width: 100%');
+    expect(html).toContain('@media print');
+    expect(html).not.toContain('width: 280px');
   });
 });
