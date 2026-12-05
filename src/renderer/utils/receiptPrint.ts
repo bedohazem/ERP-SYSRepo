@@ -73,7 +73,7 @@ export function getPaymentStatusLabel(status?: string | null) {
   return status || '—';
 }
 
-export function formatReceiptDate(
+function formatReceiptDateOriginal(
   value?: string | null,
   businessDate?: string | null,
 ): string {
@@ -105,6 +105,106 @@ export function formatReceiptDate(
   } catch {
     return value;
   }
+}
+
+function normalizeReceiptName(value: unknown): string {
+  return String(value ?? '')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function renderSaleInfoItems(
+  sale: Record<string, unknown>,
+  paymentText: string,
+): string {
+  const customerName = normalizeReceiptName(sale.customer_name) || 'عميل نقدي';
+
+  const sellerName = normalizeReceiptName(sale.salesperson_name);
+
+  const cashierName = normalizeReceiptName(sale.cashier_name);
+
+  const cashierUserId = Number(sale.user_id ?? 0);
+  const sellerUserId = Number(sale.salesperson_user_id ?? 0);
+
+  const hasBothIds = cashierUserId > 0 && sellerUserId > 0;
+
+  const samePerson = hasBothIds
+    ? cashierUserId === sellerUserId
+    : Boolean(sellerName && cashierName && sellerName === cashierName);
+
+  const items = [
+    {
+      label: 'العميل',
+      value: customerName,
+    },
+  ];
+
+  if (samePerson && sellerName) {
+    items.push({
+      label: 'البائع/الكاشير',
+      value: sellerName,
+    });
+  } else {
+    if (sellerName) {
+      items.push({
+        label: 'البائع',
+        value: sellerName,
+      });
+    }
+
+    items.push({
+      label: 'الكاشير',
+      value: cashierName || '—',
+    });
+  }
+
+  items.push({
+    label: 'طريقة الدفع',
+    value: paymentText || '—',
+  });
+
+  const layoutClass =
+    items.length === 4 ? 'sale-info-four' : 'sale-info-default';
+
+  return `
+    <div class="sale-info ${layoutClass}">
+      ${items
+        .map(
+          (item) => `
+            <div class="sale-info-item">
+              <span>${escapeHtml(item.label)}</span>
+              <strong>${escapeHtml(item.value)}</strong>
+            </div>
+          `,
+        )
+        .join('')}
+    </div>
+  `;
+}
+
+export function formatReceiptClock12(value: string): string {
+  return value.replace(
+    /(^|[^0-9])([01]?\d|2[0-4]):([0-5]\d)(?::[0-5]\d)?(?:\s*(AM|PM))?(?!\d)/i,
+    (_, prefix, hours, minutes, existingPeriod) => {
+      const hour = Number(hours);
+      const period = existingPeriod
+        ? existingPeriod.toUpperCase()
+        : hour % 24 >= 12
+          ? 'PM'
+          : 'AM';
+
+      const displayHour = String(hour % 12 || 12).padStart(2, '0');
+
+      return prefix + displayHour + ':' + minutes + ' ' + period;
+    },
+  );
+}
+
+export function formatReceiptDate(
+  value?: string | null,
+  businessDate?: string | null,
+): string {
+  return formatReceiptClock12(formatReceiptDateOriginal(value, businessDate));
 }
 
 export async function loadReceiptStoreInfo(): Promise<StoreReceiptInfo> {
@@ -318,7 +418,7 @@ export function buildSaleReceiptHtml(
               ? `
                 <div
                   style="
-                    font-size:10px;
+                    font-size: 0.8333rem;
                     color:#666;
                     white-space:nowrap;
                   "
@@ -331,7 +431,7 @@ export function buildSaleReceiptHtml(
 
                 <div
                   style="
-                    font-size:12px;
+                    font-size: 1rem;
                     font-weight:900;
                     white-space:nowrap;
                   "
@@ -362,6 +462,7 @@ export function buildSaleReceiptHtml(
         </title>
 
         <style>
+html { font-size: ${printSettings.receipt_font_size_px}px; }
 
           * {
             box-sizing: border-box;
@@ -405,7 +506,7 @@ export function buildSaleReceiptHtml(
           }
 
           .store-name {
-            font-size: 19px;
+            font-size: 1.5833rem;
             line-height: 1;
             font-weight: 900;
             color: #111;
@@ -420,7 +521,7 @@ export function buildSaleReceiptHtml(
             gap: 10px;
             margin-top: 5px;
             direction: ltr;
-            font-size: 9.5px;
+            font-size: 0.7917rem;
             color: #222;
           }
 
@@ -466,17 +567,17 @@ export function buildSaleReceiptHtml(
             border-radius: 7px;
             text-align: center;
             direction: ltr;
-            font-size: 10px;
+            font-size: 0.8333rem;
             font-weight: 700;
             line-height: 1;
           }
 
           .invoice-title {
-            justify-self: center;
+            justify-self: end;
             direction: rtl;
-            text-align: center;
+            text-align: right;
             white-space: nowrap;
-            font-size: 17px;
+            font-size: 1.4167rem;
             font-weight: 900;
             line-height: 1;
           }
@@ -490,7 +591,7 @@ export function buildSaleReceiptHtml(
             direction: ltr;
             white-space: nowrap;
             color: #222;
-            font-size: 10px;
+            font-size: 0.8333rem;
             font-weight: 700;
           }
 
@@ -514,6 +615,45 @@ export function buildSaleReceiptHtml(
             border-bottom: 1px dashed #999;
           }
 
+          .sale-info-default {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+
+          .sale-info-four {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            position: relative;
+          }
+
+          .sale-info-four::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 50%;
+            border-top: 1px dashed #999;
+            transform: translateY(-0.5px);
+            pointer-events: none;
+          }
+
+          .sale-info-four > .sale-info-item:nth-child(1),
+          .sale-info-four > .sale-info-item:nth-child(2) {
+            padding-bottom: 8px;
+          }
+
+          .sale-info-four > .sale-info-item:nth-child(3),
+          .sale-info-four > .sale-info-item:nth-child(4) {
+            padding-top: 8px;
+          }
+
+          .sale-info-item {
+            min-width: 0;
+          }
+
+          .sale-info-item span,
+          .sale-info-item strong {
+            overflow-wrap: anywhere;
+          }
+
           .sale-info-item {
             text-align: center;
             padding: 2px 6px;
@@ -530,7 +670,7 @@ export function buildSaleReceiptHtml(
 
           .sale-info-item span {
             display: block;
-            font-size: 9px;
+            font-size: 0.75rem;
             color: #555;
             margin-bottom: 4px;
             line-height: 1;
@@ -538,7 +678,7 @@ export function buildSaleReceiptHtml(
 
           .sale-info-item strong {
             display: block;
-            font-size: 11px;
+            font-size: 0.9167rem;
             font-weight: 900;
             color: #111;
             line-height: 1.2;
@@ -550,14 +690,14 @@ export function buildSaleReceiptHtml(
             border-collapse: collapse;
             margin: 8px 0 10px;
             table-layout: fixed;
-            font-size: 10.5px;
+            font-size: 0.875rem;
           }
 
           .items-table th {
             padding: 5px 3px;
             border-top: 1px solid #555;
             border-bottom: 1px solid #555;
-            font-size: 9.5px;
+            font-size: 0.7917rem;
             font-weight: 900;
             text-align: center;
           }
@@ -592,12 +732,12 @@ export function buildSaleReceiptHtml(
 
           .product-cell strong {
             display: block;
-            font-size: 11px;
+            font-size: 0.9167rem;
           }
 
           .product-details {
             color: #666;
-            font-size: 9px;
+            font-size: 0.75rem;
             margin-top: 2px;
           }
 
@@ -611,7 +751,7 @@ export function buildSaleReceiptHtml(
 
           .return-note {
             color: #b45309;
-            font-size: 8.5px;
+            font-size: 0.7083rem;
             font-weight: 800;
             margin-top: 2px;
           }
@@ -625,7 +765,7 @@ export function buildSaleReceiptHtml(
             color: #9a3412;
             text-align: center;
             font-weight: 800;
-            font-size: 10px;
+            font-size: 0.8333rem;
           }
 
           .summary-box {
@@ -650,13 +790,13 @@ export function buildSaleReceiptHtml(
             margin-top: 7px;
             padding-top: 8px;
             border-top: 1px dashed #777;
-            font-size: 12px;
+            font-size: 1rem;
             font-weight: 800;
             color: #172554;
           }
 
           .paid {
-            font-size: 12px;
+            font-size: 1rem;
             font-weight: 800;
           }
 
@@ -693,7 +833,7 @@ export function buildSaleReceiptHtml(
 
           .qr-title {
             margin-top: 2px;
-            font-size: 7.5px;
+            font-size: 0.625rem;
             line-height: 1.2;
             font-weight: 700;
             white-space: nowrap;
@@ -703,7 +843,7 @@ export function buildSaleReceiptHtml(
           .thanks-side {
             direction: rtl;
             text-align: right;
-            font-size: 13px;
+            font-size: 1.0833rem;
             font-weight: 900;
             padding-right: 6px;
           }
@@ -713,7 +853,7 @@ export function buildSaleReceiptHtml(
             padding-top: 4px;
             border-top: 1px dashed #bbb;
             text-align: center;
-            font-size: 12px;
+            font-size: 1rem;
             color: #555;
             line-height: 1.5;
           }
@@ -729,6 +869,302 @@ export function buildSaleReceiptHtml(
               width: ${printSettings.receipt_width_px}px;
               margin: 0 auto;
             }
+          }
+
+        
+          /* THERMAL_HEADER_FIX */
+          /* RECEIPT_INFO_LAYOUT_FIX_V2 */
+
+          .receipt {
+            max-width: 100%;
+          }
+
+          .store-main-row {
+            min-width: 0;
+          }
+
+          .store-name {
+            min-width: 0;
+            max-width: 100%;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            line-height: 1.25;
+          }
+
+          .store-contact-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 4px;
+            margin-top: 6px;
+            font-size: 1em;
+            width: 100%;
+            min-width: 0;
+          }
+
+          .store-contact-item {
+            justify-content: center;
+            align-items: center;
+            min-width: 0;
+            max-width: 100%;
+            gap: 5px;
+            white-space: normal;
+            line-height: 1.4;
+            font-weight: 700;
+          }
+
+          .store-contact-item span {
+            min-width: 0;
+            overflow-wrap: anywhere;
+            white-space: normal;
+          }
+
+          .store-contact-item.address {
+            direction: rtl;
+            text-align: center;
+          }
+
+          .contact-svg {
+            display: block;
+            width: 14px;
+            height: 14px;
+            flex: 0 0 14px;
+          }
+
+          .invoice-title-row {
+            grid-template-columns:
+              minmax(0, .9fr) minmax(0, 2fr);
+
+            grid-template-areas: "number title" "date date";
+
+            gap: 7px;
+            padding: 8px 0;
+            width: 100%;
+            min-width: 0;
+          }
+
+          .invoice-number {
+            grid-area: number;
+            justify-self: start;
+            min-width: 0;
+            max-width: 100%;
+            font-size: 1.17em;
+            font-weight: 900;
+            line-height: 1.3;
+            padding: 5px 7px;
+            overflow-wrap: anywhere;
+          }
+
+          .invoice-title {
+            grid-area: title;
+            justify-self: center;
+            font-size: 1.6em;
+            font-weight: 900;
+            line-height: 1.3;
+            text-align: center;
+            white-space: normal;
+          }
+
+          .invoice-date {
+            grid-area: date;
+            justify-self: stretch;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            direction: ltr;
+            text-align: center;
+            font-size: 1em;
+            font-weight: 800;
+            line-height: 1.4;
+            white-space: normal;
+            gap: 5px;
+          }
+
+          .invoice-date span {
+            min-width: 0;
+            overflow-wrap: anywhere;
+          }
+
+          .date-svg {
+            flex: 0 0 15px;
+          }
+
+          @media print {
+            .receipt {
+              max-width: 100%;
+            }
+
+            .header,
+            .invoice-title-row {
+              break-inside: avoid;
+            }
+          }
+
+        
+          /* COMPACT_RECEIPT_LAYOUT */
+
+          .header {
+            padding: 3px 0 4px;
+          }
+
+          .store-contact-row {
+            gap: 2px;
+            margin-top: 3px;
+          }
+
+          .store-contact-item {
+            line-height: 1.25;
+          }
+
+          .invoice-title-row {
+            gap: 3px;
+            padding: 5px 0;
+          }
+
+          .invoice-number {
+            padding: 3px 6px;
+            line-height: 1.2;
+          }
+
+          .invoice-title {
+            line-height: 1.2;
+          }
+
+          .invoice-date {
+            line-height: 1.2;
+          }
+
+          .sale-info {
+            grid-template-columns:
+              repeat(3, minmax(0, 1fr));
+
+            padding: 4px 0;
+            gap: 4px 0;
+          }
+
+          .sale-info:has(> .sale-info-item:nth-child(4)) {
+            grid-template-columns:
+              repeat(2, minmax(0, 1fr));
+          }
+
+          .sale-info-item {
+            padding: 2px 4px;
+            min-width: 0;
+          }
+
+          .sale-info-item span {
+            margin-bottom: 2px;
+            font-size: .83rem;
+            line-height: 1.2;
+            overflow-wrap: anywhere;
+          }
+
+          .sale-info-item strong {
+            font-size: .96rem;
+            line-height: 1.3;
+          }
+
+          .sale-info-item:not(:last-child) {
+            border-left: 0;
+          }
+
+          .sale-info-item + .sale-info-item {
+            border-right: 1px dashed #aaa;
+          }
+
+          .sale-info:has(> .sale-info-item:nth-child(4))
+            > .sale-info-item:nth-child(3) {
+            border-right: 0;
+          }
+
+          .items-table {
+            margin-top: 5px;
+            margin-bottom: 6px;
+          }
+
+          .items-table th,
+          .items-table td {
+            overflow-wrap: anywhere;
+          }
+
+          .summary-box {
+            margin-top: 6px;
+          }
+
+          .receipt-bottom {
+            margin-top: 4px;
+          }
+
+          .qr-title {
+            white-space: normal;
+          }
+
+          .thanks-side:only-child {
+            grid-column: 1 / -1;
+            padding: 0;
+            text-align: center;
+          }
+
+          .engineer-footer {
+            overflow-wrap: anywhere;
+          }
+
+        
+          /* RECEIPT_INFO_LAYOUT_FIX_V3 */
+
+          .invoice-title {
+            grid-area: title;
+            justify-self: end;
+            width: 100%;
+            text-align: right;
+          }
+
+          .sale-info {
+            display: grid;
+            width: 100%;
+            min-width: 0;
+            gap: 0;
+            padding: 4px 0;
+            direction: rtl;
+          }
+
+          .sale-info-default {
+            grid-template-columns:
+              repeat(3, minmax(0, 1fr));
+          }
+
+          .sale-info-four {
+            grid-template-columns:
+              repeat(2, minmax(0, 1fr));
+          }
+
+          .sale-info-four::after {
+            content: none;
+            display: none;
+          }
+
+          .sale-info > .sale-info-item {
+            min-width: 0;
+            padding: 4px 3px;
+            border: 0;
+          }
+
+          .sale-info-default > .sale-info-item:nth-child(n+2) {
+            border-right: 1px dashed #aaa;
+          }
+
+          .sale-info-four > .sale-info-item:nth-child(even) {
+            border-right: 1px dashed #aaa;
+          }
+
+          .sale-info-four > .sale-info-item:nth-child(n+3) {
+            border-top: 1px dashed #aaa;
+          }
+
+          .sale-info-item strong {
+            overflow-wrap: anywhere;
+            text-align: center;
           }
 
         </style>
@@ -860,61 +1296,7 @@ export function buildSaleReceiptHtml(
 
           </div>
 
-          <div class="sale-info">
-
-            <div class="sale-info-item">
-              <span>العميل</span>
-              <strong>
-                ${escapeHtml(sale.customer_name || 'عميل نقدي')}
-              </strong>
-            </div>
-
-            ${
-              !sale.salesperson_name
-                ? `
-                  <div class="sale-info-item">
-                    <span>الكاشير</span>
-                    <strong>
-                      ${escapeHtml(sale.cashier_name || '—')}
-                    </strong>
-                  </div>
-                `
-                : sale.salesperson_user_id != null &&
-                    sale.user_id != null &&
-                    Number(sale.salesperson_user_id) === Number(sale.user_id)
-                  ? `
-                    <div class="sale-info-item">
-                      <span>الكاشير/البائع</span>
-                      <strong>
-                        ${escapeHtml(sale.salesperson_name || sale.cashier_name || '—')}
-                      </strong>
-                    </div>
-                  `
-                  : `
-                    <div class="sale-info-item">
-                      <span>البائع</span>
-                      <strong>
-                        ${escapeHtml(sale.salesperson_name)}
-                      </strong>
-                    </div>
-
-                    <div class="sale-info-item">
-                      <span>الكاشير</span>
-                      <strong>
-                        ${escapeHtml(sale.cashier_name || '—')}
-                      </strong>
-                    </div>
-                  `
-            }
-
-            <div class="sale-info-item">
-              <span>طريقة الدفع</span>
-              <strong>
-                ${escapeHtml(paymentText)}
-              </strong>
-            </div>
-
-          </div>
+          ${renderSaleInfoItems(sale, paymentText)}
 
           ${
             String(sale.notes || '').trim()

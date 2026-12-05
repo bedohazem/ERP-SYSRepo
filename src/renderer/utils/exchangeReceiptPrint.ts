@@ -53,7 +53,7 @@ export function buildSaleExchangeReceiptHtml(
                   Number(item.old_list_unit_price ?? item.old_unit_price) >
                   Number(item.old_unit_price)
                     ? `
-                      <div style="font-size:9px;color:#666;">
+                      <div style="font-size: 0.75rem;color:#666;">
                         قبل
                         <span style="text-decoration:line-through;font-weight:700;">
                           ${money(item.old_list_unit_price)}
@@ -89,7 +89,7 @@ export function buildSaleExchangeReceiptHtml(
                   Number(item.new_list_unit_price ?? item.new_unit_price) >
                   Number(item.new_unit_price)
                     ? `
-                      <div style="font-size:9px;color:#666;">
+                      <div style="font-size: 0.75rem;color:#666;">
                         قبل
                         <span style="text-decoration:line-through;font-weight:700;">
                           ${money(item.new_list_unit_price)}
@@ -132,6 +132,7 @@ export function buildSaleExchangeReceiptHtml(
         </title>
 
         <style>
+html { font-size: ${printSettings.receipt_font_size_px}px; }
           * {
             box-sizing: border-box;
           }
@@ -171,13 +172,13 @@ export function buildSaleExchangeReceiptHtml(
           }
 
           .store-name {
-            font-size: 18px;
+            font-size: 1.5rem;
             font-weight: 900;
           }
 
           .contact {
             margin-top: 4px;
-            font-size: 9px;
+            font-size: 0.75rem;
           }
 
           .title {
@@ -189,7 +190,7 @@ export function buildSaleExchangeReceiptHtml(
 
           .title strong {
             display: block;
-            font-size: 17px;
+            font-size: 1.4167rem;
           }
 
           .code {
@@ -201,7 +202,7 @@ export function buildSaleExchangeReceiptHtml(
             display: grid;
             gap: 4px;
             margin: 8px 0;
-            font-size: 10px;
+            font-size: 0.8333rem;
           }
 
           .meta-row,
@@ -225,7 +226,7 @@ export function buildSaleExchangeReceiptHtml(
               1px dotted #aaa;
             padding: 6px 3px;
             vertical-align: top;
-            font-size: 9.5px;
+            font-size: 0.7917rem;
           }
 
           th {
@@ -242,7 +243,7 @@ export function buildSaleExchangeReceiptHtml(
             width: 24px;
             text-align: center;
             vertical-align: middle;
-            font-size: 16px;
+            font-size: 1.3333rem;
             font-weight: 900;
           }
 
@@ -256,7 +257,7 @@ export function buildSaleExchangeReceiptHtml(
           }
 
           .difference {
-            font-size: 13px;
+            font-size: 1.0833rem;
             font-weight: 900;
             border-top:
               1px dashed #999;
@@ -276,7 +277,7 @@ export function buildSaleExchangeReceiptHtml(
 
           .reason {
             margin-top: 8px;
-            font-size: 9px;
+            font-size: 0.75rem;
           }
 
           .qr {
@@ -292,7 +293,7 @@ export function buildSaleExchangeReceiptHtml(
             border-top:
               1px dashed #aaa;
             text-align: center;
-            font-size: 8px;
+            font-size: 0.6667rem;
           }
         </style>
 

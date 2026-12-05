@@ -64,6 +64,7 @@ export function buildShiftCloseReceiptHtml(
       </title>
 
       <style>
+html { font-size: ${printSettings.receipt_font_size_px}px; }
         * {
           box-sizing: border-box;
         }
@@ -119,7 +120,7 @@ export function buildShiftCloseReceiptHtml(
         }
 
         .store-name {
-          font-size: 19px;
+          font-size: 1.5833rem;
 
           line-height: 1;
 
@@ -136,7 +137,7 @@ export function buildShiftCloseReceiptHtml(
           gap: 10px;
           margin-top: 5px;
           direction: ltr;
-          font-size: 9.5px;
+          font-size: 0.7917rem;
           color: #222;
           font-weight: 700;
         }
@@ -159,7 +160,7 @@ export function buildShiftCloseReceiptHtml(
           border-radius: 7px;
           text-align: center;
           direction: ltr;
-          font-size: 10px;
+          font-size: 0.8333rem;
           font-weight: 700;
           line-height: 1;
         }
@@ -169,7 +170,7 @@ export function buildShiftCloseReceiptHtml(
           direction: rtl;
           text-align: center;
           white-space: nowrap;
-          font-size: 17px;
+          font-size: 1.4167rem;
           font-weight: 900;
           line-height: 1;
         }
@@ -180,7 +181,7 @@ export function buildShiftCloseReceiptHtml(
           direction: ltr;
           white-space: nowrap;
           color: #222;
-          font-size: 10px;
+          font-size: 0.8333rem;
           font-weight: 700;
         }
 
@@ -212,8 +213,7 @@ export function buildShiftCloseReceiptHtml(
           color:
             #555;
 
-          font-size:
-            10px;
+          font-size: 0.8333rem;
         }
 
         .value {
@@ -265,8 +265,7 @@ export function buildShiftCloseReceiptHtml(
           border-bottom:
             1px dashed #999;
 
-          font-size:
-            12px;
+          font-size: 1rem;
         }
 
         .review-note {
@@ -285,8 +284,7 @@ export function buildShiftCloseReceiptHtml(
           text-align:
             center;
 
-          font-size:
-            9px;
+          font-size: 0.75rem;
 
           font-weight:
             800;
@@ -303,8 +301,7 @@ export function buildShiftCloseReceiptHtml(
           margin-top:
             18px;
 
-          font-size:
-            9px;
+          font-size: 0.75rem;
 
           text-align:
             center;
@@ -331,8 +328,7 @@ export function buildShiftCloseReceiptHtml(
           text-align:
             center;
 
-          font-size:
-            8px;
+          font-size: 0.6667rem;
 
           color:
             #555;
@@ -360,6 +356,253 @@ export function buildShiftCloseReceiptHtml(
               0 auto;
           }
         }
+      
+        /* THERMAL_HEADER_FIX */
+
+        html {
+          direction: ltr;
+          margin: 0;
+          min-width: 0;
+          max-width: 100%;
+        }
+
+        body {
+          direction: ltr;
+          box-sizing: border-box;
+          min-width: 0;
+          max-width: 100%;
+          line-height: 1.4;
+        }
+
+        .receipt {
+          direction: rtl;
+          width: ${printSettings.receipt_width_px}px;
+          max-width: 100%;
+          min-width: 0;
+          margin: 0 auto;
+          box-sizing: border-box;
+        }
+
+        .store-main-row {
+          justify-content: center;
+          min-width: 0;
+          gap: 7px;
+        }
+
+        .store-name {
+          font-size: 1.6em;
+          line-height: 1.3;
+          min-width: 0;
+          max-width: 100%;
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+
+        .contact-row {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+          text-align: center;
+          direction: rtl;
+          gap: 4px;
+          font-size: 1em;
+        }
+
+        .contact-row span {
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .title-row {
+          grid-template-columns:
+            minmax(0, .9fr) minmax(0, 2fr);
+
+          grid-template-areas: "number title" "date date";
+
+          width: 100%;
+          min-width: 0;
+          gap: 7px;
+          padding: 8px 0;
+        }
+
+        .shift-number {
+          grid-area: number;
+          justify-self: start;
+          font-size: 1.17em;
+          font-weight: 900;
+          min-width: 0;
+          max-width: 100%;
+          overflow-wrap: anywhere;
+        }
+
+        .title {
+          grid-area: title;
+          justify-self: center;
+          font-size: 1.5em;
+          font-weight: 900;
+          line-height: 1.3;
+          white-space: normal;
+          text-align: center;
+        }
+
+        .date {
+          grid-area: date;
+          justify-self: stretch;
+          font-size: 1em;
+          text-align: center;
+          direction: ltr;
+          white-space: normal;
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .cashier-box {
+          gap: 7px;
+        }
+
+        .row {
+          min-width: 0;
+          align-items: flex-start;
+          gap: 7px;
+        }
+
+        .label {
+          font-size: .95em;
+          color: #222;
+          flex: 1;
+          min-width: 0;
+        }
+
+        .value {
+          font-size: 1em;
+          max-width: 65%;
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .cashier-box .row:nth-child(n+2) .value {
+          direction: ltr;
+          unicode-bidi: isolate;
+        }
+
+        .amount-box {
+          width: 100%;
+          min-width: 0;
+          padding: 8px;
+          border-color: #333;
+        }
+
+        .amount-row {
+          gap: 6px;
+        }
+
+        .amount-row span {
+          flex: 1;
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .amount-row strong {
+          min-width: 0;
+          max-width: 50%;
+          overflow-wrap: anywhere;
+          font-size: 1.1em;
+        }
+
+        .main-amount {
+          font-size: 1em;
+        }
+
+        .review-note {
+          font-size: .95em;
+          line-height: 1.4;
+          overflow-wrap: anywhere;
+        }
+
+        .signatures {
+          margin-top: 28px;
+          font-size: .95em;
+          grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+        }
+
+        .footer {
+          font-size: .85em;
+          overflow-wrap: anywhere;
+        }
+
+        @media print {
+          @page {
+            margin: 0;
+          }
+
+          html,
+          body {
+            width: auto;
+            min-width: 0;
+            max-width: 100%;
+            margin: 0;
+            direction: ltr;
+          }
+
+          body {
+            padding:
+              ${printSettings.receipt_padding_top_px}px
+              ${printSettings.receipt_padding_right_px}px
+              ${printSettings.receipt_padding_bottom_px}px
+              ${printSettings.receipt_padding_left_px}px;
+          }
+
+          .receipt {
+            direction: rtl;
+            width: ${printSettings.receipt_width_px}px;
+            max-width: 100%;
+            margin: 0 auto;
+          }
+
+          .header,
+          .title-row,
+          .amount-box,
+          .signatures {
+            break-inside: avoid;
+          }
+        }
+
+      
+        /* COMPACT_RECEIPT_LAYOUT */
+
+        .header {
+          padding: 3px 0 4px;
+        }
+
+        .contact-row {
+          gap: 2px;
+          margin-top: 3px;
+        }
+
+        .title-row {
+          gap: 3px;
+          padding: 5px 0;
+        }
+
+        .cashier-box {
+          gap: 4px;
+          padding: 6px 0;
+        }
+
+        .amount-box {
+          margin-top: 6px;
+          gap: 6px;
+        }
+
+        .review-note {
+          margin-top: 6px;
+          padding: 5px;
+        }
+
+        .footer {
+          margin-top: 8px;
+        }
+
       </style>
     </head>
 
