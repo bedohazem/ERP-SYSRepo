@@ -1,3 +1,4 @@
+import { thermalReceiptLayoutCss } from './thermal-receipt-layout';
 import QRCode from 'qrcode';
 import {
   printTrackedReceipt,
@@ -48,9 +49,9 @@ export const DEFAULT_RECEIPT_PRINT_SETTINGS: ReceiptPrintSettings = {
   receipt_paper_size: '80mm',
   receipt_width_px: 245,
   receipt_padding_top_px: 10,
-  receipt_padding_right_px: 4,
+  receipt_padding_right_px: 11,
   receipt_padding_bottom_px: 10,
-  receipt_padding_left_px: 18,
+  receipt_padding_left_px: 11,
   receipt_font_size_px: 12,
 };
 
@@ -1282,7 +1283,8 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
             margin: 0 0 4px;
           }
 
-        </style>
+        ${thermalReceiptLayoutCss(printSettings)}
+</style>
 
       </head>
 

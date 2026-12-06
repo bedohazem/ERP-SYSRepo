@@ -225,14 +225,34 @@ describe('consistent thermal receipt alignment', () => {
     expect(html).toContain('class="address"');
   });
 
-  it('keeps the shift page RTL without forcing zero page margins', () => {
-    const html = buildReceiptTestHtml('shift', DEFAULT_RECEIPT_PRINT_SETTINGS);
+  it('separates physical page direction from RTL receipt content', () => {
+    for (const type of RECEIPT_PREVIEW_TYPES) {
+      const html = buildReceiptTestHtml(
+        type.value,
+        DEFAULT_RECEIPT_PRINT_SETTINGS,
+      );
 
-    expect(html).not.toMatch(
-      /(?:html,\s*body|html|body)\s*\{[^}]*direction:\s*ltr/,
-    );
+      expect(html).toContain('THERMAL_PHYSICAL_LAYOUT_V2');
+      expect(html).toContain('max-width: min(100%, 72mm)');
+      expect(html).toContain('margin: 0 auto 0 0');
+      expect(html).not.toContain('@page');
 
-    expect(html).not.toContain('@page');
-    expect(html).toContain('direction: rtl;');
+      const layout = html.split('THERMAL_PHYSICAL_LAYOUT_V2')[1];
+
+      expect(layout).toMatch(/html\s*\{\s*direction:\s*ltr/);
+      expect(layout).toMatch(/body\s*\{\s*direction:\s*ltr/);
+      expect(layout).toMatch(/\.receipt\s*\{\s*direction:\s*rtl/);
+    }
+  });
+
+  it('limits the physical width of 58mm receipts', () => {
+    for (const type of RECEIPT_PREVIEW_TYPES) {
+      const html = buildReceiptTestHtml(type.value, {
+        ...DEFAULT_RECEIPT_PRINT_SETTINGS,
+        receipt_paper_size: '58mm',
+      });
+
+      expect(html).toContain('max-width: min(100%, 48mm)');
+    }
   });
 });

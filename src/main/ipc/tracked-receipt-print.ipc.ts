@@ -279,6 +279,10 @@ export function registerTrackedReceiptPrintIpc(
                   deviceName,
                   copies: 1,
                   printBackground: true,
+                  usePrinterDefaultPageSize: true,
+                  margins: {
+                    marginType: 'printableArea',
+                  },
                 },
                 (ok, reason) => resolve({ ok, reason: reason || '' }),
               );

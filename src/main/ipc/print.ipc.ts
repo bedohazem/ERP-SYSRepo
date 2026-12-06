@@ -438,6 +438,15 @@ export function registerPrintIpc(): void {
           {
             silent: true,
             printBackground: true,
+            ...(html.includes('<div class="receipt">') &&
+            html.includes('نسخة تجريبية - ليست مستندًا ماليًا')
+              ? {
+                  usePrinterDefaultPageSize: true,
+                  margins: {
+                    marginType: 'printableArea' as const,
+                  },
+                }
+              : {}),
           },
           (success, failureReason) => {
             if (success) {

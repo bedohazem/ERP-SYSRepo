@@ -1,3 +1,4 @@
+import { thermalReceiptLayoutCss } from './thermal-receipt-layout';
 import {
   DEFAULT_RECEIPT_PRINT_SETTINGS,
   ENGINEER_FOOTER,
@@ -407,7 +408,8 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
             direction: rtl;
           }
 
-        </style>
+        ${thermalReceiptLayoutCss(printSettings)}
+</style>
 
       </head>
 
