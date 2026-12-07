@@ -1,0 +1,13 @@
+node_modules
+dist
+release
+coverage
+tools/release
+.acceptance-data
+
+*.db
+*.sqlite
+*.sqlite3
+
+.matrix-data
+matrix-main.cjs

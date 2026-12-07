@@ -1,283 +1,351 @@
-import { useEffect, useState } from 'react'
-import { useAuthStore } from '../../store/auth.store'
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../../store/auth.store';
 import {
   CASH_ACCOUNT_OPTIONS,
+  ADMIN_CASH_ACCOUNT_OPTIONS,
   CUSTOMER_PAYMENT_METHOD_OPTIONS,
+  ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS,
   getPaymentMethodLabel,
-} from '../../utils/payment-method'
-
-import { printSaleReceiptHtml } from '../../utils/receiptPrint'
-import { printSaleExchangeReceiptHtml } from '../../utils/exchangeReceiptPrint'
-import FinancialCancelModal from '../../components/FinancialCancelModal'
-import SaleExchangeModal from '../../components/SaleExchangeModal'
-
-import { getActiveSaleReturnHistory } from '../../utils/sale-return-history'
+  getPaymentMethodShortLabel,
+} from '../../utils/payment-method';
+import { hasUserPermission } from '../../utils/permissions';
+import { printSaleReceiptHtml } from '../../utils/receiptPrint';
+import { useReceiptPrintCounts } from '../../utils/receipt-print-counts';
+import { showReceiptPrintHistory } from '../../utils/receipt-print-history-dialog';
+import type { ReceiptKind } from '../../../shared/tracked-receipt-print';
+import { printSaleExchangeReceiptHtml } from '../../utils/exchangeReceiptPrint';
+import { printSaleReturnReceiptHtml } from '../../utils/returnReceiptPrint';
+import FinancialCancelModal from '../../components/FinancialCancelModal';
+import SaleExchangeModal from '../../components/SaleExchangeModal';
+import { scrollPaginationToTableTop } from '../../components/PaginationBar';
+import { getActiveSaleReturnHistory } from '../../utils/sale-return-history';
 import {
   getPromotionRulesText,
   getPromotionScopeLabel,
   getPromotionTypeLabel,
-} from '../../utils/promotion-display'
+} from '../../utils/promotion-display';
+import { formatMoney, roundMoney } from '../../../shared/money';
+import { canUseRecordAction } from '../../utils/action-visibility';
+import { useOpenShiftId } from '../../utils/use-open-shift-id';
+import SaleAuditChanges from '../../components/SaleAuditChanges';
+
+import { useCatalogVersion } from '../../utils/use-catalog-version';
 
 type SaleRow = {
-  id: number
-  customer_name?: string | null
-  customer_phone?: string | null
-  cashier_name?: string | null
-  sub_total: number
-  discount_value: number
-  promotion_id?: number | null
-  promotion_name?: string | null
-  promotion_discount_value?: number
-  loyalty_discount_value: number
-  grand_total: number
-  paid: number
-  remaining_amount: number
-  payment_status: string
-  change_amount: number
-  payment_method: string
-  loyalty_points_earned: number
-  loyalty_points_redeemed: number
-  created_at: string
-  items_count: number
-  total_quantity: number
-  returned_quantity: number
-  return_count: number
-  total_return_amount: number
-  cancelled_at?: string | null
-  cancelled_by?: number | null
-  cancel_reason?: string | null
-  user_id?: number | null
-  requires_admin_password?: number | boolean
-  original_sub_total?: number
-  original_grand_total?: number
+  id: number;
+  shift_id?: number | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  cashier_name?: string | null;
+  salesperson_id?: number | null;
+  salesperson_name?: string | null;
+  salesperson_user_id?: number | null;
+  sub_total: number;
+  list_sub_total?: number;
+  product_discount_value?: number;
+  discount_value: number;
+  promotion_id?: number | null;
+  promotion_name?: string | null;
+  promotion_discount_value?: number;
+  loyalty_discount_value: number;
+  grand_total: number;
+  paid: number;
+  remaining_amount: number;
+  payment_status: string;
+  change_amount: number;
+  payment_method: string;
+  loyalty_points_earned: number;
+  loyalty_points_redeemed: number;
+  created_at: string;
+  items_count: number;
+  total_quantity: number;
+  returned_quantity: number;
+  return_count: number;
+  customer_payment_history_count?: number;
+  update_count?: number;
+  print_count?: number;
+  cancelled_return_count?: number;
+  total_return_amount: number;
+  cancelled_at?: string | null;
+  cancelled_by?: number | null;
+  cancel_reason?: string | null;
+  user_id?: number | null;
+  requires_admin_password?: number | boolean;
+  original_sub_total?: number;
+  original_grand_total?: number;
 
-  total_discount_value?: number
+  total_discount_value?: number;
+  exchange_discount_value?: number;
 
-  current_net_total?: number
-  current_paid_amount?: number
+  current_net_total?: number;
+  current_paid_amount?: number;
 
-  exchange_count?: number
-  cancelled_exchange_count?: number
-  exchange_difference_total?: number
-}
+  exchange_count?: number;
+  cancelled_exchange_count?: number;
+  exchange_difference_total?: number;
+};
 
-type InvoicesTab = 'sales' | 'returns' | 'exchanges'
+type SaleAuditRow = {
+  id: number;
+
+  action: string;
+
+  entity_id: number | null;
+
+  user_name?: string | null;
+
+  username?: string | null;
+
+  approved_by_name?: string | null;
+
+  approved_by_username?: string | null;
+
+  created_at: string;
+
+  details: Record<string, any>;
+};
+
+type InvoicesTab = 'sales' | 'returns' | 'exchanges';
 
 type ExchangeItemRow = {
-  id: number
+  id: number;
 
-  exchange_id: number
+  exchange_id: number;
 
-  promotion_unit_id: number
+  promotion_unit_id: number;
 
-  old_variant_id: number
-  new_variant_id: number
+  old_variant_id: number;
+  new_variant_id: number;
 
-  old_unit_price: number
-  new_unit_price: number
+  old_unit_price: number;
+  new_unit_price: number;
+  old_list_unit_price?: number | null;
+  new_list_unit_price?: number | null;
+  old_is_gift: number;
+  new_is_gift: number;
 
-  old_is_gift: number
-  new_is_gift: number
+  quantity: number;
 
-  quantity: number
+  old_product_name: string;
 
-  old_product_name: string
+  old_size?: string | null;
+  old_color?: string | null;
 
-  old_size?: string | null
-  old_color?: string | null
+  new_product_name: string;
 
-  new_product_name: string
-
-  new_size?: string | null
-  new_color?: string | null
-}
+  new_size?: string | null;
+  new_color?: string | null;
+};
 
 type ExchangeRow = {
-  id: number
+  id: number;
 
-  code: string
+  code: string;
+  shift_id?: number | null;
+  original_sale_id: number;
 
-  original_sale_id: number
+  user_id?: number | null;
 
-  user_id?: number | null
+  promotion_group_id: string;
 
-  promotion_group_id: string
+  old_group_total: number;
+  new_group_total: number;
+  old_product_discount_value?: number;
+  new_product_discount_value?: number;
+  difference_amount: number;
+  exchange_discount_value?: number;
 
-  old_group_total: number
-  new_group_total: number
+  cash_collection_amount: number;
 
-  difference_amount: number
+  debt_reduction_amount: number;
 
-  cash_collection_amount: number
+  cash_refund_amount: number;
 
-  debt_reduction_amount: number
+  loyalty_earned_points_adjustment: number;
 
-  cash_refund_amount: number
+  loyalty_redeemed_points_adjustment: number;
 
-  loyalty_earned_points_adjustment: number
+  payment_method: string;
 
-  loyalty_redeemed_points_adjustment: number
+  reason?: string | null;
 
-  payment_method: string
+  business_date?: string | null;
 
-  reason?: string | null
+  accounting_date: string;
 
-  business_date?: string | null
+  created_at: string;
 
-  accounting_date: string
+  cancelled_at?: string | null;
 
-  created_at: string
+  cancelled_by?: number | null;
 
-  cancelled_at?: string | null
+  cancel_reason?: string | null;
 
-  cancelled_by?: number | null
+  cancelled_by_name?: string | null;
 
-  cancel_reason?: string | null
+  customer_name?: string | null;
 
-  cancelled_by_name?: string | null
+  customer_phone?: string | null;
 
-  customer_name?: string | null
+  cashier_name?: string | null;
 
-  customer_phone?: string | null
+  items_count: number;
 
-  cashier_name?: string | null
+  total_quantity: number;
 
-  items_count: number
+  requires_admin_password?: number | boolean;
 
-  total_quantity: number
+  can_cancel: boolean;
 
-  requires_admin_password?: number | boolean
+  cancel_block_reason?: string | null;
 
-  can_cancel: boolean
-
-  cancel_block_reason?: string | null
-
-  items: ExchangeItemRow[]
-}
+  items: ExchangeItemRow[];
+};
 
 type ReturnRow = {
-  id: number
-  code: string
-  original_sale_id: number
-  customer_name?: string | null
-  customer_phone?: string | null
-  cashier_name?: string | null
-  sub_total: number
-  loyalty_discount_value: number
-  refund_amount: number
-  payment_method: string
-  reason?: string | null
-  loyalty_points_reversed: number
-  created_at: string
-  items_count: number
-  total_quantity: number
-  cancelled_at?: string | null
-  cancelled_by?: number | null
-  cancel_reason?: string | null
-  user_id?: number | null
-  requires_admin_password?: number | boolean
-}
+  id: number;
+  code: string;
+  shift_id?: number | null;
+  original_sale_id: number;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  cashier_name?: string | null;
+  sub_total: number;
+  list_sub_total?: number;
+  product_discount_value?: number;
+  loyalty_discount_value: number;
+  refund_amount: number;
+  debt_reduction_amount?: number;
+  cash_refund_amount?: number;
+  payment_method: string;
+  reason?: string | null;
+  loyalty_points_reversed: number;
+  created_at: string;
+  items_count: number;
+  total_quantity: number;
+  cancelled_at?: string | null;
+  cancelled_by?: number | null;
+  cancel_reason?: string | null;
+  print_count?: number;
+  user_id?: number | null;
+  requires_admin_password?: number | boolean;
+};
 
 type ReceiptData = {
-  sale: any
-  items: any[]
-  loyalty: any[]
+  sale: any;
+
+  items: any[];
+
+  payments?: Array<{
+    id?: number;
+    sale_id?: number;
+    payment_method: string;
+    amount: number;
+    created_at?: string | null;
+  }>;
+
+  loyalty: any[];
 
   original_receipt?: {
-    sale: any
-    items: any[]
-    loyalty: any[]
-  }
+    sale: any;
+    items: any[];
+    loyalty: any[];
+    payments?: Array<{
+      payment_method: string;
+      amount: number;
+    }>;
+  };
 
-  financials?: any
-  promotion_snapshot?: any | null
-  exchanges?: any[]
-}
+  financials?: any;
+  promotion_snapshot?: any | null;
+  promotion_snapshots?: any[];
+  exchanges?: any[];
+};
 
 type StoreReceiptInfo = {
-  app_name?: string
-  app_logo_url?: string
-  store_phone?: string
-  store_address?: string
-  store_qr_enabled?: boolean
-  store_qr_title?: string
-  store_qr_primary_url?: string
-}
+  app_name?: string;
+  app_logo_url?: string;
+  store_phone?: string;
+  store_address?: string;
+  store_qr_enabled?: boolean;
+  store_qr_title?: string;
+  store_qr_primary_url?: string;
+};
 
 type ReturnDraftSourceItem = {
-  sale_item_id: number
-  variant_id: number
-  quantity: number
-}
+  sale_item_id: number;
+  variant_id: number;
+  quantity: number;
+};
 
 type ReturnBundleUnit = {
-  id: number
-  original_sale_item_id: number
+  id: number;
+  original_sale_item_id: number;
 
-  current_variant_id: number
-  current_unit_price: number
-  current_is_gift: number
+  current_variant_id: number;
+  current_unit_price: number;
+  current_is_gift: number;
 
-  is_returned: number
+  is_returned: number;
 
-  current_product_name: string
-  current_size?: string | null
-  current_color?: string | null
-}
+  current_product_name: string;
+  current_size?: string | null;
+  current_color?: string | null;
+};
 
 type ReturnDraftItem = {
-  sale_item_id: number
-  variant_id: number
+  sale_item_id: number;
+  variant_id: number;
 
-  product_name: string
-  size?: string | null
-  color?: string | null
+  product_name: string;
+  size?: string | null;
+  color?: string | null;
 
-  sold_quantity: number
-  returned_quantity: number
-  returnable_quantity: number
-  return_quantity: number
+  sold_quantity: number;
+  returned_quantity: number;
+  returnable_quantity: number;
+  return_quantity: number;
 
-  unit_price: number
-  promotion_discount_value: number
+  unit_price: number;
+  list_unit_price: number;
 
-  is_promotion_bundle?: boolean
+  product_discount_value: number;
+  promotion_discount_value: number;
 
-  promotion_group_id?: string | null
+  is_promotion_bundle?: boolean;
 
-  source_items?: ReturnDraftSourceItem[]
+  promotion_group_id?: string | null;
 
-  bundle_units?: ReturnBundleUnit[]
-}
+  source_items?: ReturnDraftSourceItem[];
 
-const INVOICE_PAGE_SIZE = 50
+  bundle_units?: ReturnBundleUnit[];
+};
 
-function roundMoney(value: number) {
-  return Number(Number(value || 0).toFixed(2))
-}
+const INVOICE_PAGE_SIZE = 50;
 
 async function loadCurrentReceiptData(saleId: number): Promise<ReceiptData> {
-  const state = await window.api.getSaleCurrentState(saleId)
+  const state = await window.api.getSaleCurrentState(saleId);
 
   return {
     ...state.current_receipt,
 
     promotion_snapshot: state.promotion_snapshot,
-
+    promotion_snapshots: state.promotion_snapshots,
     original_receipt: state.original_receipt,
 
     financials: state.financials,
 
     exchanges: state.exchanges,
-  }
+  };
 }
 
 function mapReceiptItemToReturnDraft(item: any): ReturnDraftItem {
-  const soldQty = Number(item.quantity || 0)
+  const soldQty = Number(item.quantity || 0);
 
-  const returnedQty = Number(item.returned_quantity || 0)
+  const returnedQty = Number(item.returned_quantity || 0);
 
-  const returnableQty = Math.max(0, soldQty - returnedQty)
+  const returnableQty = Math.max(0, soldQty - returnedQty);
 
   return {
     sale_item_id: Number(item.id),
@@ -296,69 +364,95 @@ function mapReceiptItemToReturnDraft(item: any): ReturnDraftItem {
     return_quantity: 0,
 
     unit_price: Number(item.unit_price || 0),
+    list_unit_price: Math.max(
+      Number(item.unit_price || 0),
 
+      Number(item.list_unit_price ?? item.unit_price ?? 0),
+    ),
+
+    product_discount_value: roundMoney(
+      Math.max(
+        0,
+
+        soldQty *
+          (Number(item.list_unit_price ?? item.unit_price ?? 0) -
+            Number(item.unit_price || 0)),
+      ),
+    ),
     promotion_discount_value: Number(item.promotion_discount_value || 0),
 
     is_promotion_bundle: false,
 
     promotion_group_id: item.promotion_group_id ?? null,
-  }
+  };
 }
 
 function buildReturnDraftItems(
-  receipt: ReceiptData,
+  currentReceipt: ReceiptData,
+  originalReceipt: ReceiptData,
   exchangeState: any | null,
 ): ReturnDraftItem[] {
-  const receiptItems = Array.isArray(receipt.items) ? receipt.items : []
+  const receiptItems = Array.isArray(currentReceipt.items)
+    ? currentReceipt.items
+    : [];
 
-  if (
-    !exchangeState ||
-    exchangeState.snapshot?.promotion_type !== 'buy_x_get_y'
-  ) {
-    return receiptItems.map(mapReceiptItemToReturnDraft)
+  const originalReceiptItems = Array.isArray(originalReceipt.items)
+    ? originalReceipt.items
+    : [];
+
+  if (!exchangeState) {
+    return receiptItems.map(mapReceiptItemToReturnDraft);
   }
 
-  const groups = Array.isArray(exchangeState.groups) ? exchangeState.groups : []
+  const groups = Array.isArray(exchangeState.groups)
+    ? exchangeState.groups
+    : [];
 
-  if (groups.length === 0) {
-    throw new Error('بيانات العرض الحالية غير موجودة ولا يمكن تجهيز المرتجع')
+  const buyXGetYGroups = groups.filter(
+    (group: any) =>
+      group.group_kind === 'promotion' &&
+      group.promotion_snapshot?.promotion_type === 'buy_x_get_y',
+  );
+
+  if (buyXGetYGroups.length === 0) {
+    return receiptItems.map(mapReceiptItemToReturnDraft);
   }
 
-  const handledGroupIds = new Set<string>()
+  const handledGroupIds = new Set<string>();
 
-  const bundleDrafts: ReturnDraftItem[] = []
+  const bundleDrafts: ReturnDraftItem[] = [];
 
-  groups.forEach((group: any, groupIndex: number) => {
-    const groupId = String(group.promotion_group_id || '')
+  buyXGetYGroups.forEach((group: any, groupIndex: number) => {
+    const groupId = String(group.promotion_group_id || '');
 
-    const units = Array.isArray(group.units) ? group.units : []
+    const units = Array.isArray(group.units) ? group.units : [];
 
     if (!groupId || units.length === 0) {
-      throw new Error('بيانات إحدى مجموعات العرض غير مكتملة')
+      throw new Error('بيانات إحدى مجموعات العرض غير مكتملة');
     }
 
-    const sourceItems = receiptItems.filter(
+    const sourceItems = originalReceiptItems.filter(
       (item: any) => String(item.promotion_group_id || '') === groupId,
-    )
+    );
 
     if (sourceItems.length === 0) {
-      throw new Error('تعذر ربط العرض بأصناف الفاتورة الأصلية')
+      throw new Error('تعذر ربط العرض بأصناف الفاتورة الأصلية');
     }
 
     const sourceQuantity = sourceItems.reduce(
       (total: number, item: any) => total + Number(item.quantity || 0),
       0,
-    )
+    );
 
     if (sourceQuantity !== units.length) {
-      throw new Error('عدد قطع العرض الحالية لا يطابق الفاتورة الأصلية')
+      throw new Error('عدد قطع العرض الحالية لا يطابق الفاتورة الأصلية');
     }
 
-    handledGroupIds.add(groupId)
+    handledGroupIds.add(groupId);
 
     const hasReturnedUnit = units.some(
       (unit: any) => Number(unit.is_returned || 0) === 1,
-    )
+    );
 
     const grossTotal = roundMoney(
       units.reduce(
@@ -366,7 +460,20 @@ function buildReturnDraftItems(
           total + Number(unit.current_unit_price || 0),
         0,
       ),
-    )
+    );
+
+    const listGrossTotal = roundMoney(
+      units.reduce(
+        (total: number, unit: any) =>
+          total +
+          Number(unit.current_list_unit_price ?? unit.current_unit_price ?? 0),
+        0,
+      ),
+    );
+
+    const productDiscount = roundMoney(
+      Math.max(0, listGrossTotal - grossTotal),
+    );
 
     const promotionDiscount = roundMoney(
       units.reduce(
@@ -377,7 +484,7 @@ function buildReturnDraftItems(
             : 0),
         0,
       ),
-    )
+    );
 
     bundleDrafts.push({
       /*
@@ -389,7 +496,9 @@ function buildReturnDraftItems(
 
       variant_id: 0,
 
-      product_name: `عرض ${groupIndex + 1}`,
+      product_name: group.promotion_snapshot?.promotion_name
+        ? `عرض ${group.promotion_snapshot.promotion_name}`
+        : `عرض ${groupIndex + 1}`,
 
       size: null,
       color: null,
@@ -415,7 +524,9 @@ function buildReturnDraftItems(
        * مطابقًا لمنطق الـBackend.
        */
       unit_price: grossTotal,
+      list_unit_price: listGrossTotal,
 
+      product_discount_value: productDiscount,
       promotion_discount_value: promotionDiscount,
 
       is_promotion_bundle: true,
@@ -449,105 +560,174 @@ function buildReturnDraftItems(
 
         current_color: unit.current_color ?? null,
       })),
-    })
-  })
+    });
+  });
 
   const regularDrafts = receiptItems
     .filter((item: any) => {
-      const groupId = item.promotion_group_id
+      const groupId = item.promotion_group_id;
 
       if (!groupId) {
-        return true
+        return true;
       }
 
-      return !handledGroupIds.has(String(groupId))
+      return !handledGroupIds.has(String(groupId));
     })
-    .map(mapReceiptItemToReturnDraft)
+    .map(mapReceiptItemToReturnDraft);
 
-  return [...bundleDrafts, ...regularDrafts]
+  return [...bundleDrafts, ...regularDrafts];
 }
 
 export default function InvoicesPage() {
-  const [rows, setRows] = useState<SaleRow[]>([])
-  const [total, setTotal] = useState(0)
-  const [salesPage, setSalesPage] = useState(1)
-  const [activeTab, setActiveTab] = useState<InvoicesTab>('sales')
-  const [returnRows, setReturnRows] = useState<ReturnRow[]>([])
-  const [returnsTotal, setReturnsTotal] = useState(0)
-  const [returnsPage, setReturnsPage] = useState(1)
-  const [returnsLoading, setReturnsLoading] = useState(false)
+  const navigate = useNavigate();
+  const [rows, setRows] = useState<SaleRow[]>([]);
+  const [auditSaleId, setAuditSaleId] = useState<number | null>(null);
 
-  const [exchangeRows, setExchangeRows] = useState<ExchangeRow[]>([])
+  const [auditRows, setAuditRows] = useState<SaleAuditRow[]>([]);
 
-  const [exchangesTotal, setExchangesTotal] = useState(0)
+  const [auditLoading, setAuditLoading] = useState(false);
 
-  const [exchangesPage, setExchangesPage] = useState(1)
+  const [printingSaleId, setPrintingSaleId] = useState<number | null>(null);
+  const [total, setTotal] = useState(0);
+  const [salesPage, setSalesPage] = useState(1);
+  const [activeTab, setActiveTab] = useState<InvoicesTab>('sales');
+  const [returnRows, setReturnRows] = useState<ReturnRow[]>([]);
+  const [returnsTotal, setReturnsTotal] = useState(0);
+  const [returnsPage, setReturnsPage] = useState(1);
+  const [returnsLoading, setReturnsLoading] = useState(false);
 
-  const [exchangesLoading, setExchangesLoading] = useState(false)
+  const [exchangeRows, setExchangeRows] = useState<ExchangeRow[]>([]);
+
+  const [exchangesTotal, setExchangesTotal] = useState(0);
+
+  const [exchangesPage, setExchangesPage] = useState(1);
+
+  const [exchangesLoading, setExchangesLoading] = useState(false);
 
   const [exchangeStatusFilter, setExchangeStatusFilter] = useState<
     'all' | 'active' | 'cancelled'
-  >('all')
+  >('all');
 
   const [selectedExchange, setSelectedExchange] = useState<ExchangeRow | null>(
     null,
-  )
+  );
 
   const [cancelExchangeTarget, setCancelExchangeTarget] =
-    useState<ExchangeRow | null>(null)
+    useState<ExchangeRow | null>(null);
 
-  const [cancelExchangeReason, setCancelExchangeReason] = useState('')
+  const [cancelExchangeReason, setCancelExchangeReason] = useState('');
 
-  const [cancelExchangePassword, setCancelExchangePassword] = useState('')
+  const [cancelExchangePassword, setCancelExchangePassword] = useState('');
 
-  const [cancellingExchange, setCancellingExchange] = useState(false)
+  const [cancelExchangeAdminUsername, setCancelExchangeAdminUsername] =
+    useState('');
 
-  const [search, setSearch] = useState('')
+  const [cancellingExchange, setCancellingExchange] = useState(false);
+
+  const [search, setSearch] = useState('');
 
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'unpaid'>(
     'all',
-  )
-  const [paymentMethodFilter, setPaymentMethodFilter] = useState('all')
+  );
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState('all');
+  const [returnPaymentMethodFilter, setReturnPaymentMethodFilter] =
+    useState('all');
 
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [exchangePaymentMethodFilter, setExchangePaymentMethodFilter] =
+    useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [loading, setLoading] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<ReceiptData | null>(
     null,
-  )
-  const [selectedReturnHistory, setSelectedReturnHistory] = useState<any[]>([])
-  const [message, setMessage] = useState('')
-  const user = useAuthStore((s) => s.user)
-  const isAdmin = user?.role === 'admin'
+  );
 
-  const [cancelSaleTarget, setCancelSaleTarget] = useState<SaleRow | null>(null)
+  const [selectedReturnHistory, setSelectedReturnHistory] = useState<any[]>([]);
+  const [message, setMessage] = useState('');
+  const catalogVersion = useCatalogVersion();
 
-  const [cancelSaleReason, setCancelSaleReason] = useState('')
+  const user = useAuthStore((s) => s.user);
+  const openShiftId = useOpenShiftId();
+  const canManageSaleHistory = hasUserPermission(user, 'sales.history');
+  const isAdmin = user?.role === 'admin';
+  const canReturnSales = hasUserPermission(user, 'sales.returns');
 
-  const [cancelSalePassword, setCancelSalePassword] = useState('')
+  const canExchangeSales = hasUserPermission(user, 'sales.exchanges');
+  const [cancelSaleTarget, setCancelSaleTarget] = useState<SaleRow | null>(
+    null,
+  );
 
-  const [cancellingSale, setCancellingSale] = useState(false)
+  const [cancelSaleReason, setCancelSaleReason] = useState('');
+
+  const [cancelSaleRefundAccount, setCancelSaleRefundAccount] = useState('');
+
+  const [cancelSalePassword, setCancelSalePassword] = useState('');
+
+  const [cancelSaleAdminUsername, setCancelSaleAdminUsername] = useState('');
+
+  const [cancellingSale, setCancellingSale] = useState(false);
 
   const [cancelReturnTarget, setCancelReturnTarget] =
-    useState<ReturnRow | null>(null)
+    useState<ReturnRow | null>(null);
 
-  const [cancelReturnReason, setCancelReturnReason] = useState('')
+  const [cancelReturnReason, setCancelReturnReason] = useState('');
 
-  const [cancelReturnPassword, setCancelReturnPassword] = useState('')
+  const [cancelReturnPassword, setCancelReturnPassword] = useState('');
 
-  const [cancellingReturn, setCancellingReturn] = useState(false)
-  const [returnReceipt, setReturnReceipt] = useState<ReceiptData | null>(null)
-  const [returnItems, setReturnItems] = useState<ReturnDraftItem[]>([])
-  const [returnReason, setReturnReason] = useState('')
-  const [returnRefundAccount, setReturnRefundAccount] = useState('store_cash')
-  const [savingReturn, setSavingReturn] = useState(false)
-  const [exchangeSaleId, setExchangeSaleId] = useState<number | null>(null)
+  const [cancelReturnAdminUsername, setCancelReturnAdminUsername] =
+    useState('');
+
+  const [cancellingReturn, setCancellingReturn] = useState(false);
+  const [returnReceipt, setReturnReceipt] = useState<ReceiptData | null>(null);
+  const [returnItems, setReturnItems] = useState<ReturnDraftItem[]>([]);
+  const [returnReason, setReturnReason] = useState('');
+  const [returnRefundAccount, setReturnRefundAccount] = useState('store_cash');
+  const [savingReturn, setSavingReturn] = useState(false);
+  const [exchangeSaleId, setExchangeSaleId] = useState<number | null>(null);
+
+  const receiptCounts = useReceiptPrintCounts(
+    canManageSaleHistory
+      ? [
+          ...(activeTab === 'sales'
+            ? rows.map((row) => ({ kind: 'sale' as const, id: row.id }))
+            : []),
+          ...(activeTab === 'returns'
+            ? returnRows.flatMap((row) => [
+                { kind: 'return' as const, id: row.id },
+                { kind: 'sale' as const, id: row.original_sale_id },
+              ])
+            : []),
+          ...(activeTab === 'exchanges'
+            ? exchangeRows.map((row) => ({
+                kind: 'exchange' as const,
+                id: row.id,
+              }))
+            : []),
+          ...(selectedReceipt
+            ? [{ kind: 'sale' as const, id: Number(selectedReceipt.sale.id) }]
+            : []),
+          ...(selectedExchange
+            ? [{ kind: 'exchange' as const, id: selectedExchange.id }]
+            : []),
+        ]
+      : [],
+  );
+
+  function receiptCount(kind: ReceiptKind, id: number) {
+    return receiptCounts[kind + ':' + id]?.successful ?? '…';
+  }
+
+  function openReceiptHistory(kind: ReceiptKind, id: number) {
+    void showReceiptPrintHistory({ kind, id }).catch(() =>
+      setMessage('تعذر فتح سجل الطباعة'),
+    );
+  }
 
   async function loadInvoices(page = salesPage) {
-    setLoading(true)
+    setLoading(true);
 
     try {
-      const safePage = Math.max(1, Number(page || 1))
+      const safePage = Math.max(1, Number(page || 1));
 
       const result = await window.api.listSales({
         search,
@@ -558,146 +738,295 @@ export default function InvoicesPage() {
         date_from: dateFrom || undefined,
 
         date_to: dateTo || undefined,
-
-        actor_id: user?.id ?? null,
-
         limit: INVOICE_PAGE_SIZE,
 
         offset: (safePage - 1) * INVOICE_PAGE_SIZE,
-      })
+      });
 
-      setRows(Array.isArray(result.rows) ? result.rows : [])
-      setTotal(Number(result.total || 0))
+      setRows(Array.isArray(result.rows) ? result.rows : []);
+      setTotal(Number(result.total || 0));
     } catch (error) {
-      console.error('Failed to load invoices:', error)
-      setMessage('حدث خطأ أثناء تحميل الفواتير')
-      setRows([])
-      setTotal(0)
+      console.error('Failed to load invoices:', error);
+      setMessage('حدث خطأ أثناء تحميل الفواتير');
+      setRows([]);
+      setTotal(0);
     } finally {
-      setLoading(false)
+      setLoading(false);
+    }
+  }
+
+  function getPrintCount(saleId: number, fallback?: number) {
+    return receiptCounts['sale:' + saleId]?.successful ?? fallback ?? '…';
+  }
+
+  async function printReturnById(ret: ReturnRow) {
+    try {
+      const result = await printSaleReturnReceiptHtml(
+        ret.original_sale_id,
+        ret.id,
+      );
+      if (!result.ok && !result.canceled)
+        setMessage(result.message || 'تعذر طباعة إيصال المرتجع');
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : 'تعذر طباعة إيصال المرتجع',
+      );
+    }
+  }
+
+  async function printSaleById(saleId: number) {
+    if (printingSaleId !== null) return;
+
+    try {
+      const [receipt, history] = await Promise.all([
+        loadCurrentReceiptData(saleId),
+        window.api.getSaleReturnHistory(saleId),
+      ]);
+
+      await printReceipt(receipt, Array.isArray(history) ? history : []);
+    } catch (error) {
+      console.error('Failed to load invoice for printing:', error);
+      setMessage('تعذر تجهيز الفاتورة للطباعة');
+    }
+  }
+
+  async function openSaleAuditTrail(saleId: number) {
+    setAuditSaleId(saleId);
+
+    setAuditRows([]);
+
+    setAuditLoading(true);
+
+    try {
+      const result = await window.api.getSaleAuditTrail(saleId);
+
+      setAuditRows(Array.isArray(result) ? result : []);
+    } catch (error) {
+      console.error('Failed to load sale audit trail:', error);
+
+      setMessage('تعذر تحميل سجل تعديلات الفاتورة');
+
+      setAuditSaleId(null);
+    } finally {
+      setAuditLoading(false);
     }
   }
 
   async function loadReturns(page = returnsPage) {
-    setReturnsLoading(true)
+    setReturnsLoading(true);
 
     try {
-      const safePage = Math.max(1, Number(page || 1))
+      const safePage = Math.max(1, Number(page || 1));
 
       const result = await window.api.listSaleReturns({
         search,
+        payment_method:
+          returnPaymentMethodFilter === 'all'
+            ? undefined
+            : returnPaymentMethodFilter,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
-        actor_id: user?.id ?? null,
         limit: INVOICE_PAGE_SIZE,
         offset: (safePage - 1) * INVOICE_PAGE_SIZE,
-      })
+      });
 
-      setReturnRows(Array.isArray(result.rows) ? result.rows : [])
-      setReturnsTotal(Number(result.total || 0))
+      setReturnRows(Array.isArray(result.rows) ? result.rows : []);
+      setReturnsTotal(Number(result.total || 0));
     } catch (error) {
-      console.error('Failed to load returns:', error)
-      setMessage('حدث خطأ أثناء تحميل سجل المرتجعات')
-      setReturnRows([])
-      setReturnsTotal(0)
+      console.error('Failed to load returns:', error);
+      setMessage('حدث خطأ أثناء تحميل سجل المرتجعات');
+      setReturnRows([]);
+      setReturnsTotal(0);
     } finally {
-      setReturnsLoading(false)
+      setReturnsLoading(false);
     }
   }
 
   async function loadExchanges(page = exchangesPage) {
-    setExchangesLoading(true)
+    setExchangesLoading(true);
 
     try {
-      const safePage = Math.max(1, Number(page || 1))
+      const safePage = Math.max(1, Number(page || 1));
 
       const result = await window.api.listSaleExchanges({
         search,
-
+        payment_method:
+          exchangePaymentMethodFilter === 'all'
+            ? undefined
+            : exchangePaymentMethodFilter,
         date_from: dateFrom || undefined,
 
         date_to: dateTo || undefined,
 
         status: exchangeStatusFilter,
-
-        actor_id: user?.id ?? null,
-
         limit: INVOICE_PAGE_SIZE,
 
         offset: (safePage - 1) * INVOICE_PAGE_SIZE,
-      })
+      });
 
-      setExchangeRows(Array.isArray(result.rows) ? result.rows : [])
+      setExchangeRows(Array.isArray(result.rows) ? result.rows : []);
 
-      setExchangesTotal(Number(result.total || 0))
+      setExchangesTotal(Number(result.total || 0));
     } catch (error) {
-      console.error('Failed to load exchanges:', error)
+      console.error('Failed to load exchanges:', error);
 
-      setMessage('حدث خطأ أثناء تحميل سجل الاستبدالات')
+      setMessage('حدث خطأ أثناء تحميل سجل الاستبدالات');
 
-      setExchangeRows([])
-      setExchangesTotal(0)
+      setExchangeRows([]);
+      setExchangesTotal(0);
     } finally {
-      setExchangesLoading(false)
+      setExchangesLoading(false);
     }
   }
 
   useEffect(() => {
     const handle = setTimeout(() => {
-      setSalesPage(1)
+      setSalesPage(1);
 
-      setReturnsPage(1)
+      setReturnsPage(1);
 
-      setExchangesPage(1)
+      setExchangesPage(1);
 
-      void Promise.all([loadInvoices(1), loadReturns(1), loadExchanges(1)])
-    }, 250)
+      void Promise.all([loadInvoices(1), loadReturns(1), loadExchanges(1)]);
+    }, 250);
 
-    return () => clearTimeout(handle)
+    return () => clearTimeout(handle);
   }, [
     search,
     dateFrom,
     dateTo,
     paymentFilter,
     paymentMethodFilter,
+    returnPaymentMethodFilter,
+    exchangePaymentMethodFilter,
     exchangeStatusFilter,
-  ])
+  ]);
 
   useEffect(() => {
-    if (!message) return
+    if (!message) return;
 
     const timer = window.setTimeout(() => {
-      setMessage('')
-    }, 1800)
+      setMessage('');
+    }, 1800);
 
     return () => {
-      window.clearTimeout(timer)
-    }
-  }, [message])
+      window.clearTimeout(timer);
+    };
+  }, [message]);
 
   async function openReceipt(saleId: number) {
     try {
       const [receipt, history] = await Promise.all([
         loadCurrentReceiptData(saleId),
-
         window.api.getSaleReturnHistory(saleId),
-      ])
-      setSelectedReceipt(receipt)
+      ]);
 
-      setSelectedReturnHistory(getActiveSaleReturnHistory(history))
+      setSelectedReceipt(receipt);
+
+      setSelectedReturnHistory(getActiveSaleReturnHistory(history));
     } catch (error) {
-      console.error('Failed to open receipt:', error)
-      setMessage('حدث خطأ أثناء فتح الفاتورة')
+      console.error('Failed to open receipt:', error);
+      setMessage('حدث خطأ أثناء فتح الفاتورة');
     }
   }
 
-  async function printReceipt(receipt: ReceiptData, returnHistory: any[] = []) {
-    await printSaleReceiptHtml({
-      receipt,
+  useEffect(() => {
+    if (catalogVersion === 0) return;
 
-      returnHistory: getActiveSaleReturnHistory(returnHistory),
-      onBlocked: () => setMessage('لم يتم فتح نافذة الطباعة'),
-    })
+    let cancelled = false;
+
+    const saleId = Number(selectedReceipt?.sale?.id || 0);
+    const exchangeId = Number(selectedExchange?.id || 0);
+
+    if (saleId > 0) {
+      void Promise.all([
+        loadCurrentReceiptData(saleId),
+        window.api.getSaleReturnHistory(saleId),
+      ])
+        .then(([receipt, history]) => {
+          if (cancelled) return;
+
+          setSelectedReceipt((previous) =>
+            Number(previous?.sale?.id) === saleId ? receipt : previous,
+          );
+
+          setSelectedReturnHistory(
+            getActiveSaleReturnHistory(Array.isArray(history) ? history : []),
+          );
+        })
+        .catch((error) => {
+          console.error('Invoice catalog refresh failed:', error);
+        });
+    }
+
+    if (exchangeId > 0) {
+      void window.api
+        .listSaleExchanges({
+          search: String(exchangeId),
+          status: 'all',
+          limit: 200,
+          offset: 0,
+        })
+        .then((result) => {
+          if (cancelled) return;
+
+          const updated = (result?.rows ?? []).find(
+            (row: ExchangeRow) => Number(row.id) === exchangeId,
+          );
+
+          if (!updated) return;
+
+          setSelectedExchange((previous) =>
+            Number(previous?.id) === exchangeId ? updated : previous,
+          );
+        })
+        .catch((error) => {
+          console.error('Exchange catalog refresh failed:', error);
+        });
+    }
+
+    // نعيد تحميل السجلات دون تغيير فلاتر المستخدم.
+    void Promise.all([
+      loadInvoices(salesPage),
+      loadReturns(returnsPage),
+      loadExchanges(exchangesPage),
+    ]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogVersion]);
+
+  async function printReceipt(receipt: ReceiptData, returnHistory: any[] = []) {
+    if (printingSaleId !== null) return;
+
+    const saleId = Number(receipt.sale.id);
+
+    setPrintingSaleId(saleId);
+
+    try {
+      const [currentReceipt, latestReturnHistory] = await Promise.all([
+        loadCurrentReceiptData(saleId),
+        window.api.getSaleReturnHistory(saleId),
+      ]);
+
+      await printSaleReceiptHtml({
+        receipt: currentReceipt,
+        printSource: 'history',
+        returnHistory: getActiveSaleReturnHistory(
+          Array.isArray(latestReturnHistory)
+            ? latestReturnHistory
+            : returnHistory,
+        ),
+        onBlocked: () => setMessage('لم يتم فتح نافذة الطباعة'),
+        onError: (message) => setMessage(message),
+      });
+    } catch (error) {
+      console.error('Failed to print sale receipt:', error);
+      setMessage('حدث خطأ أثناء طباعة الفاتورة');
+    } finally {
+      setPrintingSaleId(null);
+    }
   }
 
   function resolveRefundAccountFromPaymentMethod(method?: string | null) {
@@ -707,23 +1036,23 @@ export default function InvoicesPage() {
       case 'owner_bank':
       case 'owner_vodafone':
       case 'fawry_machine':
-        return method
+        return method;
 
       case 'cash':
-        return 'store_cash'
+        return 'store_cash';
 
       case 'card':
-        return 'fawry_machine'
+        return 'fawry_machine';
 
       case 'wallet':
-        return 'owner_vodafone'
+        return 'owner_vodafone';
 
       case 'bank':
       case 'bank_transfer':
-        return 'owner_bank'
+        return 'owner_bank';
 
       default:
-        return 'store_cash'
+        return 'store_cash';
     }
   }
 
@@ -733,73 +1062,104 @@ export default function InvoicesPage() {
         ? error.message
         : typeof error === 'string'
           ? error
-          : ''
+          : '';
 
     const match = raw.match(
       /Error invoking remote method '[^']+': Error: (.*)$/,
-    )
+    );
 
-    return match?.[1] || raw || fallback
+    return match?.[1] || raw || fallback;
   }
 
   async function openReturnPopup(saleId: number) {
     try {
-      const [receipt, currentState] = await Promise.all([
-        window.api.getSaleReceipt(saleId),
-        window.api.getSaleCurrentState(saleId),
-      ])
+      const currentState = await window.api.getSaleCurrentState(saleId);
+      const receipt = currentState.current_receipt as ReceiptData;
+      const originalReceipt = currentState.original_receipt as ReceiptData;
 
-      let exchangeState: any | null = null
+      let exchangeState: any | null = null;
 
-      if (Number(receipt.sale?.promotion_id || 0) > 0) {
+      const promotionSnapshots = Array.isArray(currentState.promotion_snapshots)
+        ? currentState.promotion_snapshots
+        : [];
+
+      const hasBuyXGetY = promotionSnapshots.some(
+        (snapshot: any) => snapshot?.promotion_type === 'buy_x_get_y',
+      );
+
+      if (hasBuyXGetY) {
         try {
-          const state = await window.api.getSaleExchangeState(saleId)
+          const state = await window.api.getSaleExchangeState(saleId);
 
-          if (state.snapshot?.promotion_type === 'buy_x_get_y') {
-            exchangeState = state
+          const hasBundleGroups =
+            Array.isArray(state.groups) &&
+            state.groups.some(
+              (group: any) =>
+                group.group_kind === 'promotion' &&
+                group.promotion_snapshot?.promotion_type === 'buy_x_get_y',
+            );
+
+          if (hasBundleGroups) {
+            exchangeState = state;
           }
         } catch (exchangeError) {
           const exchangeMessage = getErrorMessage(
             exchangeError,
-            'تعذر قراءة حالة العرض',
-          )
 
-          /*
-           * الفواتير القديمة قبل إضافة
-           * Promotion Snapshot تستمر
-           * بالـlegacy return UI.
-           */
+            'تعذر قراءة حالة العرض',
+          );
+
           if (!exchangeMessage.includes('نسخة محفوظة')) {
-            throw exchangeError
+            throw exchangeError;
           }
         }
       }
 
-      const draftItems = buildReturnDraftItems(receipt, exchangeState)
+      const draftItems = buildReturnDraftItems(
+        receipt,
+        originalReceipt,
+        exchangeState,
+      );
 
       setReturnReceipt({
         ...receipt,
         financials: currentState.financials,
-      })
+      });
 
-      setReturnReason('')
+      setReturnReason('');
 
-      setReturnRefundAccount(
-        resolveRefundAccountFromPaymentMethod(receipt.sale?.payment_method),
-      )
+      const originalPayments = Array.isArray(receipt.payments)
+        ? receipt.payments.filter(
+            (payment: any) => Number(payment.amount || 0) > 0,
+          )
+        : [];
 
-      setReturnItems(draftItems)
+      if (originalPayments.length > 1) {
+        setReturnRefundAccount('');
+      } else if (originalPayments.length === 1) {
+        setReturnRefundAccount(
+          resolveRefundAccountFromPaymentMethod(
+            originalPayments[0].payment_method,
+          ),
+        );
+      } else {
+        setReturnRefundAccount(
+          resolveRefundAccountFromPaymentMethod(receipt.sale?.payment_method),
+        );
+      }
+
+      setReturnItems(draftItems);
     } catch (error) {
-      console.error('Failed to open return popup:', error)
+      console.error('Failed to open return popup:', error);
 
-      setMessage(getErrorMessage(error, 'حدث خطأ أثناء فتح المرتجع'))
+      setMessage(getErrorMessage(error, 'حدث خطأ أثناء فتح المرتجع'));
     }
   }
 
-  function updateReturnQty(saleItemId: number, qty: number) {
+  function updateReturnQty(saleItemId: number, variantId: number, qty: number) {
     setReturnItems((prev) =>
       prev.map((item) =>
-        item.sale_item_id === saleItemId
+        item.sale_item_id === saleItemId && item.variant_id === variantId
           ? {
               ...item,
               return_quantity: Math.max(
@@ -809,20 +1169,20 @@ export default function InvoicesPage() {
             }
           : item,
       ),
-    )
+    );
   }
 
   async function submitReturn() {
-    if (savingReturn) return
+    if (savingReturn) return;
 
     if (!user?.id) {
-      setMessage('المستخدم غير مسجل')
-      return
+      setMessage('المستخدم غير مسجل');
+      return;
     }
 
     if (!returnReceipt?.sale?.id) {
-      setMessage('الفاتورة الأصلية غير موجودة')
-      return
+      setMessage('الفاتورة الأصلية غير موجودة');
+      return;
     }
 
     const rawSelectedItems = returnItems
@@ -835,7 +1195,7 @@ export default function InvoicesPage() {
             variant_id: sourceItem.variant_id,
 
             quantity: sourceItem.quantity,
-          }))
+          }));
         }
 
         return [
@@ -846,21 +1206,53 @@ export default function InvoicesPage() {
 
             quantity: item.return_quantity,
           },
-        ]
-      })
+        ];
+      });
 
     const selectedItems = Array.from(
-      new Map(
-        rawSelectedItems.map((item) => [item.sale_item_id, item]),
-      ).values(),
-    )
+      rawSelectedItems
+        .reduce(
+          (map, item) => {
+            const key = `${item.sale_item_id}:${item.variant_id}`;
 
-    if (selectedItems.length === 0) {
-      setMessage('اختار كمية مرتجع أولا')
-      return
+            const existing = map.get(key);
+
+            if (existing) {
+              existing.quantity += Number(item.quantity || 0);
+            } else {
+              map.set(key, {
+                ...item,
+
+                quantity: Number(item.quantity || 0),
+              });
+            }
+
+            return map;
+          },
+          new Map<
+            string,
+            {
+              sale_item_id: number;
+              variant_id: number;
+              quantity: number;
+            }
+          >(),
+        )
+        .values(),
+    );
+
+    if (returnCashRefund > 0 && !returnRefundAccount) {
+      setMessage('اختر الحساب المالي الذي سيتم رد المبلغ منه');
+
+      return;
     }
 
-    setSavingReturn(true)
+    if (selectedItems.length === 0) {
+      setMessage('اختار كمية مرتجع أولا');
+      return;
+    }
+
+    setSavingReturn(true);
 
     try {
       const result = await window.api.createSaleReturn({
@@ -869,55 +1261,61 @@ export default function InvoicesPage() {
         reason: returnReason.trim() || null,
         refund_payment_method: returnRefundAccount,
         items: selectedItems,
-      })
+      });
 
       setMessage(
         `تم عمل مرتجع ${result.returnCode || `RET-${String(result.returnSaleId).padStart(5, '0')}`}`,
-      )
-      setReturnReceipt(null)
-      setReturnItems([])
-      setReturnReason('')
-      setReturnRefundAccount('store_cash')
+      );
+      setReturnReceipt(null);
+      setReturnItems([]);
+      setReturnReason('');
+      setReturnRefundAccount('store_cash');
       await Promise.all([
         loadInvoices(salesPage),
         loadReturns(returnsPage),
         loadExchanges(exchangesPage),
-      ])
+      ]);
 
       if (returnReceipt?.sale?.id) {
-        const saleId = Number(returnReceipt.sale.id)
+        const saleId = Number(returnReceipt.sale.id);
 
         const [receipt, history] = await Promise.all([
           loadCurrentReceiptData(saleId),
 
           window.api.getSaleReturnHistory(saleId),
-        ])
+        ]);
 
-        setSelectedReceipt(receipt)
+        setSelectedReceipt(receipt);
 
-        setSelectedReturnHistory(getActiveSaleReturnHistory(history))
+        setSelectedReturnHistory(getActiveSaleReturnHistory(history));
       }
     } catch (error) {
-      console.error('Failed to create return:', error)
-      setMessage(getErrorMessage(error, 'حدث خطأ أثناء حفظ المرتجع'))
+      console.error('Failed to create return:', error);
+      setMessage(getErrorMessage(error, 'حدث خطأ أثناء حفظ المرتجع'));
     } finally {
-      setSavingReturn(false)
+      setSavingReturn(false);
     }
   }
 
   async function confirmCancelSale() {
-    if (!cancelSaleTarget || cancellingSale) return
+    if (!cancelSaleTarget || cancellingSale) return;
 
-    setCancellingSale(true)
+    setCancellingSale(true);
 
     try {
       const result = await window.api.cancelSaleInvoice({
         sale_id: cancelSaleTarget.id,
+
+        refund_payment_method:
+          isAdmin && cancelSaleRefundAccount
+            ? cancelSaleRefundAccount
+            : undefined,
         reason:
           cancelSaleReason.trim() || `إلغاء فاتورة بيع #${cancelSaleTarget.id}`,
-        actor_id: user?.id ?? null,
+        admin_username: cancelSaleAdminUsername || undefined,
+
         admin_password: cancelSalePassword,
-      })
+      });
 
       if (!result?.success) {
         if (result?.message?.includes('اكتب كلمة مرور المدير')) {
@@ -928,33 +1326,34 @@ export default function InvoicesPage() {
                   requires_admin_password: true,
                 }
               : prev,
-          )
+          );
         }
-        setMessage(result?.message || 'تعذر إلغاء فاتورة البيع')
-        return
+        setMessage(result?.message || 'تعذر إلغاء فاتورة البيع');
+        return;
       }
 
-      setCancelSaleTarget(null)
-      setCancelSaleReason('')
-      setCancelSalePassword('')
-      setSelectedReceipt(null)
+      setCancelSaleTarget(null);
+      setCancelSaleReason('');
+      setCancelSalePassword('');
+      setCancelSaleAdminUsername('');
+      setSelectedReceipt(null);
 
-      setMessage(`تم إلغاء فاتورة #${cancelSaleTarget.id}`)
+      setMessage(`تم إلغاء فاتورة #${cancelSaleTarget.id}`);
 
       await Promise.all([
         loadInvoices(salesPage),
         loadReturns(returnsPage),
         loadExchanges(exchangesPage),
-      ])
+      ]);
     } finally {
-      setCancellingSale(false)
+      setCancellingSale(false);
     }
   }
 
   async function confirmCancelReturn() {
-    if (!cancelReturnTarget || cancellingReturn) return
+    if (!cancelReturnTarget || cancellingReturn) return;
 
-    setCancellingReturn(true)
+    setCancellingReturn(true);
 
     try {
       const result = await window.api.cancelSaleReturn({
@@ -962,9 +1361,10 @@ export default function InvoicesPage() {
         reason:
           cancelReturnReason.trim() ||
           `إلغاء المرتجع ${cancelReturnTarget.code}`,
-        actor_id: user?.id ?? null,
+        admin_username: cancelReturnAdminUsername || undefined,
+
         admin_password: cancelReturnPassword,
-      })
+      });
 
       if (!result?.success) {
         if (result?.message?.includes('اكتب كلمة مرور المدير')) {
@@ -975,35 +1375,36 @@ export default function InvoicesPage() {
                   requires_admin_password: true,
                 }
               : prev,
-          )
+          );
         }
-        setMessage(result?.message || 'تعذر إلغاء مرتجع البيع')
-        return
+        setMessage(result?.message || 'تعذر إلغاء مرتجع البيع');
+        return;
       }
 
-      setCancelReturnTarget(null)
-      setCancelReturnReason('')
-      setCancelReturnPassword('')
-      setSelectedReceipt(null)
+      setCancelReturnTarget(null);
+      setCancelReturnReason('');
+      setCancelReturnPassword('');
+      setCancelReturnAdminUsername('');
+      setSelectedReceipt(null);
 
-      setMessage(`تم إلغاء المرتجع ${cancelReturnTarget.code}`)
+      setMessage(`تم إلغاء المرتجع ${cancelReturnTarget.code}`);
 
       await Promise.all([
         loadInvoices(salesPage),
         loadReturns(returnsPage),
         loadExchanges(exchangesPage),
-      ])
+      ]);
     } finally {
-      setCancellingReturn(false)
+      setCancellingReturn(false);
     }
   }
 
   async function confirmCancelExchange() {
     if (!cancelExchangeTarget || cancellingExchange) {
-      return
+      return;
     }
 
-    setCancellingExchange(true)
+    setCancellingExchange(true);
 
     try {
       const result = await window.api.cancelSaleExchange({
@@ -1012,11 +1413,10 @@ export default function InvoicesPage() {
         reason:
           cancelExchangeReason.trim() ||
           `إلغاء الاستبدال ${cancelExchangeTarget.code}`,
-
-        actor_id: user?.id ?? null,
+        admin_username: cancelExchangeAdminUsername || undefined,
 
         admin_password: cancelExchangePassword,
-      })
+      });
 
       if (!result?.success) {
         if (result?.message?.includes('اكتب كلمة مرور المدير')) {
@@ -1028,27 +1428,29 @@ export default function InvoicesPage() {
                   requires_admin_password: true,
                 }
               : prev,
-          )
+          );
         }
 
-        setMessage(result?.message || 'تعذر إلغاء عملية الاستبدال')
+        setMessage(result?.message || 'تعذر إلغاء عملية الاستبدال');
 
-        return
+        return;
       }
 
-      const code = cancelExchangeTarget.code
+      const code = cancelExchangeTarget.code;
 
-      setCancelExchangeTarget(null)
+      setCancelExchangeTarget(null);
 
-      setCancelExchangeReason('')
+      setCancelExchangeReason('');
 
-      setCancelExchangePassword('')
+      setCancelExchangePassword('');
 
-      setSelectedExchange(null)
+      setCancelExchangeAdminUsername('');
 
-      setSelectedReceipt(null)
+      setSelectedExchange(null);
 
-      setMessage(`تم إلغاء الاستبدال ${code}`)
+      setSelectedReceipt(null);
+
+      setMessage(`تم إلغاء الاستبدال ${code}`);
 
       await Promise.all([
         loadInvoices(salesPage),
@@ -1056,72 +1458,91 @@ export default function InvoicesPage() {
         loadReturns(returnsPage),
 
         loadExchanges(exchangesPage),
-      ])
+      ]);
     } finally {
-      setCancellingExchange(false)
+      setCancellingExchange(false);
     }
   }
 
   const hasReturnSelection = returnItems.some(
     (item) => Number(item.return_quantity || 0) > 0,
-  )
+  );
 
   const returnGrossTotal = roundMoney(
     returnItems.reduce(
       (sum, item) =>
-        sum + Number(item.return_quantity || 0) * Number(item.unit_price || 0),
+        sum +
+        roundMoney(
+          Number(item.return_quantity || 0) * Number(item.unit_price || 0),
+        ),
       0,
     ),
-  )
+  );
+
+  const returnListGrossTotal = roundMoney(
+    returnItems.reduce(
+      (sum, item) =>
+        sum +
+        roundMoney(
+          Number(item.return_quantity || 0) *
+            Number(item.list_unit_price ?? item.unit_price ?? 0),
+        ),
+      0,
+    ),
+  );
+
+  const returnProductDiscountShare = roundMoney(
+    Math.max(0, returnListGrossTotal - returnGrossTotal),
+  );
 
   const previousReturnGrossTotal = roundMoney(
     Number(returnReceipt?.financials?.returned_sub_total || 0),
-  )
+  );
 
   const previousPromotionDiscount = roundMoney(
     Number(returnReceipt?.financials?.returned_promotion_discount || 0),
-  )
+  );
 
   const returnPromotionDiscountShare = roundMoney(
     returnItems.reduce((sum, item) => {
-      const soldQty = Math.max(0, Number(item.sold_quantity || 0))
+      const soldQty = Math.max(0, Number(item.sold_quantity || 0));
 
       if (soldQty <= 0 || item.return_quantity <= 0) {
-        return sum
+        return sum;
       }
 
       const previousQty = Math.min(
         soldQty,
         Math.max(0, Number(item.returned_quantity || 0)),
-      )
+      );
 
       const cumulativeQty = Math.min(
         soldQty,
         previousQty + Math.max(0, Number(item.return_quantity || 0)),
-      )
+      );
 
       const originalItemPromotion = Math.max(
         0,
         Number(item.promotion_discount_value || 0),
-      )
+      );
 
       const previousTarget = roundMoney(
         originalItemPromotion * (previousQty / soldQty),
-      )
+      );
 
       const cumulativeTarget = roundMoney(
         originalItemPromotion * (cumulativeQty / soldQty),
-      )
+      );
 
-      return sum + Math.max(0, cumulativeTarget - previousTarget)
+      return sum + Math.max(0, cumulativeTarget - previousTarget);
     }, 0),
-  )
+  );
 
   const currentInvoiceSubTotal = Number(
     returnReceipt?.financials?.current_sub_total ??
       returnReceipt?.sale?.sub_total ??
       0,
-  )
+  );
 
   const currentPromotionDiscount = Math.max(
     0,
@@ -1130,26 +1551,26 @@ export default function InvoicesPage() {
         returnReceipt?.sale?.promotion_discount_value ??
         0,
     ),
-  )
+  );
 
   const currentInvoiceAfterPromotion = Math.max(
     0,
     roundMoney(currentInvoiceSubTotal - currentPromotionDiscount),
-  )
+  );
 
   const previousAfterPromotion = Math.max(
     0,
     roundMoney(previousReturnGrossTotal - previousPromotionDiscount),
-  )
+  );
 
   const returnAfterPromotion = Math.max(
     0,
     roundMoney(returnGrossTotal - returnPromotionDiscountShare),
-  )
+  );
 
   const cumulativeAfterPromotion = roundMoney(
     previousAfterPromotion + returnAfterPromotion,
-  )
+  );
 
   const currentNormalDiscount = Math.max(
     0,
@@ -1158,12 +1579,12 @@ export default function InvoicesPage() {
         returnReceipt?.sale?.discount_value ??
         0,
     ),
-  )
+  );
 
   const previousNormalDiscount = Math.max(
     0,
     Number(returnReceipt?.financials?.returned_normal_discount || 0),
-  )
+  );
 
   const targetNormalDiscount =
     currentInvoiceAfterPromotion > 0
@@ -1174,22 +1595,22 @@ export default function InvoicesPage() {
               1,
             ),
         )
-      : 0
+      : 0;
 
   const returnDiscountShare = Math.max(
     0,
     roundMoney(targetNormalDiscount - previousNormalDiscount),
-  )
+  );
 
   const invoiceBeforeLoyalty = Math.max(
     0,
     roundMoney(currentInvoiceAfterPromotion - currentNormalDiscount),
-  )
+  );
 
   const cumulativeBeforeLoyalty = Math.max(
     0,
     roundMoney(cumulativeAfterPromotion - targetNormalDiscount),
-  )
+  );
 
   const currentLoyaltyDiscount = Math.max(
     0,
@@ -1198,12 +1619,12 @@ export default function InvoicesPage() {
         returnReceipt?.sale?.loyalty_discount_value ??
         0,
     ),
-  )
+  );
 
   const previousLoyaltyDiscount = Math.max(
     0,
     Number(returnReceipt?.financials?.returned_loyalty_discount || 0),
-  )
+  );
 
   const targetLoyaltyDiscount =
     invoiceBeforeLoyalty > 0
@@ -1211,58 +1632,93 @@ export default function InvoicesPage() {
           currentLoyaltyDiscount *
             Math.min(cumulativeBeforeLoyalty / invoiceBeforeLoyalty, 1),
         )
-      : 0
+      : 0;
 
   const returnLoyaltyDiscountShare = Math.max(
     0,
     roundMoney(targetLoyaltyDiscount - previousLoyaltyDiscount),
-  )
+  );
 
   const cumulativeExactReturnValue = Math.max(
     0,
     roundMoney(cumulativeBeforeLoyalty - targetLoyaltyDiscount),
-  )
+  );
 
   const previousReturnedValue = Math.max(
     0,
     Number(returnReceipt?.financials?.total_return_value || 0),
-  )
+  );
 
   const exactIncrementalReturnValue = roundMoney(
     cumulativeExactReturnValue - previousReturnedValue,
-  )
+  );
 
-  const returnTotal = Math.max(0, Math.round(exactIncrementalReturnValue))
+  const returnTotal = Math.max(0, Math.round(exactIncrementalReturnValue));
 
   const rawReturnRemainingAmount = Math.max(
     0,
     roundMoney(Number(returnReceipt?.sale?.remaining_amount || 0)),
-  )
+  );
 
   const returnDebtReduction = returnReceipt?.sale?.customer_id
     ? roundMoney(Math.min(returnTotal, rawReturnRemainingAmount))
-    : 0
+    : 0;
 
   const returnCashRefund = Math.max(
     0,
     roundMoney(returnTotal - returnDebtReduction),
-  )
+  );
 
-  const salesTotalPages = Math.max(1, Math.ceil(total / INVOICE_PAGE_SIZE))
+  const salesTotalPages = Math.max(1, Math.ceil(total / INVOICE_PAGE_SIZE));
 
   const returnsTotalPages = Math.max(
     1,
     Math.ceil(returnsTotal / INVOICE_PAGE_SIZE),
-  )
+  );
 
   const exchangesTotalPages = Math.max(
     1,
 
     Math.ceil(exchangesTotal / INVOICE_PAGE_SIZE),
-  )
+  );
+
+  const hasInvoiceFilters =
+    Boolean(search.trim()) ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo) ||
+    (activeTab === 'sales' &&
+      (paymentFilter !== 'all' || paymentMethodFilter !== 'all')) ||
+    (activeTab === 'returns' && returnPaymentMethodFilter !== 'all') ||
+    (activeTab === 'exchanges' &&
+      (exchangeStatusFilter !== 'all' ||
+        exchangePaymentMethodFilter !== 'all'));
+
+  function clearInvoiceFilters() {
+    setSearch('');
+    setDateFrom('');
+    setDateTo('');
+
+    if (activeTab === 'sales') {
+      setPaymentFilter('all');
+      setPaymentMethodFilter('all');
+      setSalesPage(1);
+    }
+
+    if (activeTab === 'returns') {
+      setReturnPaymentMethodFilter('all');
+      setReturnsPage(1);
+    }
+
+    if (activeTab === 'exchanges') {
+      setExchangeStatusFilter('all');
+      setExchangePaymentMethodFilter('all');
+      setExchangesPage(1);
+    }
+  }
 
   return (
     <div
+      className="invoice-register-page"
       style={{
         display: 'grid',
         gap: '18px',
@@ -1297,7 +1753,7 @@ export default function InvoicesPage() {
       )}
 
       <div
-        className="glass-card"
+        className="glass-card invoice-register-filter-card"
         style={{
           padding: '18px',
           borderRadius: '18px',
@@ -1353,14 +1809,15 @@ export default function InvoicesPage() {
         </div>
 
         <div
+          className="invoice-register-filters"
           style={{
             display: 'grid',
             gridTemplateColumns:
               activeTab === 'sales'
                 ? 'minmax(220px, 1fr) 160px 185px 170px 170px 120px'
                 : activeTab === 'exchanges'
-                  ? 'minmax(260px, 1fr) 170px 180px 180px 120px'
-                  : 'minmax(260px, 1fr) 180px 180px 120px',
+                  ? 'minmax(240px, 1fr) 160px 185px 170px 170px 120px'
+                  : 'minmax(240px, 1fr) 185px 180px 180px 120px',
             gap: '12px',
             direction: 'rtl',
           }}
@@ -1371,7 +1828,7 @@ export default function InvoicesPage() {
                 ? 'بحث برقم الاستبدال / الفاتورة / العميل / الكاشير'
                 : activeTab === 'returns'
                   ? 'بحث برقم المرتجع / الفاتورة / العميل / الكاشير'
-                  : 'بحث برقم الفاتورة مثل #405 / العميل / الهاتف / الكاشير'
+                  : 'بحث برقم الفاتورة مثل #405 / العميل / الهاتف / الكاشير / البائع'
             }
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -1398,19 +1855,23 @@ export default function InvoicesPage() {
             <select
               value={paymentMethodFilter}
               onChange={(e) => {
-                setPaymentMethodFilter(e.target.value)
+                setPaymentMethodFilter(e.target.value);
 
-                setSalesPage(1)
+                setSalesPage(1);
               }}
               style={inputStyle}
             >
               <option value="all">كل وسائل الدفع</option>
 
-              {CUSTOMER_PAYMENT_METHOD_OPTIONS.map((option) => (
+              {(isAdmin
+                ? ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS
+                : CUSTOMER_PAYMENT_METHOD_OPTIONS
+              ).map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
               ))}
+              <option value="split">دفع متعدد</option>
             </select>
           )}
 
@@ -1432,6 +1893,50 @@ export default function InvoicesPage() {
             </select>
           )}
 
+          {activeTab === 'returns' && (
+            <select
+              value={returnPaymentMethodFilter}
+              onChange={(e) => {
+                setReturnPaymentMethodFilter(e.target.value);
+                setReturnsPage(1);
+              }}
+              style={inputStyle}
+            >
+              <option value="all">كل حسابات رد المرتجع</option>
+
+              {(isAdmin
+                ? ADMIN_CASH_ACCOUNT_OPTIONS
+                : CASH_ACCOUNT_OPTIONS
+              ).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {activeTab === 'exchanges' && (
+            <select
+              value={exchangePaymentMethodFilter}
+              onChange={(e) => {
+                setExchangePaymentMethodFilter(e.target.value);
+                setExchangesPage(1);
+              }}
+              style={inputStyle}
+            >
+              <option value="all">كل حسابات التسوية</option>
+
+              {(isAdmin
+                ? ADMIN_CASH_ACCOUNT_OPTIONS
+                : CASH_ACCOUNT_OPTIONS
+              ).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
+
           <input
             type="date"
             value={dateFrom}
@@ -1446,26 +1951,20 @@ export default function InvoicesPage() {
             style={inputStyle}
           />
 
-          <button
-            type="button"
-            onClick={() => {
-              void Promise.all([
-                loadInvoices(salesPage),
-
-                loadReturns(returnsPage),
-
-                loadExchanges(exchangesPage),
-              ])
-            }}
-            style={primaryButtonStyle}
-          >
-            تحديث
-          </button>
+          {hasInvoiceFilters && (
+            <button
+              type="button"
+              onClick={clearInvoiceFilters}
+              style={secondaryButtonStyle}
+            >
+              مسح الفلتر
+            </button>
+          )}
         </div>
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card invoice-register-tabs"
         style={{
           borderRadius: '18px',
           padding: '10px',
@@ -1501,7 +2000,7 @@ export default function InvoicesPage() {
       </div>
       {activeTab === 'sales' && (
         <div
-          className="glass-card invoice-list-scroll"
+          className="glass-card invoice-list-scroll invoice-register-list invoice-register-sales"
           style={{
             padding: '18px',
             borderRadius: '18px',
@@ -1514,19 +2013,8 @@ export default function InvoicesPage() {
         >
           <h3 style={{ margin: 0 }}>سجل المبيعات</h3>
 
-          <PaginationBar
-            page={salesPage}
-            totalPages={salesTotalPages}
-            totalItems={total}
-            pageSize={INVOICE_PAGE_SIZE}
-            loading={loading}
-            onPageChange={(page) => {
-              setSalesPage(page)
-              void loadInvoices(page)
-            }}
-          />
-
           <table
+            className="invoice-register-table"
             style={{
               width: '100%',
               borderCollapse: 'collapse',
@@ -1537,14 +2025,22 @@ export default function InvoicesPage() {
               <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
                 <th style={thStyle}>رقم</th>
                 <th style={thStyle}>العميل</th>
-                <th style={thStyle}>الكاشير</th>
+                <th style={thStyle}>الكاشير/البائع</th>
                 <th style={thStyle}>مرتجع / استبدال</th>
                 <th style={thStyle}>قبل الخصم</th>
                 <th style={thStyle}>الخصم</th>
                 <th style={thStyle}>الإجمالي</th>
                 <th style={thStyle}>الدفع / النقاط</th>
                 <th style={thStyle}>الحالة</th>
-                <th style={thStyle}>إجراءات</th>
+                <th
+                  style={{
+                    ...thStyle,
+                    textAlign: 'center',
+                    minWidth: '240px',
+                  }}
+                >
+                  إجراءات
+                </th>
               </tr>
             </thead>
 
@@ -1562,7 +2058,65 @@ export default function InvoicesPage() {
                   key={sale.id}
                   style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                 >
-                  <td style={tdStyle}>#{sale.id}</td>
+                  <td style={tdStyle}>
+                    <div style={{ display: 'grid', gap: '4px' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <strong
+                          style={{
+                            color:
+                              Number(sale.update_count || 0) > 0
+                                ? '#fbbf24'
+                                : '#f8fafc',
+                          }}
+                          title={
+                            Number(sale.update_count || 0) > 0
+                              ? `تم تعديل الفاتورة ${Number(
+                                  sale.update_count,
+                                )} مرة`
+                              : undefined
+                          }
+                        >
+                          #{sale.id}
+                        </strong>
+
+                        {Number(sale.update_count || 0) > 0 && (
+                          <span
+                            style={{
+                              padding: '2px 7px',
+                              borderRadius: '999px',
+                              background: 'rgba(245,158,11,0.12)',
+                              border: '1px solid rgba(245,158,11,0.30)',
+                              color: '#fcd34d',
+                              fontSize: '10px',
+                              fontWeight: 900,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {Number(sale.update_count || 0) > 1
+                              ? `معدلة ×${Number(sale.update_count)}`
+                              : 'معدلة'}
+                          </span>
+                        )}
+                      </div>
+
+                      <span
+                        style={{
+                          color: sale.shift_id ? '#93c5fd' : '#64748b',
+                          fontSize: '11px',
+                          fontWeight: 800,
+                        }}
+                      >
+                        {sale.shift_id ? `شفت #${sale.shift_id}` : 'بدون شفت'}
+                      </span>
+                    </div>
+                  </td>
                   <td style={tdStyle}>
                     <div style={{ display: 'grid', gap: '4px' }}>
                       <strong>{sale.customer_name || 'عميل نقدي'}</strong>
@@ -1573,7 +2127,63 @@ export default function InvoicesPage() {
                       )}
                     </div>
                   </td>
-                  <td style={tdStyle}>{sale.cashier_name || '—'}</td>
+                  <td style={tdStyle}>
+                    {sale.salesperson_name ? (
+                      sale.salesperson_user_id != null &&
+                      sale.user_id != null &&
+                      Number(sale.salesperson_user_id) ===
+                        Number(sale.user_id) ? (
+                        <div style={{ display: 'grid', gap: '3px' }}>
+                          <strong>{sale.salesperson_name}</strong>
+
+                          <span
+                            style={{
+                              color: '#94a3b8',
+                              fontSize: '11px',
+                            }}
+                          >
+                            كاشير / بائع
+                          </span>
+                        </div>
+                      ) : (
+                        <div
+                          style={{
+                            display: 'grid',
+                            gap: '4px',
+                            minWidth: '140px',
+                          }}
+                        >
+                          <div>
+                            <span
+                              style={{
+                                color: '#94a3b8',
+                                fontSize: '11px',
+                              }}
+                            >
+                              البائع:{' '}
+                            </span>
+
+                            <strong>{sale.salesperson_name}</strong>
+                          </div>
+
+                          <div>
+                            <span
+                              style={{
+                                color: '#94a3b8',
+                                fontSize: '11px',
+                              }}
+                            >
+                              الكاشير:{' '}
+                            </span>
+
+                            <span>{sale.cashier_name || '—'}</span>
+                          </div>
+                        </div>
+                      )
+                    ) : (
+                      sale.cashier_name || '—'
+                    )}
+                  </td>
                   <td style={tdStyle}>
                     {Number(sale.return_count || 0) > 0 ||
                     Number(sale.exchange_count || 0) > 0 ||
@@ -1664,37 +2274,76 @@ export default function InvoicesPage() {
                       <span style={{ color: '#64748b' }}>—</span>
                     )}
                   </td>
-                  <td style={tdStyle}>{money(sale.sub_total)}</td>
                   <td style={tdStyle}>
-                    <div style={{ display: 'grid', gap: '3px' }}>
-                      <strong>
-                        {money(
-                          sale.total_discount_value ??
-                            Number(sale.discount_value || 0) +
-                              Number(sale.promotion_discount_value || 0) +
-                              Number(sale.loyalty_discount_value || 0),
-                        )}
-                      </strong>
-
-                      {Number(
-                        sale.total_discount_value ??
+                    {money(
+                      Number(sale.product_discount_value || 0) > 0
+                        ? (sale.list_sub_total ?? sale.sub_total)
+                        : sale.sub_total,
+                    )}
+                  </td>
+                  <td style={tdStyle}>
+                    {Number(
+                      sale.total_discount_value ??
+                        Number(sale.product_discount_value || 0) +
                           Number(sale.discount_value || 0) +
-                            Number(sale.promotion_discount_value || 0) +
-                            Number(sale.loyalty_discount_value || 0),
-                      ) > 0 && (
-                        <span style={{ color: '#94a3b8', fontSize: '11px' }}>
-                          عادي: {money(sale.discount_value || 0)}
-                          {' / '}
-                          عرض
-                          {sale.promotion_name
-                            ? ` (${sale.promotion_name})`
-                            : ''}
-                          : {money(sale.promotion_discount_value || 0)}
-                          {' / '}
-                          نقاط: {money(sale.loyalty_discount_value || 0)}
-                        </span>
-                      )}
-                    </div>
+                          Number(sale.promotion_discount_value || 0) +
+                          Number(sale.loyalty_discount_value || 0),
+                    ) > 0 ? (
+                      <div style={{ display: 'grid', gap: '3px' }}>
+                        <strong>
+                          {money(
+                            sale.total_discount_value ??
+                              Number(sale.product_discount_value || 0) +
+                                Number(sale.discount_value || 0) +
+                                Number(sale.promotion_discount_value || 0) +
+                                Number(sale.loyalty_discount_value || 0),
+                          )}
+                        </strong>
+
+                        <div
+                          style={{
+                            display: 'grid',
+                            gap: '2px',
+                            color: '#94a3b8',
+                            fontSize: '11px',
+                          }}
+                        >
+                          {Number(sale.product_discount_value || 0) > 0 && (
+                            <span>
+                              منتج: {money(sale.product_discount_value || 0)}
+                            </span>
+                          )}
+
+                          {Number(sale.discount_value || 0) > 0 && (
+                            <span>عادي: {money(sale.discount_value || 0)}</span>
+                          )}
+
+                          {Number(sale.promotion_discount_value || 0) > 0 && (
+                            <span>
+                              عرض
+                              {sale.promotion_name
+                                ? ` (${sale.promotion_name})`
+                                : ''}
+                              : {money(sale.promotion_discount_value || 0)}
+                            </span>
+                          )}
+
+                          {Number(sale.loyalty_discount_value || 0) > 0 && (
+                            <span>
+                              نقاط: {money(sale.loyalty_discount_value || 0)}
+                            </span>
+                          )}
+
+                          {Number(sale.exchange_discount_value || 0) > 0 && (
+                            <span style={{ color: '#86efac' }}>
+                              خصم استبدال: {money(sale.exchange_discount_value)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <span style={{ color: '#64748b' }}>—</span>
+                    )}
                   </td>
                   <td style={{ ...tdStyle, fontWeight: 900, color: '#6ee7b7' }}>
                     <div
@@ -1805,9 +2454,21 @@ export default function InvoicesPage() {
                       <strong style={{ color: '#34d399' }}>فعالة</strong>
                     )}
                   </td>
-                  <td style={tdStyle}>
+                  <td
+                    style={{
+                      ...tdStyle,
+                      textAlign: 'center',
+                      minWidth: '240px',
+                    }}
+                  >
                     <div
-                      style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                        gap: '7px',
+                        width: '100%',
+                        alignItems: 'stretch',
+                      }}
                     >
                       <button
                         type="button"
@@ -1817,26 +2478,94 @@ export default function InvoicesPage() {
                         عرض
                       </button>
 
+                      {Number(sale.update_count || 0) > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void openSaleAuditTrail(sale.id)}
+                          style={{
+                            ...smallButtonStyle,
+
+                            borderColor: '#f59e0b',
+
+                            color: '#fcd34d',
+
+                            background: 'rgba(245,158,11,0.10)',
+                            width: '100%',
+                            maxWidth: '100%',
+                            minWidth: 0,
+                            boxSizing: 'border-box',
+                            whiteSpace: 'normal',
+                            overflowWrap: 'anywhere',
+                            wordBreak: 'break-word',
+                            textAlign: 'center',
+                            lineHeight: 1.5,
+                            fontSize: '12px',
+                          }}
+                        >
+                          سجل التعديلات ({Number(sale.update_count)})
+                        </button>
+                      )}
+
+                      {!sale.cancelled_at &&
+                        Number(sale.promotion_discount_value || 0) === 0 &&
+                        !sale.promotion_id &&
+                        Number(sale.return_count || 0) === 0 &&
+                        Number(sale.cancelled_return_count || 0) === 0 &&
+                        Number(sale.exchange_count || 0) === 0 &&
+                        Number(sale.cancelled_exchange_count || 0) === 0 &&
+                        Number(sale.customer_payment_history_count || 0) ===
+                          0 &&
+                        canManageSaleHistory &&
+                        canUseRecordAction({
+                          user,
+                          recordOwnerId: sale.user_id,
+                          recordShiftId: sale.shift_id,
+                          openShiftId,
+                          adminRequiresSameShift: true,
+                        }) && (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/sales?edit=${sale.id}`)}
+                            style={{
+                              ...smallButtonStyle,
+
+                              borderColor: '#3b82f6',
+
+                              color: '#93c5fd',
+
+                              background: 'rgba(59,130,246,0.10)',
+                            }}
+                          >
+                            تعديل
+                          </button>
+                        )}
+
                       <button
                         type="button"
-                        onClick={async () => {
-                          const [receipt, history] = await Promise.all([
-                            loadCurrentReceiptData(sale.id),
-
-                            window.api.getSaleReturnHistory(sale.id),
-                          ])
-
-                          void printReceipt(
-                            receipt,
-                            Array.isArray(history) ? history : [],
-                          )
+                        onClick={() => void printSaleById(sale.id)}
+                        disabled={printingSaleId !== null}
+                        style={{
+                          ...smallButtonStyle,
+                          opacity: printingSaleId !== null ? 0.6 : 1,
                         }}
-                        style={smallButtonStyle}
                       >
-                        طباعة
+                        {printingSaleId === sale.id
+                          ? 'جاري الطباعة...'
+                          : `طباعة (${getPrintCount(
+                              sale.id,
+                              sale.print_count,
+                            )})`}
                       </button>
 
-                      {!sale.cancelled_at && (
+                      <button
+                        type="button"
+                        onClick={() => openReceiptHistory('sale', sale.id)}
+                        style={smallButtonStyle}
+                      >
+                        سجل الطباعة
+                      </button>
+
+                      {canExchangeSales && !sale.cancelled_at && (
                         <button
                           type="button"
                           onClick={() => setExchangeSaleId(sale.id)}
@@ -1854,7 +2583,7 @@ export default function InvoicesPage() {
                         </button>
                       )}
 
-                      {!sale.cancelled_at && (
+                      {canReturnSales && !sale.cancelled_at && (
                         <button
                           type="button"
                           onClick={() => openReturnPopup(sale.id)}
@@ -1870,17 +2599,24 @@ export default function InvoicesPage() {
                       )}
                       {!sale.cancelled_at &&
                         Number(sale.return_count || 0) === 0 &&
-                        (isAdmin ||
-                          Number(sale.user_id || 0) ===
-                            Number(user?.id || 0)) && (
+                        Number(sale.exchange_count || 0) === 0 &&
+                        canManageSaleHistory &&
+                        canUseRecordAction({
+                          user,
+                          recordOwnerId: sale.user_id,
+                          recordShiftId: sale.shift_id,
+                          openShiftId,
+                        }) && (
                           <button
                             type="button"
                             onClick={() => {
-                              setCancelSaleTarget(sale)
+                              setCancelSaleTarget(sale);
+                              setCancelSaleRefundAccount('');
                               setCancelSaleReason(
                                 `إلغاء فاتورة بيع #${sale.id}`,
-                              )
-                              setCancelSalePassword('')
+                              );
+                              setCancelSalePassword('');
+                              setCancelSaleAdminUsername('');
                             }}
                             style={{
                               ...smallButtonStyle,
@@ -1914,12 +2650,23 @@ export default function InvoicesPage() {
               )}
             </tbody>
           </table>
+          <PaginationBar
+            page={salesPage}
+            totalPages={salesTotalPages}
+            totalItems={total}
+            pageSize={INVOICE_PAGE_SIZE}
+            loading={loading}
+            onPageChange={(page) => {
+              setSalesPage(page);
+              void loadInvoices(page);
+            }}
+          />
         </div>
       )}
 
       {activeTab === 'returns' && (
         <div
-          className="glass-card invoice-list-scroll"
+          className="glass-card invoice-list-scroll invoice-register-list invoice-register-returns"
           style={{
             padding: '18px',
             borderRadius: '18px',
@@ -1943,19 +2690,8 @@ export default function InvoicesPage() {
             <h3 style={{ margin: 0 }}>سجل المرتجعات</h3>
           </div>
 
-          <PaginationBar
-            page={returnsPage}
-            totalPages={returnsTotalPages}
-            totalItems={returnsTotal}
-            pageSize={INVOICE_PAGE_SIZE}
-            loading={returnsLoading}
-            onPageChange={(page) => {
-              setReturnsPage(page)
-              void loadReturns(page)
-            }}
-          />
-
           <table
+            className="invoice-register-table"
             style={{
               width: '100%',
               borderCollapse: 'collapse',
@@ -1971,7 +2707,15 @@ export default function InvoicesPage() {
                 <th style={thStyle}>الأصناف / الكمية</th>
                 <th style={thStyle}>القيمة / السبب</th>
                 <th style={thStyle}>الحالة</th>
-                <th style={thStyle}>إجراءات</th>
+                <th
+                  style={{
+                    ...thStyle,
+                    textAlign: 'center',
+                    minWidth: '280px',
+                  }}
+                >
+                  إجراءات
+                </th>
               </tr>
             </thead>
 
@@ -2014,14 +2758,60 @@ export default function InvoicesPage() {
                   </td>
                   <td style={tdStyle}>
                     <div style={{ display: 'grid', gap: '3px' }}>
+                      {Number(ret.product_discount_value || 0) > 0 && (
+                        <>
+                          <span
+                            style={{
+                              color: '#94a3b8',
+                              fontSize: '11px',
+                            }}
+                          >
+                            قبل خصم المنتج:{' '}
+                            {money(ret.list_sub_total ?? ret.sub_total)}
+                          </span>
+
+                          <span
+                            style={{
+                              color: '#86efac',
+                              fontSize: '11px',
+                              fontWeight: 800,
+                            }}
+                          >
+                            خصم المنتج: {money(ret.product_discount_value)}
+                          </span>
+
+                          <span
+                            style={{
+                              color: '#cbd5e1',
+                              fontSize: '11px',
+                            }}
+                          >
+                            بعد خصم المنتج: {money(ret.sub_total)}
+                          </span>
+                        </>
+                      )}
+
                       <strong style={{ color: '#fca5a5' }}>
-                        {money(ret.refund_amount)}
+                        قيمة المرتجع النهائية: {money(ret.refund_amount)}
                       </strong>
+                      {Number(ret.cash_refund_amount || 0) > 0 && (
+                        <span
+                          style={{
+                            color: '#93c5fd',
+                            fontSize: '12px',
+                            fontWeight: 800,
+                          }}
+                        >
+                          {getPaymentMethodShortLabel(ret.payment_method)}{' '}
+                          {money(ret.cash_refund_amount)}
+                        </span>
+                      )}
                       <span style={{ color: '#94a3b8', fontSize: '12px' }}>
                         {ret.reason || '—'}
                       </span>
                     </div>
                   </td>
+
                   <td style={tdStyle}>
                     {ret.cancelled_at ? (
                       <div style={{ display: 'grid', gap: '4px' }}>
@@ -2042,9 +2832,21 @@ export default function InvoicesPage() {
                       <strong style={{ color: '#34d399' }}>فعال</strong>
                     )}
                   </td>
-                  <td style={tdStyle}>
+                  <td
+                    style={{
+                      ...tdStyle,
+                      textAlign: 'center',
+                      minWidth: '280px',
+                    }}
+                  >
                     <div
-                      style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(3, minmax(82px, 1fr))',
+                        gap: '7px',
+                        width: '100%',
+                        alignItems: 'stretch',
+                      }}
                     >
                       <button
                         type="button"
@@ -2053,35 +2855,55 @@ export default function InvoicesPage() {
                       >
                         عرض الفاتورة
                       </button>
+
                       <button
                         type="button"
-                        onClick={async () => {
-                          const [receipt, history] = await Promise.all([
-                            loadCurrentReceiptData(ret.original_sale_id),
-                            window.api.getSaleReturnHistory(
-                              ret.original_sale_id,
-                            ),
-                          ])
-
-                          void printReceipt(
-                            receipt,
-                            Array.isArray(history) ? history : [],
-                          )
-                        }}
+                        onClick={() => void printReturnById(ret)}
                         style={smallButtonStyle}
                       >
-                        طباعة الفاتورة
+                        طباعة المرتجع ({receiptCount('return', ret.id)})
                       </button>
-                      {!ret.cancelled_at &&
-                        (isAdmin ||
-                          Number(ret.user_id || 0) ===
-                            Number(user?.id || 0)) && (
+                      <button
+                        type="button"
+                        onClick={() => openReceiptHistory('return', ret.id)}
+                        style={smallButtonStyle}
+                      >
+                        سجل المرتجع
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void printSaleById(ret.original_sale_id)}
+                        disabled={printingSaleId !== null}
+                        style={{
+                          ...smallButtonStyle,
+                          opacity: printingSaleId !== null ? 0.6 : 1,
+                        }}
+                      >
+                        {printingSaleId === ret.original_sale_id
+                          ? 'جاري الطباعة...'
+                          : `طباعة الفاتورة (${getPrintCount(
+                              ret.original_sale_id,
+                              ret.print_count,
+                            )})`}
+                      </button>
+
+                      {canReturnSales &&
+                        !ret.cancelled_at &&
+                        canUseRecordAction({
+                          user,
+                          recordOwnerId: ret.user_id,
+                          recordShiftId: ret.shift_id,
+                          openShiftId,
+                        }) && (
                           <button
                             type="button"
                             onClick={() => {
-                              setCancelReturnTarget(ret)
-                              setCancelReturnReason(`إلغاء المرتجع ${ret.code}`)
-                              setCancelReturnPassword('')
+                              setCancelReturnTarget(ret);
+                              setCancelReturnReason(
+                                `إلغاء المرتجع ${ret.code}`,
+                              );
+                              setCancelReturnPassword('');
                             }}
                             style={{
                               ...smallButtonStyle,
@@ -2115,12 +2937,23 @@ export default function InvoicesPage() {
               )}
             </tbody>
           </table>
+          <PaginationBar
+            page={returnsPage}
+            totalPages={returnsTotalPages}
+            totalItems={returnsTotal}
+            pageSize={INVOICE_PAGE_SIZE}
+            loading={returnsLoading}
+            onPageChange={(page) => {
+              setReturnsPage(page);
+              void loadReturns(page);
+            }}
+          />
         </div>
       )}
 
       {activeTab === 'exchanges' && (
         <div
-          className="glass-card invoice-list-scroll"
+          className="glass-card invoice-list-scroll invoice-register-list invoice-register-exchanges"
           style={{
             padding: '18px',
 
@@ -2145,20 +2978,8 @@ export default function InvoicesPage() {
             سجل الاستبدالات
           </h3>
 
-          <PaginationBar
-            page={exchangesPage}
-            totalPages={exchangesTotalPages}
-            totalItems={exchangesTotal}
-            pageSize={INVOICE_PAGE_SIZE}
-            loading={exchangesLoading}
-            onPageChange={(page) => {
-              setExchangesPage(page)
-
-              void loadExchanges(page)
-            }}
-          />
-
           <table
+            className="invoice-register-table"
             style={{
               width: '100%',
 
@@ -2191,7 +3012,15 @@ export default function InvoicesPage() {
 
                 <th style={thStyle}>الحالة</th>
 
-                <th style={thStyle}>إجراءات</th>
+                <th
+                  style={{
+                    ...thStyle,
+                    textAlign: 'center',
+                    minWidth: '280px',
+                  }}
+                >
+                  إجراءات
+                </th>
               </tr>
             </thead>
 
@@ -2304,7 +3133,13 @@ export default function InvoicesPage() {
 
                             {' — '}
 
-                            {money(item.old_unit_price)}
+                            {Number(
+                              item.old_list_unit_price ?? item.old_unit_price,
+                            ) > Number(item.old_unit_price)
+                              ? `قبل ${money(
+                                  item.old_list_unit_price,
+                                )} / بعد الخصم ${money(item.old_unit_price)}`
+                              : money(item.old_unit_price)}
                           </span>
 
                           <strong>←</strong>
@@ -2314,7 +3149,13 @@ export default function InvoicesPage() {
 
                             {' — '}
 
-                            {money(item.new_unit_price)}
+                            {Number(
+                              item.new_list_unit_price ?? item.new_unit_price,
+                            ) > Number(item.new_unit_price)
+                              ? `قبل ${money(
+                                  item.new_list_unit_price,
+                                )} / بعد الخصم ${money(item.new_unit_price)}`
+                              : money(item.new_unit_price)}
                           </span>
                         </div>
                       ))}
@@ -2343,6 +3184,22 @@ export default function InvoicesPage() {
                         {money(exchange.difference_amount)}
                       </strong>
 
+                      {(Number(exchange.old_product_discount_value || 0) > 0 ||
+                        Number(exchange.new_product_discount_value || 0) >
+                          0) && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            color: '#86efac',
+                          }}
+                        >
+                          خصم المنتج بالفاتورة:{' '}
+                          {money(exchange.old_product_discount_value || 0)}
+                          {' → '}
+                          {money(exchange.new_product_discount_value || 0)}
+                        </span>
+                      )}
+
                       {Number(exchange.cash_collection_amount || 0) > 0 && (
                         <span
                           style={{
@@ -2352,6 +3209,8 @@ export default function InvoicesPage() {
                           }}
                         >
                           تحصيل: {money(exchange.cash_collection_amount)}
+                          {' — '}
+                          {getPaymentMethodShortLabel(exchange.payment_method)}
                         </span>
                       )}
 
@@ -2364,6 +3223,8 @@ export default function InvoicesPage() {
                           }}
                         >
                           رد: {money(exchange.cash_refund_amount)}
+                          {' — '}
+                          {getPaymentMethodShortLabel(exchange.payment_method)}
                         </span>
                       )}
 
@@ -2496,14 +3357,20 @@ export default function InvoicesPage() {
                     )}
                   </td>
 
-                  <td style={tdStyle}>
+                  <td
+                    style={{
+                      ...tdStyle,
+                      textAlign: 'center',
+                      minWidth: '280px',
+                    }}
+                  >
                     <div
                       style={{
-                        display: 'flex',
-
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(3, minmax(82px, 1fr))',
                         gap: '7px',
-
-                        flexWrap: 'wrap',
+                        width: '100%',
+                        alignItems: 'stretch',
                       }}
                     >
                       <button
@@ -2528,7 +3395,16 @@ export default function InvoicesPage() {
                         }
                         style={smallButtonStyle}
                       >
-                        طباعة
+                        طباعة ({receiptCount('exchange', exchange.id)})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openReceiptHistory('exchange', exchange.id)
+                        }
+                        style={smallButtonStyle}
+                      >
+                        سجل الطباعة
                       </button>
 
                       <button
@@ -2541,24 +3417,30 @@ export default function InvoicesPage() {
                         الفاتورة
                       </button>
 
-                      {!exchange.cancelled_at &&
+                      {canExchangeSales &&
+                        !exchange.cancelled_at &&
                         exchange.can_cancel &&
-                        (isAdmin ||
-                          Number(exchange.user_id || 0) ===
-                            Number(user?.id || 0)) && (
+                        canUseRecordAction({
+                          user,
+                          recordOwnerId: exchange.user_id,
+                          recordShiftId: exchange.shift_id,
+                          openShiftId,
+                        }) && (
                           <button
                             type="button"
                             onClick={() => {
-                              setCancelExchangeTarget(exchange)
+                              setCancelExchangeTarget(exchange);
 
                               setCancelExchangeReason(
                                 `إلغاء الاستبدال ${exchange.code}`,
-                              )
+                              );
 
-                              setCancelExchangePassword('')
+                              setCancelExchangePassword('');
                             }}
                             style={{
                               ...smallButtonStyle,
+
+                              gridColumn: '2',
 
                               borderColor: '#ef4444',
 
@@ -2595,12 +3477,24 @@ export default function InvoicesPage() {
               )}
             </tbody>
           </table>
+          <PaginationBar
+            page={exchangesPage}
+            totalPages={exchangesTotalPages}
+            totalItems={exchangesTotal}
+            pageSize={INVOICE_PAGE_SIZE}
+            loading={exchangesLoading}
+            onPageChange={(page) => {
+              setExchangesPage(page);
+
+              void loadExchanges(page);
+            }}
+          />
         </div>
       )}
 
       {selectedExchange && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay invoice-dialog-overlay"
           style={{
             position: 'fixed',
 
@@ -2620,7 +3514,7 @@ export default function InvoicesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card invoice-dialog invoice-exchange-details"
             style={{
               width: 'min(900px, calc(100vw - 48px))',
 
@@ -2683,7 +3577,7 @@ export default function InvoicesPage() {
               style={{
                 display: 'grid',
 
-                gridTemplateColumns: 'repeat(3, 1fr)',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
 
                 gap: '10px',
 
@@ -2796,8 +3690,25 @@ export default function InvoicesPage() {
                 value={money(selectedExchange.new_group_total)}
               />
 
+              {Number(selectedExchange.exchange_discount_value || 0) > 0 && (
+                <>
+                  <SummaryLine
+                    label="فرق الاستبدال قبل الخصم"
+                    value={money(
+                      Number(selectedExchange.difference_amount || 0) +
+                        Number(selectedExchange.exchange_discount_value || 0),
+                    )}
+                  />
+
+                  <SummaryLine
+                    label="خصم الاستبدال"
+                    value={money(selectedExchange.exchange_discount_value)}
+                  />
+                </>
+              )}
+
               <SummaryLine
-                label="فرق الاستبدال"
+                label="فرق الاستبدال النهائي"
                 value={money(selectedExchange.difference_amount)}
                 strong
               />
@@ -2849,6 +3760,7 @@ export default function InvoicesPage() {
                 display: 'flex',
 
                 justifyContent: 'flex-end',
+                flexWrap: 'wrap',
 
                 gap: '10px',
 
@@ -2868,7 +3780,17 @@ export default function InvoicesPage() {
                 }
                 style={primaryButtonStyle}
               >
-                طباعة إيصال الاستبدال
+                طباعة إيصال الاستبدال (
+                {receiptCount('exchange', selectedExchange.id)})
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openReceiptHistory('exchange', selectedExchange.id)
+                }
+                style={secondaryButtonStyle}
+              >
+                سجل الطباعة
               </button>
 
               <button
@@ -2885,7 +3807,7 @@ export default function InvoicesPage() {
 
       {selectedReceipt && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay invoice-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -2898,7 +3820,7 @@ export default function InvoicesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card invoice-dialog invoice-receipt-details"
             style={{
               width: 'min(1120px, calc(100vw - 48px))',
               maxWidth: 'calc(100vw - 48px)',
@@ -2944,7 +3866,7 @@ export default function InvoicesPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
+                gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
                 gap: '12px',
                 marginBottom: '18px',
               }}
@@ -2956,8 +3878,64 @@ export default function InvoicesPage() {
                 </strong>
               </div>
               <div style={statCardStyle}>
-                الكاشير
-                <strong>{selectedReceipt.sale.cashier_name || '—'}</strong>
+                {selectedReceipt.sale.salesperson_name &&
+                !(
+                  selectedReceipt.sale.salesperson_user_id != null &&
+                  selectedReceipt.sale.user_id != null &&
+                  Number(selectedReceipt.sale.salesperson_user_id) ===
+                    Number(selectedReceipt.sale.user_id)
+                )
+                  ? 'البائع / الكاشير'
+                  : selectedReceipt.sale.salesperson_name
+                    ? 'الكاشير/البائع'
+                    : 'الكاشير'}
+
+                <strong>
+                  {selectedReceipt.sale.salesperson_name &&
+                  !(
+                    selectedReceipt.sale.salesperson_user_id != null &&
+                    selectedReceipt.sale.user_id != null &&
+                    Number(selectedReceipt.sale.salesperson_user_id) ===
+                      Number(selectedReceipt.sale.user_id)
+                  ) ? (
+                    <>
+                      {selectedReceipt.sale.salesperson_name}
+                      {' / '}
+                      {selectedReceipt.sale.cashier_name || '—'}
+                    </>
+                  ) : (
+                    selectedReceipt.sale.salesperson_name ||
+                    selectedReceipt.sale.cashier_name ||
+                    '—'
+                  )}
+                </strong>
+              </div>
+              <div style={statCardStyle}>
+                دفع الفاتورة الأصلية
+                <strong
+                  style={{
+                    fontSize: '12px',
+                    lineHeight: 1.8,
+                  }}
+                >
+                  {(selectedReceipt.payments ?? [])
+                    .filter(
+                      (payment) =>
+                        payment.payment_method !== 'split' &&
+                        Number(payment.amount || 0) > 0,
+                    )
+                    .map(
+                      (payment) =>
+                        `${getPaymentMethodShortLabel(
+                          payment.payment_method,
+                        )} ${money(payment.amount)}`,
+                    )
+                    .join(' + ') ||
+                    getPaymentMethodShortLabel(
+                      selectedReceipt.sale.payment_method,
+                    ) ||
+                    '—'}
+                </strong>
               </div>
               <div style={statCardStyle}>
                 الصافي الحالي
@@ -2968,71 +3946,45 @@ export default function InvoicesPage() {
                   )}
                 </strong>
               </div>
-              {Number(selectedReceipt.sale.promotion_discount_value || 0) >
-                0 && (
+              {String(selectedReceipt.sale.notes || '').trim() && (
                 <div
                   style={{
-                    marginBottom: '18px',
-                    padding: '12px 14px',
-                    borderRadius: '12px',
+                    ...statCardStyle,
 
-                    border: '1px solid rgba(34,197,94,0.28)',
+                    gridColumn: '1 / -1',
 
-                    background: 'rgba(34,197,94,0.08)',
+                    background: 'rgba(59,130,246,0.07)',
 
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-
-                    gap: '12px',
-                    flexWrap: 'wrap',
+                    border: '1px solid rgba(59,130,246,0.22)',
                   }}
                 >
-                  <div
+                  ملاحظات الفاتورة
+                  <strong
                     style={{
-                      display: 'grid',
-                      gap: '4px',
+                      fontSize: '13px',
+                      lineHeight: 1.7,
                     }}
                   >
-                    <span
-                      style={{
-                        color: '#94a3b8',
-                        fontSize: '12px',
-                        fontWeight: 800,
-                      }}
-                    >
+                    {selectedReceipt.sale.notes}
+                  </strong>
+                </div>
+              )}
+
+              {Number(selectedReceipt.sale.promotion_discount_value || 0) >
+                0 && (
+                <div className="invoice-promotion-section">
+                  <div className="invoice-promotion-content">
+                    <span className="invoice-promotion-heading">
                       العرض المطبق
                     </span>
 
                     {Number(
                       selectedReceipt.sale.promotion_discount_value || 0,
                     ) > 0 && (
-                      <div
-                        style={{
-                          gridColumn: '1 / -1',
-
-                          padding: '14px',
-
-                          borderRadius: '12px',
-
-                          border: '1px solid rgba(34,197,94,0.28)',
-
-                          background: 'rgba(34,197,94,0.08)',
-
-                          display: 'grid',
-
-                          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-
-                          gap: '14px',
-                        }}
-                      >
-                        <div style={statCardStyle}>
+                      <div className="invoice-promotion-grid">
+                        <div className="invoice-promotion-stat">
                           العرض وقت البيع
-                          <strong
-                            style={{
-                              color: '#86efac',
-                            }}
-                          >
+                          <strong className="invoice-promotion-name">
                             {selectedReceipt.promotion_snapshot
                               ?.promotion_name ||
                               selectedReceipt.sale.promotion_name ||
@@ -3040,7 +3992,7 @@ export default function InvoicesPage() {
                           </strong>
                         </div>
 
-                        <div style={statCardStyle}>
+                        <div className="invoice-promotion-stat">
                           نوع العرض
                           <strong>
                             {getPromotionTypeLabel(
@@ -3050,7 +4002,7 @@ export default function InvoicesPage() {
                           </strong>
                         </div>
 
-                        <div style={statCardStyle}>
+                        <div className="invoice-promotion-stat">
                           شروط العرض
                           <strong>
                             {getPromotionRulesText(
@@ -3059,7 +4011,7 @@ export default function InvoicesPage() {
                           </strong>
                         </div>
 
-                        <div style={statCardStyle}>
+                        <div className="invoice-promotion-stat">
                           نطاق العرض
                           <strong>
                             {getPromotionScopeLabel(
@@ -3068,39 +4020,12 @@ export default function InvoicesPage() {
                           </strong>
                         </div>
 
-                        <div
-                          style={{
-                            gridColumn: '1 / -1',
-
-                            display: 'flex',
-                            justifyContent: 'space-between',
-
-                            alignItems: 'center',
-
-                            gap: '12px',
-
-                            flexWrap: 'wrap',
-
-                            paddingTop: '10px',
-
-                            borderTop: '1px solid rgba(34,197,94,0.18)',
-                          }}
-                        >
-                          <span
-                            style={{
-                              color: '#94a3b8',
-                              fontWeight: 800,
-                            }}
-                          >
+                        <div className="invoice-promotion-original-discount">
+                          <span className="invoice-promotion-discount-label">
                             خصم العرض وقت البيع
                           </span>
 
-                          <strong
-                            style={{
-                              color: '#86efac',
-                              fontSize: '15px',
-                            }}
-                          >
+                          <strong className="invoice-promotion-discount-value">
                             {money(
                               selectedReceipt.financials
                                 ?.original_promotion_discount_value ??
@@ -3113,12 +4038,7 @@ export default function InvoicesPage() {
                     )}
                   </div>
 
-                  <div
-                    style={{
-                      color: '#e5e7eb',
-                      fontWeight: 900,
-                    }}
-                  >
+                  <div className="invoice-promotion-current-discount">
                     خصم العرض:{' '}
                     {money(selectedReceipt.sale.promotion_discount_value || 0)}
                   </div>
@@ -3127,6 +4047,7 @@ export default function InvoicesPage() {
             </div>
 
             <table
+              className="invoice-detail-table"
               style={{
                 width: '100%',
                 borderCollapse: 'collapse',
@@ -3166,7 +4087,36 @@ export default function InvoicesPage() {
                       )}
                     </td>
                     <td style={invoiceModalTdStyle}>
-                      {money(item.unit_price)}
+                      {Number(item.list_unit_price ?? item.unit_price ?? 0) >
+                      Number(item.unit_price || 0) ? (
+                        <div
+                          style={{
+                            display: 'grid',
+                            gap: '3px',
+                          }}
+                        >
+                          <span
+                            style={{
+                              color: '#94a3b8',
+                              fontSize: '11px',
+                              textDecoration: 'line-through',
+                            }}
+                          >
+                            قبل:{' '}
+                            {money(item.list_unit_price ?? item.unit_price)}
+                          </span>
+
+                          <strong
+                            style={{
+                              color: '#86efac',
+                            }}
+                          >
+                            بعد الخصم: {money(item.unit_price)}
+                          </strong>
+                        </div>
+                      ) : (
+                        money(item.unit_price)
+                      )}
                     </td>
                     <td style={invoiceModalTdStyle}>
                       {money(item.line_total)}
@@ -3332,6 +4282,7 @@ export default function InvoicesPage() {
                     }}
                   >
                     <table
+                      className="invoice-detail-table"
                       style={{
                         width: '100%',
                         borderCollapse: 'collapse',
@@ -3404,39 +4355,69 @@ export default function InvoicesPage() {
                       }}
                     >
                       <SummaryLine
-                        label="الإجمالي قبل الخصم"
+                        label="الإجمالي قبل الخصومات"
                         value={money(
-                          selectedReceipt.original_receipt.sale.sub_total,
+                          selectedReceipt.original_receipt.sale
+                            .list_sub_total ??
+                            selectedReceipt.original_receipt.sale.sub_total,
                         )}
                       />
 
-                      <SummaryLine
-                        label="خصم عادي"
-                        value={money(
-                          selectedReceipt.original_receipt.sale
-                            .discount_value || 0,
-                        )}
-                      />
+                      {Number(
+                        selectedReceipt.original_receipt.sale
+                          .product_discount_value || 0,
+                      ) > 0 && (
+                        <SummaryLine
+                          label="خصم المنتج"
+                          value={money(
+                            selectedReceipt.original_receipt.sale
+                              .product_discount_value || 0,
+                          )}
+                        />
+                      )}
 
-                      <SummaryLine
-                        label={
-                          selectedReceipt.original_receipt.sale.promotion_name
-                            ? `خصم العرض — ${selectedReceipt.original_receipt.sale.promotion_name}`
-                            : 'خصم العرض'
-                        }
-                        value={money(
-                          selectedReceipt.original_receipt.sale
-                            .promotion_discount_value || 0,
-                        )}
-                      />
+                      {Number(
+                        selectedReceipt.original_receipt.sale.discount_value ||
+                          0,
+                      ) > 0 && (
+                        <SummaryLine
+                          label="خصم عادي"
+                          value={money(
+                            selectedReceipt.original_receipt.sale
+                              .discount_value || 0,
+                          )}
+                        />
+                      )}
 
-                      <SummaryLine
-                        label="خصم النقاط"
-                        value={money(
-                          selectedReceipt.original_receipt.sale
-                            .loyalty_discount_value || 0,
-                        )}
-                      />
+                      {Number(
+                        selectedReceipt.original_receipt.sale
+                          .promotion_discount_value || 0,
+                      ) > 0 && (
+                        <SummaryLine
+                          label={
+                            selectedReceipt.original_receipt.sale.promotion_name
+                              ? `خصم العرض — ${selectedReceipt.original_receipt.sale.promotion_name}`
+                              : 'خصم العرض'
+                          }
+                          value={money(
+                            selectedReceipt.original_receipt.sale
+                              .promotion_discount_value || 0,
+                          )}
+                        />
+                      )}
+
+                      {Number(
+                        selectedReceipt.original_receipt.sale
+                          .loyalty_discount_value || 0,
+                      ) > 0 && (
+                        <SummaryLine
+                          label="خصم النقاط"
+                          value={money(
+                            selectedReceipt.original_receipt.sale
+                              .loyalty_discount_value || 0,
+                          )}
+                        />
+                      )}
 
                       <SummaryLine
                         label="الإجمالي الأصلي"
@@ -3514,9 +4495,30 @@ export default function InvoicesPage() {
                           }}
                         >
                           <span>
-                            {item.product_name} {item.size || ''}{' '}
-                            {item.color || ''}
+                            {item.current_product_name ?? item.product_name}{' '}
+                            {item.current_size ?? item.size ?? ''}{' '}
+                            {item.current_color ?? item.color ?? ''}
+                            {((item.current_product_name &&
+                              item.current_product_name !==
+                                item.product_name) ||
+                              (item.current_size != null &&
+                                item.current_size !== item.size) ||
+                              (item.current_color != null &&
+                                item.current_color !== item.color)) && (
+                              <small
+                                style={{
+                                  display: 'block',
+                                  color: '#94a3b8',
+                                  fontSize: '11px',
+                                  marginTop: '3px',
+                                }}
+                              >
+                                وقت المرتجع: {item.product_name}{' '}
+                                {item.size || ''} {item.color || ''}
+                              </small>
+                            )}
                           </span>
+
                           <strong>
                             كمية: {Number(item.quantity || 0)} |{' '}
                             {money(item.line_total)}
@@ -3539,44 +4541,101 @@ export default function InvoicesPage() {
               }}
             >
               <SummaryLine
-                label="الإجمالي قبل الخصم الحالي"
-                value={money(
-                  selectedReceipt.financials?.current_sub_total ??
-                    selectedReceipt.sale.sub_total,
-                )}
-              />
-
-              <SummaryLine
-                label="خصم عادي مطبق"
-                value={money(
-                  selectedReceipt.financials?.current_normal_discount_value ??
-                    selectedReceipt.sale.discount_value ??
-                    0,
-                )}
-              />
-
-              <SummaryLine
                 label={
-                  selectedReceipt.sale.promotion_name
-                    ? `خصم العرض — ${selectedReceipt.sale.promotion_name}`
-                    : 'خصم العرض الحالي'
+                  Number(selectedReceipt.sale.product_discount_value || 0) > 0
+                    ? 'الإجمالي قبل خصم المنتج'
+                    : 'الإجمالي قبل الخصم الحالي'
                 }
                 value={money(
-                  selectedReceipt.financials
-                    ?.current_promotion_discount_value ??
-                    selectedReceipt.sale.promotion_discount_value ??
-                    0,
+                  Number(selectedReceipt.sale.product_discount_value || 0) > 0
+                    ? (selectedReceipt.sale.list_sub_total ??
+                        selectedReceipt.financials?.original_list_sub_total ??
+                        selectedReceipt.sale.sub_total)
+                    : (selectedReceipt.financials?.current_sub_total ??
+                        selectedReceipt.sale.sub_total),
                 )}
               />
 
-              <SummaryLine
-                label="خصم النقاط المطبق"
-                value={money(
-                  selectedReceipt.financials?.current_loyalty_discount_value ??
-                    selectedReceipt.sale.loyalty_discount_value ??
-                    0,
-                )}
-              />
+              {Number(selectedReceipt.sale.product_discount_value || 0) > 0 && (
+                <>
+                  <SummaryLine
+                    label="خصم المنتج"
+                    value={money(selectedReceipt.sale.product_discount_value)}
+                  />
+
+                  <SummaryLine
+                    label="بعد خصم المنتج"
+                    value={money(
+                      selectedReceipt.financials?.current_sub_total ??
+                        selectedReceipt.sale.sub_total,
+                    )}
+                  />
+                </>
+              )}
+
+              {Number(
+                selectedReceipt.financials?.current_normal_discount_value ??
+                  selectedReceipt.sale.discount_value ??
+                  0,
+              ) > 0 && (
+                <SummaryLine
+                  label="خصم عادي"
+                  value={money(
+                    selectedReceipt.financials?.current_normal_discount_value ??
+                      selectedReceipt.sale.discount_value ??
+                      0,
+                  )}
+                />
+              )}
+
+              {Number(
+                selectedReceipt.financials?.current_promotion_discount_value ??
+                  selectedReceipt.sale.promotion_discount_value ??
+                  0,
+              ) > 0 && (
+                <SummaryLine
+                  label={
+                    selectedReceipt.sale.promotion_name
+                      ? `خصم العرض — ${selectedReceipt.sale.promotion_name}`
+                      : 'خصم العرض'
+                  }
+                  value={money(
+                    selectedReceipt.financials
+                      ?.current_promotion_discount_value ??
+                      selectedReceipt.sale.promotion_discount_value ??
+                      0,
+                  )}
+                />
+              )}
+
+              {Number(
+                selectedReceipt.financials?.current_loyalty_discount_value ??
+                  selectedReceipt.sale.loyalty_discount_value ??
+                  0,
+              ) > 0 && (
+                <SummaryLine
+                  label="خصم النقاط"
+                  value={money(
+                    selectedReceipt.financials
+                      ?.current_loyalty_discount_value ??
+                      selectedReceipt.sale.loyalty_discount_value ??
+                      0,
+                  )}
+                />
+              )}
+
+              {Number(
+                selectedReceipt.financials?.current_exchange_discount_value ??
+                  0,
+              ) > 0 && (
+                <SummaryLine
+                  label="خصم الاستبدال"
+                  value={money(
+                    selectedReceipt.financials
+                      ?.current_exchange_discount_value ?? 0,
+                  )}
+                />
+              )}
 
               <SummaryLine
                 label="الإجمالي الحالي قبل المرتجعات"
@@ -3605,20 +4664,27 @@ export default function InvoicesPage() {
                 )}
                 strong
               />
-              <SummaryLine
-                label="النقاط المكتسبة"
-                value={`${selectedReceipt.sale.loyalty_points_earned || 0}`}
-              />
-              <SummaryLine
-                label="النقاط المستخدمة"
-                value={`${selectedReceipt.sale.loyalty_points_redeemed || 0}`}
-              />
+              {Number(selectedReceipt.sale.loyalty_points_earned || 0) > 0 && (
+                <SummaryLine
+                  label="النقاط المكتسبة"
+                  value={`${selectedReceipt.sale.loyalty_points_earned}`}
+                />
+              )}
+
+              {Number(selectedReceipt.sale.loyalty_points_redeemed || 0) >
+                0 && (
+                <SummaryLine
+                  label="النقاط المستخدمة"
+                  value={`${selectedReceipt.sale.loyalty_points_redeemed}`}
+                />
+              )}
             </div>
 
             <div
               style={{
                 display: 'flex',
                 justifyContent: 'flex-start',
+                flexWrap: 'wrap',
                 gap: '10px',
                 marginTop: '22px',
               }}
@@ -3628,9 +4694,31 @@ export default function InvoicesPage() {
                 onClick={() =>
                   void printReceipt(selectedReceipt, selectedReturnHistory)
                 }
-                style={primaryButtonStyle}
+                disabled={printingSaleId !== null}
+                style={{
+                  ...primaryButtonStyle,
+                  opacity: printingSaleId !== null ? 0.6 : 1,
+                }}
               >
-                طباعة الفاتورة
+                {printingSaleId !== null
+                  ? 'جاري الطباعة...'
+                  : `طباعة الفاتورة (${getPrintCount(
+                      Number(selectedReceipt.sale.id),
+                    )})`}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  openReceiptHistory('sale', Number(selectedReceipt.sale.id))
+                }
+                style={{
+                  ...secondaryButtonStyle,
+                  borderColor: 'rgba(96,165,250,0.35)',
+                  color: '#93c5fd',
+                }}
+              >
+                سجل الطباعة ({getPrintCount(Number(selectedReceipt.sale.id))})
               </button>
 
               <button
@@ -3645,9 +4733,257 @@ export default function InvoicesPage() {
         </div>
       )}
 
+      {auditSaleId !== null && (
+        <div
+          className="theme-modal-overlay invoice-dialog-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.68)',
+            zIndex: 100001,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+          }}
+        >
+          <div
+            className="theme-modal-card invoice-dialog invoice-audit-history"
+            style={{
+              width: 'min(1000px, calc(100vw - 48px))',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              overflowX: 'hidden',
+              boxSizing: 'border-box',
+              maxWidth: 'calc(100vw - 40px)',
+              borderRadius: '18px',
+              border: '1px solid rgba(255,255,255,0.10)',
+              background: '#111827',
+              padding: '22px',
+              direction: 'rtl',
+              boxShadow: '0 24px 70px rgba(0,0,0,0.55)',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '12px',
+                marginBottom: '18px',
+              }}
+            >
+              <div>
+                <h3 style={{ margin: '0 0 5px' }}>
+                  سجل مراجعة الفاتورة #{auditSaleId}
+                </h3>
+
+                <div
+                  style={{
+                    color: '#94a3b8',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    minWidth: 0,
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  كل إنشاء أو تعديل أو إلغاء تم على الفاتورة
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuditSaleId(null);
+                  setAuditRows([]);
+                }}
+                style={closeButtonStyle}
+              >
+                ×
+              </button>
+            </div>
+
+            {auditLoading ? (
+              <div
+                style={{
+                  padding: '30px',
+                  textAlign: 'center',
+                  color: '#94a3b8',
+                }}
+              >
+                جاري تحميل السجل...
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'grid',
+                  gap: '12px',
+                }}
+              >
+                {auditRows.map((item) => {
+                  const details = item.details || {};
+
+                  const beforeSale = details.before?.sale || null;
+
+                  const afterSale = details.after?.sale || null;
+
+                  const actionLabel =
+                    item.action === 'sale_created'
+                      ? 'إنشاء الفاتورة'
+                      : item.action === 'sale_updated'
+                        ? 'تعديل الفاتورة'
+                        : item.action === 'sale_cancelled'
+                          ? 'إلغاء الفاتورة'
+                          : item.action === 'sale_credit_limit_overridden'
+                            ? 'تجاوز الحد الائتماني'
+                            : item.action;
+
+                  return (
+                    <div
+                      key={item.id}
+                      style={{
+                        padding: '14px',
+                        borderRadius: '14px',
+                        border: '1px solid rgba(255,255,255,0.08)',
+                        background: 'rgba(255,255,255,0.035)',
+                        display: 'grid',
+                        gap: '10px',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          gap: '12px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <strong
+                          style={{
+                            color:
+                              item.action === 'sale_cancelled'
+                                ? '#fca5a5'
+                                : item.action === 'sale_updated'
+                                  ? '#93c5fd'
+                                  : '#86efac',
+                          }}
+                        >
+                          {actionLabel}
+                        </strong>
+
+                        <span
+                          style={{
+                            color: '#94a3b8',
+                            fontSize: '12px',
+                          }}
+                        >
+                          {formatDate(item.created_at)}
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: '14px',
+                          flexWrap: 'wrap',
+                          color: '#cbd5e1',
+                          fontSize: '13px',
+                        }}
+                      >
+                        <span>
+                          بواسطة: <strong>{item.user_name || '—'}</strong>
+                        </span>
+
+                        {item.approved_by_name && (
+                          <span>
+                            موافقة المدير:{' '}
+                            <strong>{item.approved_by_name}</strong>
+                          </span>
+                        )}
+                      </div>
+
+                      {details.reason && (
+                        <div
+                          style={{
+                            padding: '9px 11px',
+                            borderRadius: '10px',
+                            background: 'rgba(245,158,11,0.08)',
+                            color: '#fde68a',
+                          }}
+                        >
+                          <strong>سبب التعديل: </strong>
+                          <span
+                            style={{
+                              overflowWrap: 'anywhere',
+                              wordBreak: 'break-word',
+                              whiteSpace: 'pre-wrap',
+                            }}
+                          >
+                            {details.reason}
+                          </span>
+                        </div>
+                      )}
+
+                      {item.action === 'sale_created' && (
+                        <div
+                          style={{
+                            color: '#cbd5e1',
+                            lineHeight: 1.8,
+                          }}
+                        >
+                          الإجمالي: {money(details.grand_total || 0)}
+                          {' • '}
+                          المدفوع: {money(details.paid || 0)}
+                          {' • '}
+                          الشفت: #{details.shift_id || '—'}
+                        </div>
+                      )}
+
+                      {item.action === 'sale_updated' &&
+                        beforeSale &&
+                        afterSale && (
+                          <SaleAuditChanges
+                            before={details.before}
+                            after={details.after}
+                          />
+                        )}
+
+                      {item.action === 'sale_cancelled' && (
+                        <div
+                          style={{
+                            color: '#cbd5e1',
+                            lineHeight: 1.8,
+                          }}
+                        >
+                          المبلغ المردود: {money(details.refunded_amount || 0)}
+                          {' • '}
+                          المديونية الملغاة: {money(details.removed_debt || 0)}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {auditRows.length === 0 && (
+                  <div
+                    style={{
+                      padding: '28px',
+                      textAlign: 'center',
+                      color: '#94a3b8',
+                    }}
+                  >
+                    لا توجد عمليات مراجعة مسجلة لهذه الفاتورة
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {returnReceipt && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay invoice-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -3660,7 +4996,7 @@ export default function InvoicesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card invoice-dialog invoice-return-dialog"
             style={{
               width: 'min(1120px, calc(100vw - 48px))',
               maxWidth: 'calc(100vw - 48px)',
@@ -3697,11 +5033,11 @@ export default function InvoicesPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setReturnReceipt(null)
-                  setReturnItems([])
-                  setReturnReason('')
-                  setSelectedReceipt(null)
-                  setSelectedReturnHistory([])
+                  setReturnReceipt(null);
+                  setReturnItems([]);
+                  setReturnReason('');
+                  setSelectedReceipt(null);
+                  setSelectedReturnHistory([]);
                 }}
                 style={closeButtonStyle}
               >
@@ -3726,7 +5062,10 @@ export default function InvoicesPage() {
               الأصناف والأسعار الحالية للعرض وليست الأصناف القديمة.
             </div>
 
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table
+              className="invoice-return-table"
+              style={{ width: '100%', borderCollapse: 'collapse' }}
+            >
               <thead>
                 <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
                   <th style={thStyle}>الصنف</th>
@@ -3743,7 +5082,7 @@ export default function InvoicesPage() {
               <tbody>
                 {returnItems.map((item) => (
                   <tr
-                    key={item.sale_item_id}
+                    key={`${item.sale_item_id}:${item.variant_id}`}
                     style={{
                       borderTop: '1px solid rgba(255,255,255,0.06)',
                     }}
@@ -3754,7 +5093,7 @@ export default function InvoicesPage() {
                           style={{
                             display: 'grid',
                             gap: '8px',
-                            minWidth: '260px',
+                            minWidth: 0,
                           }}
                         >
                           <strong
@@ -3860,6 +5199,7 @@ export default function InvoicesPage() {
                           onClick={() =>
                             updateReturnQty(
                               item.sale_item_id,
+                              item.variant_id,
                               item.return_quantity > 0 ? 0 : 1,
                             )
                           }
@@ -3899,6 +5239,7 @@ export default function InvoicesPage() {
                           onChange={(e) =>
                             updateReturnQty(
                               item.sale_item_id,
+                              item.variant_id,
                               Number(e.target.value),
                             )
                           }
@@ -3979,7 +5320,11 @@ export default function InvoicesPage() {
                 onChange={(e) => setReturnRefundAccount(e.target.value)}
                 style={inputStyle}
               >
-                {CASH_ACCOUNT_OPTIONS.map((option) => (
+                <option value="">اختر حساب رد المرتجع</option>
+                {(isAdmin
+                  ? ADMIN_CASH_ACCOUNT_OPTIONS
+                  : CASH_ACCOUNT_OPTIONS
+                ).map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
@@ -3999,8 +5344,14 @@ export default function InvoicesPage() {
             >
               <div style={{ display: 'grid', gap: '6px' }}>
                 <div>
-                  إجمالي الأصناف قبل الخصومات: {money(returnGrossTotal)}
+                  إجمالي الأصناف قبل الخصومات: {money(returnListGrossTotal)}
                 </div>
+
+                {returnProductDiscountShare > 0 && (
+                  <div style={{ color: '#86efac' }}>
+                    خصم المنتج: {money(returnProductDiscountShare)}
+                  </div>
+                )}
 
                 {(returnPromotionDiscountShare > 0 ||
                   returnDiscountShare > 0 ||
@@ -4057,9 +5408,9 @@ export default function InvoicesPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setReturnReceipt(null)
-                    setReturnItems([])
-                    setReturnReason('')
+                    setReturnReceipt(null);
+                    setReturnItems([]);
+                    setReturnReason('');
                   }}
                   style={secondaryButtonStyle}
                 >
@@ -4074,20 +5425,21 @@ export default function InvoicesPage() {
       <SaleExchangeModal
         saleId={exchangeSaleId}
         userId={user?.id ?? null}
+        isAdmin={isAdmin}
         onClose={() => setExchangeSaleId(null)}
         onSuccess={(successMessage) => {
-          setMessage(successMessage)
+          setMessage(successMessage);
 
-          setExchangeSaleId(null)
+          setExchangeSaleId(null);
 
-          setSelectedReceipt(null)
-          setSelectedReturnHistory([])
+          setSelectedReceipt(null);
+          setSelectedReturnHistory([]);
 
           void Promise.all([
             loadInvoices(salesPage),
 
             loadExchanges(exchangesPage),
-          ])
+          ]);
         }}
       />
 
@@ -4099,21 +5451,101 @@ export default function InvoicesPage() {
             ? `فاتورة #${cancelSaleTarget.id} — ${money(cancelSaleTarget.grand_total)}`
             : ''
         }
-        requirePassword={Boolean(cancelSaleTarget?.requires_admin_password)}
+        requireUsername={
+          !isAdmin && Boolean(cancelSaleTarget?.requires_admin_password)
+        }
+        requirePassword={
+          Boolean(cancelSaleTarget?.requires_admin_password) ||
+          (isAdmin && Boolean(cancelSaleRefundAccount))
+        }
         reason={cancelSaleReason}
+        username={cancelSaleAdminUsername}
         password={cancelSalePassword}
         loading={cancellingSale}
         onReasonChange={setCancelSaleReason}
+        onUsernameChange={setCancelSaleAdminUsername}
         onPasswordChange={setCancelSalePassword}
         onClose={() => {
-          if (cancellingSale) return
+          if (cancellingSale) return;
 
-          setCancelSaleTarget(null)
-          setCancelSaleReason('')
-          setCancelSalePassword('')
+          setCancelSaleTarget(null);
+          setCancelSaleReason('');
+          setCancelSalePassword('');
+          setCancelSaleAdminUsername('');
         }}
         onConfirm={() => void confirmCancelSale()}
-      />
+      >
+        {isAdmin &&
+          cancelSaleTarget &&
+          Number(cancelSaleTarget.paid || 0) > 0 && (
+            <div style={{ display: 'grid', gap: '8px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  color: '#cbd5e1',
+                  fontWeight: 800,
+                }}
+              >
+                <span>
+                  {
+                    '\u0627\u0644\u0645\u0628\u0644\u063a \u0627\u0644\u0645\u0637\u0644\u0648\u0628 \u0631\u062f\u0647'
+                  }
+                </span>
+
+                <span>{money(cancelSaleTarget.paid)}</span>
+              </div>
+
+              <label
+                htmlFor="sale-cancel-refund-account"
+                style={{
+                  color: '#cbd5e1',
+                  fontWeight: 800,
+                }}
+              >
+                {
+                  '\u062d\u0633\u0627\u0628 \u0631\u062f \u0627\u0644\u0645\u0628\u0644\u063a'
+                }
+              </label>
+
+              <select
+                id="sale-cancel-refund-account"
+                value={cancelSaleRefundAccount}
+                disabled={cancellingSale}
+                onChange={(event) =>
+                  setCancelSaleRefundAccount(event.target.value)
+                }
+                style={inputStyle}
+              >
+                <option value="">
+                  {
+                    '\u062d\u0633\u0627\u0628\u0627\u062a \u0627\u0644\u062f\u0641\u0639 \u0627\u0644\u0623\u0635\u0644\u064a\u0629'
+                  }
+                </option>
+
+                {ADMIN_CASH_ACCOUNT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+
+              {cancelSaleRefundAccount && (
+                <div
+                  style={{
+                    color: '#fbbf24',
+                    fontSize: '12px',
+                    lineHeight: 1.8,
+                  }}
+                >
+                  {
+                    '\u0633\u064a\u062a\u0645 \u0631\u062f \u0643\u0627\u0645\u0644 \u0627\u0644\u0645\u0628\u0644\u063a \u0627\u0644\u0645\u062f\u0641\u0648\u0639 \u0645\u0646 \u0627\u0644\u062d\u0633\u0627\u0628 \u0627\u0644\u0645\u062e\u062a\u0627\u0631'
+                  }
+                </div>
+              )}
+            </div>
+          )}
+      </FinancialCancelModal>
 
       <FinancialCancelModal
         open={Boolean(cancelReturnTarget)}
@@ -4123,18 +5555,24 @@ export default function InvoicesPage() {
             ? `${cancelReturnTarget.code} — ${money(cancelReturnTarget.refund_amount)}`
             : ''
         }
+        requireUsername={
+          !isAdmin && Boolean(cancelReturnTarget?.requires_admin_password)
+        }
         requirePassword={Boolean(cancelReturnTarget?.requires_admin_password)}
         reason={cancelReturnReason}
+        username={cancelReturnAdminUsername}
         password={cancelReturnPassword}
         loading={cancellingReturn}
         onReasonChange={setCancelReturnReason}
+        onUsernameChange={setCancelReturnAdminUsername}
         onPasswordChange={setCancelReturnPassword}
         onClose={() => {
-          if (cancellingReturn) return
+          if (cancellingReturn) return;
 
-          setCancelReturnTarget(null)
-          setCancelReturnReason('')
-          setCancelReturnPassword('')
+          setCancelReturnTarget(null);
+          setCancelReturnReason('');
+          setCancelReturnPassword('');
+          setCancelReturnAdminUsername('');
         }}
         onConfirm={() => void confirmCancelReturn()}
       />
@@ -4147,27 +5585,34 @@ export default function InvoicesPage() {
             ? `${cancelExchangeTarget.code} — فاتورة #${cancelExchangeTarget.original_sale_id} — فرق ${money(cancelExchangeTarget.difference_amount)}`
             : ''
         }
+        requireUsername={
+          !isAdmin && Boolean(cancelExchangeTarget?.requires_admin_password)
+        }
         requirePassword={Boolean(cancelExchangeTarget?.requires_admin_password)}
         reason={cancelExchangeReason}
+        username={cancelExchangeAdminUsername}
         password={cancelExchangePassword}
         loading={cancellingExchange}
         onReasonChange={setCancelExchangeReason}
+        onUsernameChange={setCancelExchangeAdminUsername}
         onPasswordChange={setCancelExchangePassword}
         onClose={() => {
           if (cancellingExchange) {
-            return
+            return;
           }
 
-          setCancelExchangeTarget(null)
+          setCancelExchangeTarget(null);
 
-          setCancelExchangeReason('')
+          setCancelExchangeReason('');
 
-          setCancelExchangePassword('')
+          setCancelExchangePassword('');
+
+          setCancelExchangeAdminUsername('');
         }}
         onConfirm={() => void confirmCancelExchange()}
       />
     </div>
-  )
+  );
 }
 
 function PaginationBar({
@@ -4178,41 +5623,40 @@ function PaginationBar({
   loading,
   onPageChange,
 }: {
-  page: number
-  totalPages: number
-  totalItems: number
-  pageSize: number
-  loading?: boolean
-  onPageChange: (page: number) => void
+  page: number;
+  totalPages: number;
+  totalItems: number;
+  pageSize: number;
+  loading?: boolean;
+  onPageChange: (page: number) => void;
 }) {
   if (totalItems <= 0) {
-    return null
+    return null;
   }
 
-  const safePage = Math.min(Math.max(page, 1), Math.max(totalPages, 1))
+  const safePage = Math.min(Math.max(page, 1), Math.max(totalPages, 1));
 
-  const startItem = (safePage - 1) * pageSize + 1
+  const startItem = (safePage - 1) * pageSize + 1;
 
-  const endItem = Math.min(safePage * pageSize, totalItems)
+  const endItem = Math.min(safePage * pageSize, totalItems);
 
   const buttonStyle = (disabled: boolean): React.CSSProperties => ({
     ...smallButtonStyle,
     opacity: disabled ? 0.45 : 1,
     cursor: disabled ? 'not-allowed' : 'pointer',
-  })
+  });
 
   return (
     <div
+      onClickCapture={scrollPaginationToTableTop}
       style={{
         display: 'grid',
         justifyItems: 'center',
         gap: '8px',
         direction: 'rtl',
-
-        marginBottom: '12px',
-        paddingBottom: '12px',
-
-        borderBottom: '1px solid rgba(255,255,255,0.10)',
+        marginTop: '12px',
+        paddingTop: '12px',
+        borderTop: '1px solid rgba(255,255,255,0.10)',
       }}
     >
       <div
@@ -4283,7 +5727,7 @@ function PaginationBar({
         عرض {startItem} - {endItem} من {totalItems}
       </div>
     </div>
-  )
+  );
 }
 
 function SummaryLine({
@@ -4291,9 +5735,9 @@ function SummaryLine({
   value,
   strong,
 }: {
-  label: string
-  value: string
-  strong?: boolean
+  label: string;
+  value: string;
+  strong?: boolean;
 }) {
   return (
     <div
@@ -4309,23 +5753,23 @@ function SummaryLine({
       <span>{label}</span>
       <span>{value}</span>
     </div>
-  )
+  );
 }
 
 function money(value: unknown) {
-  return `${Number(value || 0).toFixed(2)} ج.م`
+  return formatMoney(value);
 }
 
 function formatDate(value?: string) {
-  if (!value) return '—'
+  if (!value) return '—';
 
   try {
-    const raw = String(value)
+    const raw = String(value);
 
     // SQLite CURRENT_TIMESTAMP بيرجع UTC بالشكل ده:
     // 2026-04-27 10:30:00
     // فلازم نعلّمه إنه UTC بإضافة Z
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z'
+    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
 
     return new Date(normalized).toLocaleString('ar-EG', {
       year: 'numeric',
@@ -4333,37 +5777,37 @@ function formatDate(value?: string) {
       day: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
-    })
+    });
   } catch {
-    return value
+    return value;
   }
 }
 
 function formatReceiptDate(value?: string) {
-  if (!value) return '—'
+  if (!value) return '—';
 
   try {
-    const raw = String(value)
+    const raw = String(value);
 
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z'
+    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
 
-    const date = new Date(normalized)
+    const date = new Date(normalized);
 
     const datePart = date.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
-    })
+    });
 
     const timePart = date.toLocaleTimeString('en-GB', {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
-    })
+    });
 
-    return `${datePart}  ${timePart}`
+    return `${datePart}  ${timePart}`;
   } catch {
-    return value
+    return value;
   }
 }
 
@@ -4373,40 +5817,40 @@ function escapeHtml(value: unknown) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
+    .replace(/'/g, '&#039;');
 }
 
 const ENGINEER_FOOTER =
-  'برمجة وتصميم: بشمهندس عبدالرحمن حازم - 01155559287/01068377869'
+  'برمجة وتصميم: بشمهندس عبدالرحمن حازم - 01155559287/01068377869';
 
 function getPaymentStatusLabel(status?: string | null) {
-  if (status === 'paid') return 'مدفوعة'
-  if (status === 'partial') return 'مدفوعة جزئيًا'
-  if (status === 'unpaid') return 'غير مدفوعة'
-  return status || '—'
+  if (status === 'paid') return 'مدفوعة';
+  if (status === 'partial') return 'مدفوعة جزئيًا';
+  if (status === 'unpaid') return 'غير مدفوعة';
+  return status || '—';
 }
 
 function getReturnAmount(item: any) {
-  return Number(item?.refund_amount ?? item?.grand_total ?? 0)
+  return Number(item?.refund_amount ?? item?.grand_total ?? 0);
 }
 
 function getReceiptFinance(receipt: ReceiptData, returnHistory: any[] = []) {
-  const sale = receipt.sale
+  const sale = receipt.sale;
 
-  const originalTotal = Number(sale.grand_total || 0)
+  const originalTotal = Number(sale.grand_total || 0);
   const totalReturns = returnHistory.reduce(
     (sum, item) => sum + getReturnAmount(item),
     0,
-  )
+  );
 
-  const netTotal = Math.max(0, originalTotal - totalReturns)
-  const remainingAmount = Math.max(0, Number(sale.remaining_amount || 0))
-  const netPaidAmount = Math.max(0, netTotal - remainingAmount)
+  const netTotal = Math.max(0, originalTotal - totalReturns);
+  const remainingAmount = Math.max(0, Number(sale.remaining_amount || 0));
+  const netPaidAmount = Math.max(0, netTotal - remainingAmount);
 
   const totalReturnedQuantity = (receipt.items ?? []).reduce(
     (sum, item) => sum + Number(item.returned_quantity || 0),
     0,
-  )
+  );
 
   return {
     originalTotal,
@@ -4416,7 +5860,7 @@ function getReceiptFinance(receipt: ReceiptData, returnHistory: any[] = []) {
     netPaidAmount,
     totalReturnedQuantity,
     paymentStatus: getPaymentStatusLabel(sale.payment_status),
-  }
+  };
 }
 
 const inputStyle: React.CSSProperties = {
@@ -4430,7 +5874,7 @@ const inputStyle: React.CSSProperties = {
   textAlign: 'right',
   direction: 'rtl',
   boxSizing: 'border-box',
-}
+};
 
 const primaryButtonStyle: React.CSSProperties = {
   border: 'none',
@@ -4441,7 +5885,7 @@ const primaryButtonStyle: React.CSSProperties = {
   fontWeight: 800,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const secondaryButtonStyle: React.CSSProperties = {
   border: '1px solid #7c3aed',
@@ -4452,7 +5896,7 @@ const secondaryButtonStyle: React.CSSProperties = {
   fontWeight: 800,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const smallButtonStyle: React.CSSProperties = {
   border: '1px solid rgba(124,58,237,0.55)',
@@ -4462,7 +5906,7 @@ const smallButtonStyle: React.CSSProperties = {
   padding: '8px 10px',
   cursor: 'pointer',
   fontWeight: 700,
-}
+};
 
 const closeButtonStyle: React.CSSProperties = {
   width: '34px',
@@ -4473,25 +5917,25 @@ const closeButtonStyle: React.CSSProperties = {
   color: '#fff',
   cursor: 'pointer',
   fontSize: '20px',
-}
+};
 
 const thStyle: React.CSSProperties = {
   padding: '12px',
   fontWeight: 800,
   whiteSpace: 'nowrap',
-}
+};
 
 const tdStyle: React.CSSProperties = {
   padding: '12px',
   color: '#e5e7eb',
   whiteSpace: 'nowrap',
-}
+};
 
 const invoiceModalThStyle: React.CSSProperties = {
   ...thStyle,
   whiteSpace: 'normal',
   overflowWrap: 'anywhere',
-}
+};
 
 const invoiceModalTdStyle: React.CSSProperties = {
   ...tdStyle,
@@ -4500,7 +5944,7 @@ const invoiceModalTdStyle: React.CSSProperties = {
   wordBreak: 'break-word',
   verticalAlign: 'top',
   lineHeight: 1.6,
-}
+};
 
 const statCardStyle: React.CSSProperties = {
   display: 'grid',
@@ -4510,7 +5954,7 @@ const statCardStyle: React.CSSProperties = {
   background: 'rgba(255,255,255,0.04)',
   border: '1px solid rgba(255,255,255,0.08)',
   color: '#94a3b8',
-}
+};
 
 function tabButtonStyle(active: boolean): React.CSSProperties {
   return {
@@ -4527,5 +5971,5 @@ function tabButtonStyle(active: boolean): React.CSSProperties {
     padding: '0 18px',
     cursor: 'pointer',
     boxShadow: active ? '0 12px 26px rgba(37,99,235,0.22)' : 'none',
-  }
+  };
 }

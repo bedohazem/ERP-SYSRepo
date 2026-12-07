@@ -1,239 +1,492 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent } from 'react'
-import { useAuthStore } from '../../store/auth.store'
-import { CASH_ACCOUNT_OPTIONS } from '../../utils/payment-method'
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
+import { useAuthStore } from '../../store/auth.store';
+import { hasUserPermission } from '../../utils/permissions';
+import { CASH_ACCOUNT_OPTIONS } from '../../utils/payment-method';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import PurchaseOrdersPanel from './PurchaseOrdersPanel';
+import { calculatePurchaseFinancials } from '../../../shared/purchase-financials';
+import { calculatePurchasePaymentPreview } from '../../../shared/purchase-payment-preview';
+import {
+  hasUnsafeStoredPurchaseDiscount,
+  UNSAFE_LEGACY_PURCHASE_MESSAGE,
+} from '../../../shared/purchase-legacy-guard';
+import { printPurchaseInvoiceBarcodes } from '../../utils/purchase-barcode-print';
+import {
+  formatPreciseMoney,
+  truncateForDisplay,
+  preservePrecision,
+  roundMoney,
+  formatSignedPreciseMoney,
+  preciseAdd,
+} from '../../../shared/money';
+import {
+  getUserScopedDraftKey,
+  readUserScopedDraft,
+  writeUserScopedDraft,
+  PURCHASE_DRAFT_STORAGE_BASE,
+} from '../../utils/draft-storage';
 
-function roundMoney(value: number) {
-  const amount = Number(value || 0)
-
-  if (!Number.isFinite(amount)) {
-    return 0
-  }
-
-  return Math.round((amount + Number.EPSILON) * 100) / 100
-}
-
-const PURCHASE_DRAFT_KEY = 'fony_purchase_invoice_draft_v1'
+import { useCatalogVersion } from '../../utils/use-catalog-version';
 
 type Supplier = {
-  id: number
-  name: string
-  phone?: string | null
-  balance: number
-}
+  id: number;
+  name: string;
+  phone?: string | null;
+  balance: number;
+};
 
 type Category = {
-  id: number
-  name: string
-  description?: string | null
-}
+  id: number;
+  name: string;
+  description?: string | null;
+};
 
 type VariantRow = {
-  variant_id: number
-  product_id?: number
-  product_name: string
-  barcode?: string | null
-  size?: string | null
-  color?: string | null
-  buy_price: number
-  sell_price: number
-  stock: number
-}
+  variant_id: number;
+  product_id?: number;
+  product_name: string;
+  barcode?: string | null;
+  size?: string | null;
+  color?: string | null;
+  buy_price: number;
+  sell_price: number;
+  stock: number;
+};
 
 type ProductOption = {
-  id: number
-  name: string
-  category_name?: string | null
-  variants_count?: number
-  active_variants_count?: number
-}
+  id: number;
+  name: string;
+  category_name?: string | null;
+  variants_count?: number;
+  active_variants_count?: number;
+};
 
-type QuickProductMode = 'newProduct' | 'newVariant'
+type QuickProductMode = 'newProduct' | 'newVariant';
 
 type PurchaseLine = VariantRow & {
-  quantity: number
-  unit_cost: number
-}
+  quantity: number;
+  unit_cost: number;
+  catalog_available?: boolean;
+  original_purchase_item?: boolean;
+};
 
 function generateBarcodeValue() {
-  const timestampPart = Date.now().toString().slice(-10)
+  const timestampPart = Date.now().toString().slice(-10);
   const randomPart = Math.floor(Math.random() * 100)
     .toString()
-    .padStart(2, '0')
+    .padStart(2, '0');
 
-  return `2${timestampPart}${randomPart}`
+  return `2${timestampPart}${randomPart}`;
 }
 
 export default function PurchasesPage() {
-  const currentUser = useAuthStore((s) => s.user)
-  const [suppliers, setSuppliers] = useState<Supplier[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  const [categoryFilter, setCategoryFilter] = useState('all')
-  const [supplierId, setSupplierId] = useState<number | ''>('')
-  const [supplierSearch, setSupplierSearch] = useState('')
+  const currentUser = useAuthStore((s) => s.user);
+  const purchaseDraftStorageKey = getUserScopedDraftKey(
+    PURCHASE_DRAFT_STORAGE_BASE,
+    currentUser?.id,
+  );
 
-  const [productSearch, setProductSearch] = useState('')
-  const [productResults, setProductResults] = useState<VariantRow[]>([])
-  const [lines, setLines] = useState<PurchaseLine[]>([])
-  const productSearchRef = useRef<HTMLInputElement | null>(null)
+  function clearPurchaseDraftStorage() {
+    localStorage.removeItem(PURCHASE_DRAFT_STORAGE_BASE);
 
-  const [paidAmount, setPaidAmount] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('store_cash')
-  const [notes, setNotes] = useState('')
+    if (purchaseDraftStorageKey) {
+      localStorage.removeItem(purchaseDraftStorageKey);
+    }
+  }
+  const navigate = useNavigate();
+
+  const catalogVersion = useCatalogVersion();
+
+  const isAdmin = currentUser?.role === 'admin';
+
+  const canManageProducts = hasUserPermission(currentUser, 'products.manage');
+  const [searchParams] = useSearchParams();
+
+  const editPurchaseId = Number(searchParams.get('edit') || 0);
+
+  const isEditing = Number.isInteger(editPurchaseId) && editPurchaseId > 0;
+
+  const [editLoading, setEditLoading] = useState(false);
+
+  const [editReason, setEditReason] = useState('');
+
+  const [editAdminPassword, setEditAdminPassword] = useState('');
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [supplierId, setSupplierId] = useState<number | ''>('');
+  const [supplierSearch, setSupplierSearch] = useState('');
+
+  const [supplierCreditSnapshot, setSupplierCreditSnapshot] = useState<{
+    supplierId: number;
+    availableCredit: number;
+    earlierDebt: number;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    setSupplierCreditSnapshot(null);
+
+    if (!supplierId) {
+      return;
+    }
+
+    const selectedId = Number(supplierId);
+
+    async function refreshSupplierCredit() {
+      try {
+        const statement = await window.api.getSupplierStatement(selectedId);
+
+        if (!active) return;
+
+        const availableCredit = Number(
+          statement.summary?.aging?.supplier_credit,
+        );
+
+        if (!Number.isFinite(availableCredit)) {
+          throw new Error('Invalid supplier credit snapshot');
+        }
+
+        // Invoice edits allocate credit to older debt first.
+        const earlierDebt = isEditing
+          ? (statement.purchases || [])
+              .filter(
+                (purchase: any) =>
+                  Number(purchase.id) < editPurchaseId &&
+                  purchase.status !== 'cancelled' &&
+                  Number(purchase.remaining_amount || 0) > 0,
+              )
+              .reduce(
+                (total: number, purchase: any) =>
+                  preciseAdd(total, Number(purchase.remaining_amount || 0)),
+                0,
+              )
+          : 0;
+
+        setSupplierCreditSnapshot({
+          supplierId: selectedId,
+          availableCredit: Math.max(0, availableCredit),
+          earlierDebt,
+        });
+      } catch (error) {
+        if (active) {
+          setSupplierCreditSnapshot(null);
+        }
+
+        console.error('Supplier credit preview failed:', error);
+      }
+    }
+
+    void refreshSupplierCredit();
+
+    window.addEventListener('focus', refreshSupplierCredit);
+
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refreshSupplierCredit);
+    };
+  }, [supplierId, isEditing, editPurchaseId]);
+
+  const [productSearch, setProductSearch] = useState('');
+  const [productResults, setProductResults] = useState<VariantRow[]>([]);
+  const [lines, setLines] = useState<PurchaseLine[]>([]);
+
+  const purchaseLinesRef = useRef(lines);
+  purchaseLinesRef.current = lines;
+
+  const productSearchRef = useRef<HTMLInputElement | null>(null);
+
+  const [paidAmount, setPaidAmount] = useState('');
+  const [settleFullInvoice, setSettleFullInvoice] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('store_cash');
+  const [notes, setNotes] = useState('');
 
   const [discountType, setDiscountType] = useState<'amount' | 'percent'>(
     'amount',
-  )
-  const [discountDraft, setDiscountDraft] = useState('')
+  );
+  const [discountDraft, setDiscountDraft] = useState('');
 
-  const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState('')
-  const [draftHydrated, setDraftHydrated] = useState(false)
+  const [saving, setSaving] = useState(false);
+  const [barcodePurchaseId, setBarcodePurchaseId] = useState<number | null>(
+    null,
+  );
+  const [barcodePrinting, setBarcodePrinting] = useState(false);
+  const [barcodePurchaseCopies, setBarcodePurchaseCopies] = useState(0);
+  const [message, setMessage] = useState('');
+  const [purchaseOrdersOpen, setPurchaseOrdersOpen] = useState(false);
+  const [draftHydrated, setDraftHydrated] = useState(false);
 
-  const [quickProductOpen, setQuickProductOpen] = useState(false)
-  const [quickProductSaving, setQuickProductSaving] = useState(false)
-  const [quickMode, setQuickMode] = useState<QuickProductMode>('newProduct')
-  const [quickProductSearch, setQuickProductSearch] = useState('')
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
+  const [quickProductSaving, setQuickProductSaving] = useState(false);
+  const [quickMode, setQuickMode] = useState<QuickProductMode>('newProduct');
+  const [quickProductSearch, setQuickProductSearch] = useState('');
   const [quickExistingProducts, setQuickExistingProducts] = useState<
     ProductOption[]
-  >([])
+  >([]);
   const [quickExistingProductId, setQuickExistingProductId] = useState<
     number | ''
-  >('')
+  >('');
 
-  const [quickProductName, setQuickProductName] = useState('')
-  const [quickBarcode, setQuickBarcode] = useState('')
-  const [quickSize, setQuickSize] = useState('')
-  const [quickColor, setQuickColor] = useState('')
-  const [quickBuyPrice, setQuickBuyPrice] = useState('')
-  const [quickSellPrice, setQuickSellPrice] = useState('')
-  const [quickQuantity, setQuickQuantity] = useState('1')
+  const [quickProductName, setQuickProductName] = useState('');
+  const [quickBarcode, setQuickBarcode] = useState('');
+  const [quickSize, setQuickSize] = useState('');
+  const [quickColor, setQuickColor] = useState('');
+  const [quickBuyPrice, setQuickBuyPrice] = useState('');
+  const [quickSellPrice, setQuickSellPrice] = useState('');
+  const [quickDiscountPrice, setQuickDiscountPrice] = useState('');
+  const [quickMinStock, setQuickMinStock] = useState('5');
+  const [quickCategoryId, setQuickCategoryId] = useState<number | ''>('');
+  const [quickQuantity, setQuickQuantity] = useState('1');
 
-  const subTotal = useMemo(
-    () =>
-      roundMoney(
-        lines.reduce(
-          (sum, line) =>
-            sum + Number(line.quantity || 0) * Number(line.unit_cost || 0),
-          0,
-        ),
+  useEffect(() => {
+    if ((!draftHydrated && !isEditing) || (isEditing && editLoading)) {
+      return;
+    }
+
+    const ids = [
+      ...new Set(
+        purchaseLinesRef.current.map((line) => Number(line.variant_id)),
       ),
-    [lines],
-  )
+    ].filter((id) => Number.isSafeInteger(id) && id > 0);
 
-  const discountValue = useMemo(() => {
-    const raw = Number(discountDraft || 0)
+    if (!ids.length) return;
 
-    const value = Number.isFinite(raw) ? Math.max(0, raw) : 0
+    let cancelled = false;
+    const requestedIds = new Set(ids);
 
-    if (discountType === 'percent') {
-      return roundMoney(
-        Math.min(subTotal, (subTotal * Math.min(value, 100)) / 100),
-      )
+    void window.api
+      .getCatalogVariantSnapshots(ids)
+      .then((snapshots) => {
+        if (cancelled) return;
+
+        const byId = new Map(
+          snapshots.map((item) => [Number(item.variant_id), item]),
+        );
+
+        setLines((previous) =>
+          previous.map((line) => {
+            const id = Number(line.variant_id);
+
+            if (!requestedIds.has(id)) return line;
+
+            const current = byId.get(id);
+
+            if (!current) {
+              return {
+                ...line,
+                catalog_available: false,
+              };
+            }
+
+            return {
+              ...line,
+
+              product_name: current.product_name,
+              barcode: current.barcode,
+              size: current.size,
+              color: current.color,
+              stock: Number(current.stock),
+              sell_price: Number(current.original_sell_price),
+
+              catalog_available:
+                Number(current.is_active) === 1 &&
+                Number(current.product_is_active) === 1,
+
+              // لا نغير unit_cost أو quantity أو buy_price.
+            };
+          }),
+        );
+      })
+      .catch((error) => {
+        console.error('Failed to refresh purchase lines:', error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogVersion, draftHydrated, editLoading, isEditing, currentUser?.id]);
+
+  const purchaseFinancials = useMemo(() => {
+    try {
+      return calculatePurchaseFinancials(
+        lines.map((line) => ({
+          variantId: Number(line.variant_id),
+          quantity: Number(line.quantity || 0),
+          unitCost: Number(line.unit_cost || 0),
+        })),
+        discountType,
+        Number(discountDraft || 0),
+      );
+    } catch {
+      return null;
     }
+  }, [lines, discountType, discountDraft]);
 
-    return roundMoney(Math.min(subTotal, value))
-  }, [discountDraft, discountType, subTotal])
+  const subTotal = purchaseFinancials?.subTotal ?? 0;
+  const discountValue = purchaseFinancials?.discountValue ?? 0;
+  const exactTotalAmount = purchaseFinancials?.totalAmount ?? 0;
 
-  const totalAmount = roundMoney(Math.max(0, subTotal - discountValue))
+  const totalAmount = exactTotalAmount;
 
-  function getDiscountedUnitCost(line: PurchaseLine) {
-    const qty = Number(line.quantity || 0)
-    const originalUnitCost = Number(line.unit_cost || 0)
-    const lineTotal = qty * originalUnitCost
+  const selectedCreditSnapshot =
+    supplierCreditSnapshot?.supplierId === Number(supplierId)
+      ? supplierCreditSnapshot
+      : null;
 
-    if (qty <= 0 || subTotal <= 0 || discountValue <= 0) {
-      return originalUnitCost
-    }
+  const paymentPreview = calculatePurchasePaymentPreview({
+    totalAmount,
+    paidAmount: Number(paidAmount || 0),
+    availableCredit: selectedCreditSnapshot?.availableCredit ?? null,
+    earlierDebt: selectedCreditSnapshot?.earlierDebt ?? 0,
+    settleFullInvoice,
+    isEditing,
+  });
 
-    const lineDiscount = (lineTotal / subTotal) * discountValue
-    const discountedLineTotal = Math.max(0, lineTotal - lineDiscount)
+  const {
+    creditPreviewReady,
+    paymentPreviewReady,
+    availableSupplierCredit,
+    supplierCreditApplied,
+    cashPaidAmount,
+    purchaseOverpayment,
+    paid,
+    remaining,
+    roundingAdjustment,
+  } = paymentPreview;
 
-    return discountedLineTotal / qty
+  const purchaseLineFinancials = useMemo(
+    () =>
+      new Map(
+        (purchaseFinancials?.lines ?? []).map((line) => [
+          line.variantId,
+          {
+            grossTotal: line.grossTotal,
+            discount: line.discount,
+            netTotal: line.netTotal,
+            unitCost: line.effectiveUnitCost,
+          },
+        ]),
+      ),
+    [purchaseFinancials],
+  );
+
+  function getPurchaseLineFinancial(line: PurchaseLine) {
+    return (
+      purchaseLineFinancials.get(line.variant_id) ?? {
+        grossTotal: 0,
+        discount: 0,
+        netTotal: 0,
+        unitCost: 0,
+      }
+    );
   }
-
-  const paid = roundMoney(
-    Math.min(Math.max(Number(paidAmount || 0), 0), totalAmount),
-  )
-
-  const remaining = roundMoney(Math.max(0, totalAmount - paid))
 
   async function loadSuppliers(searchValue = supplierSearch) {
     const result = await window.api.listSuppliers({
       search: searchValue.trim() || undefined,
       limit: 30,
       offset: 0,
-    })
+    });
 
-    setSuppliers(Array.isArray(result?.rows) ? result.rows : [])
+    setSuppliers(Array.isArray(result?.rows) ? result.rows : []);
   }
 
   useEffect(() => {
-    const rawDraft = localStorage.getItem(PURCHASE_DRAFT_KEY)
+    if (isEditing) {
+      setDraftHydrated(true);
+      return;
+    }
+
+    /*
+     * الـDraft القديم كان Global.
+     * نمسحه حتى لا ينتقل
+     * من مستخدم لمستخدم آخر.
+     */
+    localStorage.removeItem(PURCHASE_DRAFT_STORAGE_BASE);
+
+    if (!purchaseDraftStorageKey) {
+      setDraftHydrated(true);
+      return;
+    }
+
+    const rawDraft = readUserScopedDraft(
+      localStorage,
+      PURCHASE_DRAFT_STORAGE_BASE,
+      currentUser?.id,
+    );
 
     if (!rawDraft) {
-      setDraftHydrated(true)
-      return
+      setDraftHydrated(true);
+      return;
     }
 
     try {
       const draft = JSON.parse(rawDraft) as {
-        supplierId?: number | ''
-        supplierSearch?: string
-        productSearch?: string
-        lines?: PurchaseLine[]
-        paidAmount?: string
-        paymentMethod?: string
-        notes?: string
-        discountType?: 'amount' | 'percent'
-        discountDraft?: string
-      }
+        supplierId?: number | '';
+        supplierSearch?: string;
+        productSearch?: string;
+        lines?: PurchaseLine[];
+        paidAmount?: string;
+        paymentMethod?: string;
+        notes?: string;
+        discountType?: 'amount' | 'percent';
+        discountDraft?: string;
+      };
 
       if (draft.supplierId !== undefined) {
-        setSupplierId(draft.supplierId === '' ? '' : Number(draft.supplierId))
+        setSupplierId(draft.supplierId === '' ? '' : Number(draft.supplierId));
       }
 
       if (typeof draft.supplierSearch === 'string') {
-        setSupplierSearch(draft.supplierSearch)
+        setSupplierSearch(draft.supplierSearch);
       }
 
       if (typeof draft.productSearch === 'string') {
-        setProductSearch(draft.productSearch)
+        setProductSearch(draft.productSearch);
       }
 
       if (Array.isArray(draft.lines)) {
-        setLines(draft.lines)
+        setLines(draft.lines);
       }
 
       if (typeof draft.paidAmount === 'string') {
-        setPaidAmount(draft.paidAmount)
+        setPaidAmount(draft.paidAmount);
       }
 
       if (typeof draft.paymentMethod === 'string') {
-        setPaymentMethod(draft.paymentMethod)
+        setPaymentMethod(draft.paymentMethod);
       }
 
       if (typeof draft.notes === 'string') {
-        setNotes(draft.notes)
+        setNotes(draft.notes);
       }
 
       if (draft.discountType === 'amount' || draft.discountType === 'percent') {
-        setDiscountType(draft.discountType)
+        setDiscountType(draft.discountType);
       }
 
       if (typeof draft.discountDraft === 'string') {
-        setDiscountDraft(draft.discountDraft)
+        setDiscountDraft(draft.discountDraft);
       }
     } catch (error) {
-      console.error('Failed to load purchase draft:', error)
-      localStorage.removeItem(PURCHASE_DRAFT_KEY)
+      console.error('Failed to load purchase draft:', error);
+
+      localStorage.removeItem(purchaseDraftStorageKey);
     } finally {
-      setDraftHydrated(true)
+      setDraftHydrated(true);
     }
-  }, [])
+  }, [isEditing, purchaseDraftStorageKey, currentUser?.id]);
 
   useEffect(() => {
-    if (!draftHydrated) return
+    if (!draftHydrated) return;
+
+    if (isEditing) return;
+
+    if (!purchaseDraftStorageKey) {
+      return;
+    }
 
     const hasDraftData = Boolean(
       supplierId ||
@@ -245,15 +498,18 @@ export default function PurchasesPage() {
       notes.trim() ||
       discountType !== 'amount' ||
       discountDraft.trim(),
-    )
+    );
 
     if (!hasDraftData) {
-      localStorage.removeItem(PURCHASE_DRAFT_KEY)
-      return
+      localStorage.removeItem(purchaseDraftStorageKey);
+
+      return;
     }
 
-    localStorage.setItem(
-      PURCHASE_DRAFT_KEY,
+    writeUserScopedDraft(
+      localStorage,
+      PURCHASE_DRAFT_STORAGE_BASE,
+      currentUser?.id,
       JSON.stringify({
         supplierId,
         supplierSearch,
@@ -265,7 +521,7 @@ export default function PurchasesPage() {
         discountType,
         discountDraft,
       }),
-    )
+    );
   }, [
     draftHydrated,
     supplierId,
@@ -277,27 +533,172 @@ export default function PurchasesPage() {
     notes,
     discountType,
     discountDraft,
-  ])
+    isEditing,
+    purchaseDraftStorageKey,
+    currentUser?.id,
+  ]);
+
+  useEffect(() => {
+    if (!isEditing) {
+      setEditLoading(false);
+      return;
+    }
+
+    if (!currentUser) {
+      return;
+    }
+
+    /*
+     * تصحيح فاتورة شراء
+     * True Admin Only.
+     */
+    if (!isAdmin) {
+      setEditLoading(false);
+
+      navigate('/purchase-history', {
+        replace: true,
+      });
+
+      return;
+    }
+
+    let mounted = true;
+
+    setEditLoading(true);
+
+    window.api
+      .getPurchaseInvoice(editPurchaseId)
+      .then((data) => {
+        if (!mounted) return;
+
+        const purchase = data.purchase;
+
+        if (
+          purchase.status === 'cancelled' ||
+          purchase.payment_status === 'cancelled'
+        ) {
+          throw new Error('لا يمكن تعديل فاتورة شراء ملغاة');
+        }
+
+        if (hasUnsafeStoredPurchaseDiscount(purchase, data.items ?? [])) {
+          throw new Error(UNSAFE_LEGACY_PURCHASE_MESSAGE);
+        }
+
+        const nextLines: PurchaseLine[] = (data.items ?? []).map((item) => {
+          /*
+           * unit_cost الآن له معنى واحد فقط:
+           * سعر الشراء الأصلي الذي أدخله المستخدم.
+           */
+          const originalUnitCost = Number(item.unit_cost || 0);
+
+          return {
+            variant_id: Number(item.variant_id),
+            original_purchase_item: true,
+
+            product_name: item.product_name,
+
+            barcode: item.barcode ?? null,
+
+            size: item.size ?? null,
+
+            color: item.color ?? null,
+
+            buy_price: Number(item.current_buy_price ?? originalUnitCost),
+
+            sell_price: Number(item.sell_price || 0),
+
+            stock: Number(item.stock || 0),
+
+            quantity: Number(item.quantity || 0),
+
+            unit_cost: originalUnitCost,
+          };
+        });
+
+        const nextDiscountType =
+          purchase.discount_type === 'percent' ? 'percent' : 'amount';
+
+        const nextDiscountInput = Number(purchase.discount_input || 0);
+
+        setSupplierId(Number(purchase.supplier_id));
+
+        setSupplierSearch(purchase.supplier_name || '');
+
+        setLines(nextLines);
+
+        const storedPaid = preservePrecision(Number(purchase.paid_amount || 0));
+
+        const storedAdjustment = preservePrecision(
+          Number(purchase.rounding_adjustment || 0),
+        );
+
+        const hadSettlement = Boolean(
+          Number(purchase.settle_full_balance || 0),
+        );
+
+        setSettleFullInvoice(hadSettlement);
+
+        setPaidAmount(
+          String(
+            hadSettlement
+              ? preciseAdd(storedPaid, storedAdjustment)
+              : storedPaid,
+          ),
+        );
+
+        setPaymentMethod(purchase.payment_method || 'store_cash');
+
+        setNotes(purchase.notes || '');
+
+        setDiscountType(nextDiscountType);
+
+        setDiscountDraft(
+          nextDiscountInput > 0
+            ? String(nextDiscountInput)
+            : nextDiscountType === 'amount' &&
+                Number(purchase.discount_value || 0) > 0
+              ? String(Number(purchase.discount_value))
+              : '',
+        );
+
+        setEditReason('');
+        setEditAdminPassword('');
+      })
+      .catch((error) => {
+        console.error('Failed to load purchase for editing:', error);
+
+        showMessage(getErrorMessage(error, 'تعذر فتح فاتورة الشراء للتعديل'));
+      })
+      .finally(() => {
+        if (mounted) {
+          setEditLoading(false);
+        }
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [currentUser, editPurchaseId, isAdmin, isEditing, navigate]);
 
   useEffect(() => {
     const handle = setTimeout(() => {
-      void loadSuppliers(supplierSearch)
-    }, 250)
+      void loadSuppliers(supplierSearch);
+    }, 250);
 
-    return () => clearTimeout(handle)
-  }, [supplierSearch])
+    return () => clearTimeout(handle);
+  }, [supplierSearch]);
 
   useEffect(() => {
     if (!quickProductOpen || quickMode !== 'newVariant') {
-      return
+      return;
     }
 
-    const q = quickProductSearch.trim()
+    const q = quickProductSearch.trim();
 
     if (!q) {
-      setQuickExistingProducts([])
-      setQuickExistingProductId('')
-      return
+      setQuickExistingProducts([]);
+      setQuickExistingProductId('');
+      return;
     }
 
     const handle = setTimeout(async () => {
@@ -307,102 +708,102 @@ export default function PurchasesPage() {
           includeInactive: false,
           limit: 20,
           offset: 0,
-        })
+        });
 
-        const rows = Array.isArray(result?.rows) ? result.rows : []
-        setQuickExistingProducts(rows)
+        const rows = Array.isArray(result?.rows) ? result.rows : [];
+        setQuickExistingProducts(rows);
 
         if (rows.length === 1) {
-          setQuickExistingProductId(Number(rows[0].id))
+          setQuickExistingProductId(Number(rows[0].id));
         }
       } catch (error) {
-        console.error(error)
-        setQuickExistingProducts([])
+        console.error(error);
+        setQuickExistingProducts([]);
       }
-    }, 250)
+    }, 250);
 
-    return () => clearTimeout(handle)
-  }, [quickProductOpen, quickMode, quickProductSearch])
+    return () => clearTimeout(handle);
+  }, [quickProductOpen, quickMode, quickProductSearch]);
 
   useEffect(() => {
-    const q = productSearch.trim()
+    const q = productSearch.trim();
 
     if (!q) {
-      setProductResults([])
-      return
+      setProductResults([]);
+      return;
     }
 
     const handle = setTimeout(async () => {
       try {
         const result = await window.api.getInventoryPage({
           search: q,
-          status: 'all',
+          statuses: ['available', 'low', 'out'],
           categoryId: categoryFilter,
           limit: 20,
           offset: 0,
-        })
+        });
 
-        setProductResults(Array.isArray(result?.rows) ? result.rows : [])
+        setProductResults(Array.isArray(result?.rows) ? result.rows : []);
       } catch (error) {
-        console.error(error)
-        setProductResults([])
+        console.error(error);
+        setProductResults([]);
       }
-    }, 250)
+    }, 250);
 
-    return () => clearTimeout(handle)
-  }, [productSearch, categoryFilter])
+    return () => clearTimeout(handle);
+  }, [productSearch, categoryFilter, catalogVersion]);
 
   useEffect(() => {
     function handleEscapeDropdown(event: globalThis.KeyboardEvent) {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape') return;
 
       // الـModal الرئيسي هيتعامل معاه AppShell.
-      if (quickProductOpen) return
+      if (quickProductOpen) return;
 
-      if (productResults.length === 0) return
+      if (productResults.length === 0) return;
 
-      event.preventDefault()
+      event.preventDefault();
 
-      setProductResults([])
+      setProductResults([]);
 
       requestAnimationFrame(() => {
-        productSearchRef.current?.focus()
-      })
+        productSearchRef.current?.focus();
+      });
     }
 
-    document.addEventListener('keydown', handleEscapeDropdown)
+    document.addEventListener('keydown', handleEscapeDropdown);
 
     return () => {
-      document.removeEventListener('keydown', handleEscapeDropdown)
-    }
-  }, [quickProductOpen, productResults.length])
+      document.removeEventListener('keydown', handleEscapeDropdown);
+    };
+  }, [quickProductOpen, productResults.length]);
 
   useEffect(() => {
-    let mounted = true
+    let mounted = true;
 
     window.api
       .getCategories()
       .then((data) => {
-        if (!mounted) return
-        setCategories(Array.isArray(data) ? data : [])
+        if (!mounted) return;
+        setCategories(Array.isArray(data) ? data : []);
       })
       .catch((error) => {
-        console.error('Failed to load categories:', error)
-        setCategories([])
-      })
+        console.error('Failed to load categories:', error);
+        setCategories([]);
+      });
 
     return () => {
-      mounted = false
-    }
-  }, [])
+      mounted = false;
+    };
+  }, []);
 
   function showMessage(text: string) {
-    setMessage(text)
-    setTimeout(() => setMessage(''), 1800)
+    setMessage(text);
+    setTimeout(() => setMessage(''), 1800);
   }
 
   function addLine(item: VariantRow) {
-    addLineWithValues(item, 1, Number(item.buy_price || 0))
+    addLineWithValues(item, 1, Number(item.buy_price || 0));
   }
 
   function addLineWithValues(
@@ -410,10 +811,10 @@ export default function PurchasesPage() {
     quantityValue = 1,
     unitCostValue?: number,
   ) {
-    const quantity = Math.max(1, Number(quantityValue || 1))
-    const unitCost = Math.max(0, Number(unitCostValue ?? item.buy_price ?? 0))
+    const quantity = Math.max(1, Number(quantityValue || 1));
+    const unitCost = Math.max(0, Number(unitCostValue ?? item.buy_price ?? 0));
 
-    const exists = lines.find((x) => x.variant_id === item.variant_id)
+    const exists = lines.find((x) => x.variant_id === item.variant_id);
 
     if (exists) {
       setLines((prev) =>
@@ -426,7 +827,7 @@ export default function PurchasesPage() {
               }
             : x,
         ),
-      )
+      );
     } else {
       setLines((prev) => [
         ...prev,
@@ -435,75 +836,102 @@ export default function PurchasesPage() {
           quantity,
           unit_cost: unitCost,
         },
-      ])
+      ]);
     }
 
-    setProductSearch('')
-    setProductResults([])
+    setProductSearch('');
+    setProductResults([]);
 
     setTimeout(() => {
-      productSearchRef.current?.focus()
-    }, 0)
+      productSearchRef.current?.focus();
+    }, 0);
   }
 
   function openQuickProductModal(searchValue = productSearch) {
-    const cleanValue = searchValue.trim()
+    const cleanValue = searchValue.trim();
 
     const looksLikeBarcode =
       Boolean(cleanValue) &&
       /^[0-9A-Za-z_.-]+$/.test(cleanValue) &&
-      /\d/.test(cleanValue)
+      /\d/.test(cleanValue);
 
-    setQuickMode('newProduct')
-    setQuickBarcode(looksLikeBarcode ? cleanValue : '')
-    setQuickProductName(looksLikeBarcode ? '' : cleanValue)
-    setQuickProductSearch(looksLikeBarcode ? '' : cleanValue)
-    setQuickExistingProducts([])
-    setQuickExistingProductId('')
+    setQuickMode('newProduct');
+    setQuickBarcode(looksLikeBarcode ? cleanValue : '');
+    setQuickProductName(looksLikeBarcode ? '' : cleanValue);
+    setQuickProductSearch(looksLikeBarcode ? '' : cleanValue);
+    setQuickExistingProducts([]);
+    setQuickExistingProductId('');
 
-    setQuickSize('')
-    setQuickColor('')
-    setQuickBuyPrice('')
-    setQuickSellPrice('')
-    setQuickQuantity('1')
-    setQuickProductOpen(true)
+    setQuickSize('');
+    setQuickColor('');
+    setQuickBuyPrice('');
+    setQuickSellPrice('');
+    setQuickDiscountPrice('');
+    setQuickMinStock('5');
+    setQuickCategoryId('');
+    setQuickQuantity('1');
+    setQuickProductOpen(true);
   }
 
   async function saveQuickProductFromPurchase() {
-    const name = quickProductName.trim()
-    const barcode = quickBarcode.trim()
-    const size = quickSize.trim()
-    const color = quickColor.trim()
-    const buyPrice = Number(quickBuyPrice || 0)
-    const sellPrice = Number(quickSellPrice || 0)
-    const quantity = Math.max(1, Number(quickQuantity || 1))
+    const name = quickProductName.trim();
+    const barcode = quickBarcode.trim();
+    const size = quickSize.trim();
+    const color = quickColor.trim();
+    const buyPrice = Number(quickBuyPrice || 0);
+    const sellPrice = Number(quickSellPrice || 0);
+    const discountPrice =
+      quickDiscountPrice.trim() === '' ? null : Number(quickDiscountPrice);
+
+    const minStock = Number(quickMinStock || 0);
+
+    const categoryId = quickCategoryId === '' ? null : Number(quickCategoryId);
+    const quantity = Math.max(1, Number(quickQuantity || 1));
 
     if (quickMode === 'newProduct' && !name) {
-      showMessage('اكتب اسم المنتج')
-      return
+      showMessage('اكتب اسم المنتج');
+      return;
     }
 
     if (quickMode === 'newVariant' && !quickExistingProductId) {
-      showMessage('اختار المنتج الموجود الذي سيتم إضافة الصنف عليه')
-      return
+      showMessage('اختار المنتج الموجود الذي سيتم إضافة الصنف عليه');
+      return;
     }
 
     if (!barcode) {
-      showMessage('اكتب الباركود')
-      return
+      showMessage('اكتب الباركود');
+      return;
     }
 
     if (!Number.isFinite(buyPrice) || buyPrice < 0) {
-      showMessage('سعر الشراء غير صحيح')
-      return
+      showMessage('سعر الشراء غير صحيح');
+      return;
     }
 
     if (!Number.isFinite(sellPrice) || sellPrice < 0) {
-      showMessage('سعر البيع غير صحيح')
-      return
+      showMessage('سعر البيع غير صحيح');
+      return;
     }
 
-    setQuickProductSaving(true)
+    if (
+      discountPrice !== null &&
+      (!Number.isFinite(discountPrice) || discountPrice <= 0)
+    ) {
+      showMessage('السعر بعد الخصم غير صحيح');
+      return;
+    }
+
+    if (discountPrice !== null && discountPrice >= sellPrice) {
+      showMessage('السعر بعد الخصم يجب أن يكون أقل من سعر البيع');
+      return;
+    }
+
+    if (!Number.isFinite(minStock) || minStock < 0) {
+      showMessage('حد المخزون غير صحيح');
+      return;
+    }
+
+    setQuickProductSaving(true);
 
     try {
       const result =
@@ -515,18 +943,17 @@ export default function PurchasesPage() {
               color,
               buy_price: buyPrice,
               sell_price: sellPrice,
-              min_stock: 5,
+              discount_price: discountPrice,
+              min_stock: minStock,
 
               // مهم: فاتورة الشراء هي اللي هتزود المخزون
               opening_qty: 0,
-              actor_id: currentUser?.id,
             })
           : await window.api.createProduct({
               name,
-              category_id: null,
+              category_id: categoryId,
               image_path: null,
               description: null,
-              actor_id: currentUser?.id,
               variants: [
                 {
                   barcode,
@@ -534,13 +961,14 @@ export default function PurchasesPage() {
                   color,
                   buy_price: buyPrice,
                   sell_price: sellPrice,
-                  min_stock: 5,
+                  discount_price: discountPrice,
+                  min_stock: minStock,
 
                   // مهم: فاتورة الشراء هي اللي هتزود المخزون
                   opening_qty: 0,
                 },
               ],
-            })
+            });
 
       if (!result?.success) {
         showMessage(
@@ -548,8 +976,8 @@ export default function PurchasesPage() {
             (quickMode === 'newVariant'
               ? 'فشل إضافة الصنف للمنتج'
               : 'فشل إنشاء المنتج'),
-        )
-        return
+        );
+        return;
       }
 
       const inventoryResult = await window.api.getInventoryPage({
@@ -557,39 +985,39 @@ export default function PurchasesPage() {
         status: 'all',
         limit: 20,
         offset: 0,
-      })
+      });
 
       const inventoryRows = Array.isArray(inventoryResult?.rows)
         ? inventoryResult.rows
-        : []
+        : [];
 
       const createdVariant = Array.isArray(inventoryRows)
         ? inventoryRows.find(
             (item: VariantRow) => String(item.barcode || '').trim() === barcode,
           )
-        : null
+        : null;
 
       if (!createdVariant) {
         showMessage(
           'تم الحفظ لكن لم يتم العثور على الصنف في المخزون، ابحث عنه بالباركود',
-        )
-        return
+        );
+        return;
       }
 
-      addLineWithValues(createdVariant, quantity, buyPrice)
+      addLineWithValues(createdVariant, quantity, buyPrice);
 
-      setQuickProductOpen(false)
-      setQuickMode('newProduct')
-      setQuickProductSearch('')
-      setQuickExistingProducts([])
-      setQuickExistingProductId('')
+      setQuickProductOpen(false);
+      setQuickMode('newProduct');
+      setQuickProductSearch('');
+      setQuickExistingProducts([]);
+      setQuickExistingProductId('');
       showMessage(
         quickMode === 'newVariant'
           ? 'تم إضافة الصنف للمنتج وإضافته للفاتورة'
           : 'تم إنشاء المنتج وإضافته للفاتورة',
-      )
+      );
     } catch (error) {
-      console.error(error)
+      console.error(error);
       showMessage(
         getErrorMessage(
           error,
@@ -597,37 +1025,37 @@ export default function PurchasesPage() {
             ? 'حدث خطأ أثناء إضافة الصنف للمنتج'
             : 'حدث خطأ أثناء إنشاء المنتج',
         ),
-      )
+      );
     } finally {
-      setQuickProductSaving(false)
+      setQuickProductSaving(false);
     }
   }
 
   function handleProductSearchKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key !== 'Enter') return
+    if (e.key !== 'Enter') return;
 
-    e.preventDefault()
+    e.preventDefault();
 
-    const q = productSearch.trim()
+    const q = productSearch.trim();
 
-    if (!q) return
+    if (!q) return;
 
     const exactBarcode = productResults.find(
       (item) => String(item.barcode || '').trim() === q,
-    )
+    );
 
     if (exactBarcode) {
-      addLine(exactBarcode)
-      return
+      addLine(exactBarcode);
+      return;
     }
 
     if (productResults.length === 1) {
-      addLine(productResults[0])
-      return
+      addLine(productResults[0]);
+      return;
     }
 
     if (productResults.length > 1) {
-      addLine(productResults[0])
+      addLine(productResults[0]);
     }
   }
 
@@ -636,69 +1064,188 @@ export default function PurchasesPage() {
       prev.map((line) =>
         line.variant_id === variantId ? { ...line, ...patch } : line,
       ),
-    )
+    );
   }
 
   function removeLine(variantId: number) {
-    setLines((prev) => prev.filter((line) => line.variant_id !== variantId))
+    setLines((prev) => prev.filter((line) => line.variant_id !== variantId));
+  }
+
+  async function printSavedPurchaseBarcodes() {
+    if (barcodePurchaseId === null || barcodePrinting) return;
+
+    const savedId = barcodePurchaseId;
+    setBarcodePrinting(true);
+    try {
+      const result = await printPurchaseInvoiceBarcodes(savedId);
+      if (result.ok) {
+        setBarcodePurchaseId(null);
+        showMessage(
+          `تم إرسال ${result.total} ملصق باركود للطباعة لفاتورة #${savedId}`,
+        );
+      } else if (!result.canceled) {
+        showMessage(result.message || 'تعذر طباعة باركود المشتريات');
+      }
+    } catch (error) {
+      console.error('Purchase barcode printing failed:', error);
+      showMessage(getErrorMessage(error, 'تعذر طباعة باركود المشتريات'));
+    } finally {
+      setBarcodePrinting(false);
+    }
   }
 
   async function savePurchase() {
-    if (saving) return
+    if (saving) return;
+
+    if (!purchaseFinancials) {
+      showMessage(
+        '\u0631\u0627\u062c\u0639 \u0642\u064a\u0645 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629',
+      );
+      return;
+    }
 
     if (!supplierId) {
-      showMessage('اختار المورد')
-      return
+      showMessage('اختار المورد');
+      return;
     }
 
     if (lines.length === 0) {
-      showMessage('أضف أصناف للفاتورة')
-      return
+      showMessage('أضف أصناف للفاتورة');
+      return;
     }
 
-    setSaving(true)
+    if (!isEditing && purchaseOverpayment > 0 && totalAmount <= 0) {
+      showMessage(
+        'الفاتورة قيمتها صفر؛ سجل المبلغ كدفعة مقدمة من شاشة الموردين',
+      );
+      return;
+    }
+
+    if (isEditing && !editReason.trim()) {
+      showMessage('اكتب سبب تعديل الفاتورة');
+      return;
+    }
+
+    if (isEditing && !editAdminPassword.trim()) {
+      showMessage('اكتب كلمة مرور المدير');
+      return;
+    }
+
+    setSaving(true);
 
     try {
-      const result = await window.api.createPurchaseInvoice({
+      const latestVariants = await window.api.getCatalogVariantSnapshots(
+        lines.map((line) => Number(line.variant_id)),
+      );
+
+      const latestById = new Map(
+        latestVariants.map((item) => [Number(item.variant_id), item]),
+      );
+
+      for (const line of lines) {
+        const current = latestById.get(Number(line.variant_id));
+
+        if (!current) {
+          throw new Error(`الصنف "${line.product_name}" لم يعد موجودًا.`);
+        }
+
+        if (
+          (Number(current.is_active) !== 1 ||
+            Number(current.product_is_active) !== 1) &&
+          !(isEditing && line.original_purchase_item)
+        ) {
+          throw new Error(
+            `الصنف "${current.product_name}" غير نشط. راجع الفاتورة قبل الحفظ.`,
+          );
+        }
+      }
+
+      const purchaseInput = {
         supplier_id: Number(supplierId),
+
         sub_total: subTotal,
+
         discount_type: discountType,
+
         discount_input: Number(discountDraft || 0),
+
         discount_value: discountValue,
-        paid_amount: roundMoney(Number(paidAmount || 0)),
+
+        /*
+         * نرسل الكاش الفعلي،
+         * والـBackend يحدد الجزء
+         * المحاسبي المسدد.
+         */
+        paid_amount: cashPaidAmount,
+        overpayment_to_credit: purchaseOverpayment > 0,
         payment_method: paymentMethod,
+
         notes: notes.trim() || null,
-        actor_id: currentUser?.id,
+
         items: lines.map((line) => ({
           variant_id: line.variant_id,
+
           quantity: Number(line.quantity || 0),
-          unit_cost: Number(getDiscountedUnitCost(line).toFixed(4)),
+
+          unit_cost: Number(line.unit_cost || 0),
         })),
-      })
+      };
+
+      const result = isEditing
+        ? await window.api.updatePurchaseInvoice({
+            ...purchaseInput,
+
+            settle_full_balance: settleFullInvoice,
+            purchase_id: editPurchaseId,
+
+            reason: editReason.trim(),
+
+            admin_password: editAdminPassword,
+          })
+        : await window.api.createPurchaseInvoice({
+            ...purchaseInput,
+
+            settle_full_balance: settleFullInvoice,
+          });
+
+      if (isEditing) {
+        showMessage(`تم تعديل فاتورة الشراء #${editPurchaseId}`);
+
+        navigate('/purchase-history');
+
+        return;
+      }
 
       showMessage(
         result.remaining_amount > 0
           ? `تم حفظ فاتورة الشراء، المتبقي ${money(result.remaining_amount)}`
           : 'تم حفظ فاتورة الشراء مدفوعة بالكامل',
-      )
+      );
 
-      localStorage.removeItem(PURCHASE_DRAFT_KEY)
+      setBarcodePurchaseId(
+        Number('purchaseId' in result ? result.purchaseId : editPurchaseId),
+      );
+      setBarcodePurchaseCopies(
+        lines.reduce((total, line) => total + Number(line.quantity || 0), 0),
+      );
+      clearPurchaseDraftStorage();
 
-      setSupplierId('')
-      setSupplierSearch('')
-      setLines([])
-      setPaidAmount('')
-      setNotes('')
-      setProductSearch('')
-      setProductResults([])
-      setPaymentMethod('store_cash')
-      setDiscountType('amount')
-      setDiscountDraft('')
+      setSupplierId('');
+      setSupplierSearch('');
+      setLines([]);
+      setPaidAmount('');
+      setNotes('');
+      setProductSearch('');
+      setProductResults([]);
+      setPaymentMethod('store_cash');
+      setSettleFullInvoice(false);
+      setDiscountType('amount');
+      setDiscountDraft('');
     } catch (error) {
-      console.error('Failed to save purchase:', error)
-      showMessage(getErrorMessage(error, 'حدث خطأ أثناء حفظ فاتورة الشراء'))
+      console.error('Failed to save purchase:', error);
+      showMessage(getErrorMessage(error, 'حدث خطأ أثناء حفظ فاتورة الشراء'));
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
   }
 
@@ -708,13 +1255,13 @@ export default function PurchasesPage() {
         ? error.message
         : typeof error === 'string'
           ? error
-          : ''
+          : '';
 
     const match = raw.match(
       /Error invoking remote method '[^']+': Error: (.*)$/,
-    )
+    );
 
-    return match?.[1] || raw || fallback
+    return match?.[1] || raw || fallback;
   }
 
   return (
@@ -739,7 +1286,7 @@ export default function PurchasesPage() {
       </style>
 
       <div
-        className="purchase-hidden-scroll"
+        className="purchase-hidden-scroll purchase-responsive-page"
         style={{
           display: 'grid',
           gap: '18px',
@@ -758,7 +1305,7 @@ export default function PurchasesPage() {
               top: '24px',
               left: '50%',
               transform: 'translateX(-50%)',
-              zIndex: 99999,
+              zIndex: 2147483647,
               padding: '12px 18px',
               borderRadius: '14px',
               background: 'rgba(37,99,235,0.96)',
@@ -773,12 +1320,61 @@ export default function PurchasesPage() {
         )}
 
         <div className="glass-card" style={cardStyle}>
-          <h2 style={{ margin: 0, textAlign: 'right' }}>فاتورة شراء</h2>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '10px',
+              flexWrap: 'wrap',
+              direction: 'rtl',
+            }}
+          >
+            <h2
+              style={{
+                margin: 0,
+                textAlign: 'right',
+              }}
+            >
+              {isEditing
+                ? `تعديل فاتورة شراء #${editPurchaseId}`
+                : 'فاتورة شراء'}
+            </h2>
+
+            {!isEditing && (
+              <button
+                type="button"
+                onClick={() => setPurchaseOrdersOpen(true)}
+                style={{
+                  ...primaryButtonStyle,
+
+                  background: 'linear-gradient(135deg, #0f766e, #2563eb)',
+                }}
+              >
+                إعادة الطلب وأوامر الشراء
+              </button>
+            )}
+          </div>
+
+          {isEditing && (
+            <div
+              style={{
+                color: '#fbbf24',
+                fontWeight: 800,
+                fontSize: '13px',
+                textAlign: 'right',
+              }}
+            >
+              سيتم الاحتفاظ برقم الفاتورة وتاريخ إنشائها، وسيتم تسجيل التعديل في
+              سجل العمليات.
+            </div>
+          )}
 
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'minmax(260px, 1fr) minmax(220px, 1fr)',
+              gridTemplateColumns:
+                'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
               gap: '12px',
               direction: 'rtl',
             }}
@@ -806,7 +1402,7 @@ export default function PurchasesPage() {
                 {suppliers.map((supplier) => (
                   <option key={supplier.id} value={supplier.id}>
                     {supplier.name} - رصيد:{' '}
-                    {Number(supplier.balance || 0).toFixed(2)}
+                    {formatPreciseMoney(supplier.balance)}
                   </option>
                 ))}
               </select>
@@ -823,6 +1419,7 @@ export default function PurchasesPage() {
           }}
         >
           <div
+            className="purchase-search-toolbar"
             style={{
               display: 'grid',
               gap: '12px',
@@ -874,13 +1471,15 @@ export default function PurchasesPage() {
                 </select>
               </div>
 
-              <button
-                type="button"
-                onClick={() => openQuickProductModal(productSearch)}
-                style={quickAddSmallButtonStyle}
-              >
-                + إضافة سريع
-              </button>
+              {!isEditing && canManageProducts && (
+                <button
+                  type="button"
+                  onClick={() => openQuickProductModal(productSearch)}
+                  style={quickAddSmallButtonStyle}
+                >
+                  + إضافة سريع
+                </button>
+              )}
             </div>
 
             <div
@@ -903,7 +1502,7 @@ export default function PurchasesPage() {
                   className="theme-popover theme-dropdown purchase-product-dropdown purchase-hidden-scroll"
                   style={{
                     position: 'absolute',
-                    top: '52px',
+                    top: 'calc(100% + 6px)',
                     right: 0,
                     left: 0,
                     zIndex: 9999,
@@ -949,29 +1548,42 @@ export default function PurchasesPage() {
           </div>
 
           <div
-            className="purchase-hidden-scroll"
+            className="purchase-lines-container"
             style={{
-              overflowX: 'auto',
+              overflowX: 'visible',
               overflowY: 'visible',
               maxWidth: '100%',
             }}
           >
             <table
+              className="purchase-lines-table"
               style={{
                 width: '100%',
-                minWidth: '880px',
+                minWidth: 0,
                 borderCollapse: 'collapse',
                 direction: 'rtl',
               }}
             >
               <thead>
                 <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                  <th style={thStyle}>الصنف</th>
-                  <th style={thStyle}>الكمية</th>
-                  <th style={thStyle}>سعر الشراء</th>
-                  <th style={thStyle}>بعد الخصم</th>
-                  <th style={thStyle}>الإجمالي</th>
-                  <th style={thStyle}>حذف</th>
+                  <th data-column="product" style={thStyle}>
+                    الصنف
+                  </th>
+                  <th data-column="quantity" style={thStyle}>
+                    الكمية
+                  </th>
+                  <th data-column="price" style={thStyle}>
+                    سعر الشراء
+                  </th>
+                  <th data-column="cost" style={thStyle}>
+                    تكلفة الوحدة
+                  </th>
+                  <th data-column="total" style={thStyle}>
+                    الإجمالي
+                  </th>
+                  <th data-column="remove" style={thStyle}>
+                    حذف
+                  </th>
                 </tr>
               </thead>
 
@@ -981,15 +1593,32 @@ export default function PurchasesPage() {
                     key={line.variant_id}
                     style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                   >
-                    <td style={tdStyle}>
+                    <td
+                      data-column="product"
+                      data-label="الصنف"
+                      style={tdStyle}
+                    >
                       <div
                         style={{
                           display: 'grid',
                           gap: '4px',
-                          minWidth: '170px',
+                          minWidth: 0,
                         }}
                       >
                         <strong>{line.product_name}</strong>
+
+                        {line.catalog_available === false && (
+                          <span
+                            style={{
+                              color: '#fca5a5',
+                              fontSize: '11px',
+                              fontWeight: 800,
+                            }}
+                          >
+                            الصنف غير متاح حاليًا — راجع الفاتورة
+                          </span>
+                        )}
+
                         <span style={{ color: '#94a3b8', fontSize: '12px' }}>
                           {line.size || '—'} / {line.color || '—'} / مخزون:{' '}
                           {line.stock}
@@ -1012,7 +1641,11 @@ export default function PurchasesPage() {
                       </div>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="quantity"
+                      data-label="الكمية"
+                      style={tdStyle}
+                    >
                       <input
                         type="number"
                         min={1}
@@ -1024,16 +1657,21 @@ export default function PurchasesPage() {
                         }
                         style={{
                           ...inputStyle,
-                          width: '110px',
+                          width: '100%',
                           textAlign: 'center',
                         }}
                       />
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="price"
+                      data-label="سعر الشراء"
+                      style={tdStyle}
+                    >
                       <input
                         type="number"
                         min={0}
+                        step="any"
                         value={line.unit_cost}
                         onChange={(e) =>
                           updateLine(line.variant_id, {
@@ -1042,26 +1680,38 @@ export default function PurchasesPage() {
                         }
                         style={{
                           ...inputStyle,
-                          width: '130px',
+                          width: '100%',
                           textAlign: 'center',
                         }}
                       />
                     </td>
 
                     <td
+                      data-column="cost"
+                      data-label="تكلفة الوحدة"
                       style={{ ...tdStyle, fontWeight: 900, color: '#6ee7b7' }}
                     >
-                      {money(getDiscountedUnitCost(line))}
+                      <span
+                        title={String(getPurchaseLineFinancial(line).unitCost)}
+                        style={{ whiteSpace: 'nowrap' }}
+                      >
+                        {truncateForDisplay(
+                          getPurchaseLineFinancial(line).unitCost,
+                          6,
+                        )}
+                        {' ج.م'}
+                      </span>
                     </td>
 
-                    <td style={{ ...tdStyle, fontWeight: 900 }}>
-                      {money(
-                        Number(line.quantity || 0) *
-                          getDiscountedUnitCost(line),
-                      )}
+                    <td
+                      data-column="total"
+                      data-label="الإجمالي"
+                      style={{ ...tdStyle, fontWeight: 900 }}
+                    >
+                      {money(getPurchaseLineFinancial(line).netTotal)}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td data-column="remove" data-label="حذف" style={tdStyle}>
                       <button
                         type="button"
                         onClick={() => removeLine(line.variant_id)}
@@ -1099,9 +1749,11 @@ export default function PurchasesPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gridTemplateColumns:
+                'repeat(auto-fit, minmax(min(100%, 255px), 1fr))',
               gap: '12px',
               direction: 'rtl',
+              alignItems: 'start',
             }}
           >
             <div style={fieldStyle}>
@@ -1142,40 +1794,205 @@ export default function PurchasesPage() {
             </div>
 
             <div style={fieldStyle}>
-              <label style={labelStyle}>قيمة الخصم</label>
+              <label style={labelStyle}>قيمة الخصم المحاسبي</label>
               <input
                 value={money(discountValue)}
+                title={
+                  purchaseFinancials
+                    ? '\u0627\u0644\u062e\u0635\u0645 \u0642\u0628\u0644 \u0642\u0635 \u0627\u0644\u0643\u0633\u0648\u0631: ' +
+                      purchaseFinancials.rawDiscount
+                    : undefined
+                }
                 readOnly
                 style={{ ...inputStyle, opacity: 0.7 }}
               />
             </div>
 
             <div style={fieldStyle}>
-              <label style={labelStyle}>الإجمالي بعد الخصم</label>
+              <label style={labelStyle}>الإجمالي الفعلي بعد الخصم</label>
+              <input
+                value={money(exactTotalAmount)}
+                readOnly
+                style={{ ...inputStyle, opacity: 0.7 }}
+              />
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>فرق التقريب</label>
+
+              <input
+                value={formatSignedPreciseMoney(roundingAdjustment)}
+                readOnly
+                style={{
+                  ...inputStyle,
+                  opacity: 0.7,
+                }}
+              />
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>إجمالي الفاتورة</label>
+
               <input
                 value={money(totalAmount)}
                 readOnly
-                style={{ ...inputStyle, opacity: 0.7 }}
+                style={{
+                  ...inputStyle,
+                  opacity: 0.7,
+                }}
               />
             </div>
 
-            <div style={fieldStyle}>
+            <div style={{ ...fieldStyle, minWidth: 0 }}>
               <label style={labelStyle}>المدفوع الآن</label>
-              <input
-                type="number"
-                min={0}
-                value={paidAmount}
-                onChange={(e) => setPaidAmount(e.target.value)}
-                style={inputStyle}
-              />
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 115px)',
+                  alignItems: 'center',
+                  gap: '8px',
+                  minWidth: 0,
+                }}
+              >
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  readOnly={settleFullInvoice}
+                  value={
+                    settleFullInvoice ? String(cashPaidAmount) : paidAmount
+                  }
+                  onChange={(e) => setPaidAmount(e.target.value)}
+                  style={{
+                    ...inputStyle,
+                    minWidth: 0,
+                    width: '100%',
+                    boxSizing: 'border-box',
+                  }}
+                />
+
+                <select
+                  aria-label="طريقة سداد فاتورة الشراء"
+                  value={settleFullInvoice ? 'full' : 'manual'}
+                  onChange={(e) => {
+                    const checked = e.target.value === 'full';
+
+                    setSettleFullInvoice(checked);
+
+                    if (checked) {
+                      setPaidAmount(String(roundMoney(totalAmount)));
+                    }
+                  }}
+                  style={{
+                    ...inputStyle,
+                    minWidth: 0,
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    padding: '0 6px',
+                    color: settleFullInvoice ? '#6ee7b7' : '#cbd5e1',
+                    borderColor: settleFullInvoice
+                      ? 'rgba(110,231,183,0.35)'
+                      : 'rgba(148,163,184,0.18)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <option value="manual">دفع عادي</option>
+                  <option value="full">تسوية كاملة</option>
+                </select>
+              </div>
+
+              {settleFullInvoice && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '3px 10px',
+                    marginTop: '4px',
+                    fontSize: '11px',
+                    lineHeight: 1.6,
+                    color: '#94a3b8',
+                  }}
+                >
+                  <span>إقفال: {formatPreciseMoney(totalAmount)}</span>
+
+                  <span>
+                    فرق التسوية:{' '}
+                    <strong style={{ color: '#fbbf24' }}>
+                      {formatPreciseMoney(roundingAdjustment)}
+                    </strong>
+                  </span>
+                </div>
+              )}
+
+              {purchaseOverpayment > 0 && (
+                <div
+                  style={{
+                    color: '#6ee7b7',
+                    fontSize: '13px',
+                    fontWeight: 800,
+                    marginTop: '8px',
+                  }}
+                >
+                  سيتم ترحيل {formatPreciseMoney(purchaseOverpayment)} رصيدًا
+                  لصالحنا عند المورد.
+                </div>
+              )}
             </div>
 
             <div style={fieldStyle}>
               <label style={labelStyle}>المتبقي للمورد</label>
               <input
-                value={money(remaining)}
+                value={paymentPreviewReady ? money(remaining) : '---'}
                 readOnly
                 style={{ ...inputStyle, opacity: 0.7 }}
+              />
+
+              {supplierId && !paymentPreviewReady && (
+                <small style={{ color: '#fbbf24' }}>
+                  {'لم يتم تحديث الرصيد الدائن بعد'}
+                </small>
+              )}
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>{'الرصيد الدائن المتاح'}</label>
+              <input
+                value={
+                  creditPreviewReady ? money(availableSupplierCredit) : '---'
+                }
+                readOnly
+                style={{ ...inputStyle, opacity: 0.7 }}
+              />
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>{'المسدد من الرصيد الدائن'}</label>
+              <input
+                value={
+                  paymentPreviewReady ? money(supplierCreditApplied) : '---'
+                }
+                readOnly
+                style={{
+                  ...inputStyle,
+                  color: '#6ee7b7',
+                  opacity: 0.85,
+                }}
+              />
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>{'إجمالي المسدد'}</label>
+              <input
+                value={paymentPreviewReady ? money(paid) : '---'}
+                readOnly
+                style={{
+                  ...inputStyle,
+                  color: '#6ee7b7',
+                  opacity: 0.85,
+                }}
               />
             </div>
 
@@ -1205,28 +2022,172 @@ export default function PurchasesPage() {
             />
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+          {isEditing && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+                gap: '12px',
+              }}
+            >
+              <div style={fieldStyle}>
+                <label style={labelStyle}>سبب التعديل</label>
+
+                <input
+                  value={editReason}
+                  onChange={(e) => setEditReason(e.target.value)}
+                  placeholder="مثال: تصحيح كمية أو سعر شراء"
+                  style={inputStyle}
+                />
+              </div>
+
+              <div style={fieldStyle}>
+                <label style={labelStyle}>كلمة مرور المدير</label>
+
+                <input
+                  type="password"
+                  value={editAdminPassword}
+                  onChange={(e) => setEditAdminPassword(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
+            </div>
+          )}
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-start',
+              gap: '10px',
+              flexWrap: 'wrap',
+            }}
+          >
             <button
               type="button"
               onClick={savePurchase}
-              disabled={saving || lines.length === 0 || !supplierId}
+              disabled={
+                saving || lines.length === 0 || !supplierId || editLoading
+              }
               style={{
                 ...primaryButtonStyle,
-                opacity: saving || lines.length === 0 || !supplierId ? 0.6 : 1,
+                opacity:
+                  saving || lines.length === 0 || !supplierId || editLoading
+                    ? 0.6
+                    : 1,
+
                 cursor:
-                  saving || lines.length === 0 || !supplierId
+                  saving || lines.length === 0 || !supplierId || editLoading
                     ? 'not-allowed'
                     : 'pointer',
               }}
             >
-              {saving ? 'جاري الحفظ...' : 'حفظ فاتورة الشراء'}
+              {saving
+                ? 'جاري الحفظ...'
+                : isEditing
+                  ? 'حفظ تعديل الفاتورة'
+                  : 'حفظ فاتورة الشراء'}
             </button>
+
+            {isEditing && (
+              <button
+                type="button"
+                onClick={() => navigate('/purchase-history')}
+                disabled={saving}
+                style={dangerButtonStyle}
+              >
+                إلغاء التعديل
+              </button>
+            )}
           </div>
         </div>
       </div>
-      {quickProductOpen && (
+
+      {barcodePurchaseId !== null && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay purchase-entry-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="طباعة باركود المشتريات بعد الحفظ"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 100001,
+            background: 'rgba(0,0,0,0.70)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: '18px',
+            direction: 'rtl',
+          }}
+        >
+          <div
+            className="theme-modal-card purchase-entry-dialog purchase-barcode-dialog"
+            style={{
+              width: 'min(520px, 100%)',
+              padding: '24px',
+              borderRadius: '18px',
+              display: 'grid',
+              gap: '14px',
+              background: '#111827',
+              border: '1px solid rgba(255,255,255,0.12)',
+            }}
+          >
+            <h3 style={{ margin: 0, color: '#86efac' }}>
+              تم حفظ فاتورة الشراء #{barcodePurchaseId}
+            </h3>
+            <p style={{ margin: 0, color: '#cbd5e1', lineHeight: 1.8 }}>
+              هل تريد طباعة باركود الأصناف المشتراة؟ كل قطعة لها ملصق واحد حسب
+              الكمية المحفوظة في الفاتورة.
+            </p>
+            <strong style={{ color: '#93c5fd' }}>
+              إجمالي الملصقات: {barcodePurchaseCopies}
+            </strong>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+              <button
+                type="button"
+                disabled={barcodePrinting}
+                onClick={() => void printSavedPurchaseBarcodes()}
+                style={{
+                  ...primaryButtonStyle,
+                  opacity: barcodePrinting ? 0.6 : 1,
+                }}
+              >
+                {barcodePrinting
+                  ? 'جاري تجهيز الطباعة...'
+                  : 'طباعة باركود المشتريات'}
+              </button>
+              <button
+                type="button"
+                disabled={barcodePrinting}
+                onClick={() => setBarcodePurchaseId(null)}
+                style={{
+                  padding: '10px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(255,255,255,0.20)',
+                  background: 'rgba(255,255,255,0.06)',
+                  color: '#fff',
+                  cursor: 'pointer',
+                  fontWeight: 800,
+                }}
+              >
+                تخطي الطباعة
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <PurchaseOrdersPanel
+        open={purchaseOrdersOpen}
+        onClose={() => setPurchaseOrdersOpen(false)}
+        onPurchaseReceived={() => {
+          void loadSuppliers(supplierSearch);
+        }}
+      />
+
+      {quickProductOpen && canManageProducts && (
+        <div
+          className="theme-modal-overlay purchase-entry-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1238,7 +2199,7 @@ export default function PurchasesPage() {
           }}
         >
           <div
-            className="glass-card"
+            className="glass-card purchase-entry-dialog purchase-quick-dialog"
             style={{
               width: 'min(760px, 100%)',
               borderRadius: '18px',
@@ -1262,10 +2223,10 @@ export default function PurchasesPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setQuickMode('newVariant')
+                  setQuickMode('newVariant');
                   setQuickProductSearch(
                     quickProductSearch || quickProductName || productSearch,
-                  )
+                  );
                 }}
                 style={quickModeButtonStyle(quickMode === 'newVariant')}
               >
@@ -1276,7 +2237,8 @@ export default function PurchasesPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
                 gap: '12px',
               }}
             >
@@ -1298,7 +2260,7 @@ export default function PurchasesPage() {
                     style={{
                       display: 'grid',
                       gridTemplateColumns:
-                        'minmax(0, 1fr) minmax(220px, 320px)',
+                        'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
                       gap: '8px',
                     }}
                   >
@@ -1306,8 +2268,8 @@ export default function PurchasesPage() {
                       placeholder="اكتب اسم المنتج الموجود"
                       value={quickProductSearch}
                       onChange={(e) => {
-                        setQuickProductSearch(e.target.value)
-                        setQuickExistingProductId('')
+                        setQuickProductSearch(e.target.value);
+                        setQuickExistingProductId('');
                       }}
                       style={inputStyle}
                       autoFocus
@@ -1335,6 +2297,30 @@ export default function PurchasesPage() {
                       ))}
                     </select>
                   </div>
+                </div>
+              )}
+
+              {quickMode === 'newProduct' && (
+                <div style={fieldStyle}>
+                  <label style={labelStyle}>التصنيف</label>
+
+                  <select
+                    value={quickCategoryId}
+                    onChange={(e) =>
+                      setQuickCategoryId(
+                        e.target.value ? Number(e.target.value) : '',
+                      )
+                    }
+                    style={inputStyle}
+                  >
+                    <option value="">بدون تصنيف</option>
+
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 
@@ -1405,6 +2391,29 @@ export default function PurchasesPage() {
               </div>
 
               <div style={fieldStyle}>
+                <label style={labelStyle}>السعر بعد الخصم</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={quickDiscountPrice}
+                  onChange={(e) => setQuickDiscountPrice(e.target.value)}
+                  placeholder="اختياري"
+                  style={inputStyle}
+                />
+              </div>
+
+              <div style={fieldStyle}>
+                <label style={labelStyle}>حد المخزون</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={quickMinStock}
+                  onChange={(e) => setQuickMinStock(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
+
+              <div style={fieldStyle}>
                 <label style={labelStyle}>الكمية في الفاتورة</label>
                 <input
                   type="number"
@@ -1448,11 +2457,11 @@ export default function PurchasesPage() {
         </div>
       )}
     </>
-  )
+  );
 }
 
 function money(value: unknown) {
-  return `${Number(value || 0).toFixed(2)} ج.م`
+  return formatPreciseMoney(value);
 }
 
 const cardStyle: CSSProperties = {
@@ -1460,17 +2469,17 @@ const cardStyle: CSSProperties = {
   borderRadius: '18px',
   display: 'grid',
   gap: '14px',
-}
+};
 
 const fieldStyle: CSSProperties = {
   display: 'grid',
   gap: '8px',
-}
+};
 
 const labelStyle: CSSProperties = {
   color: '#cbd5e1',
   fontWeight: 800,
-}
+};
 
 const inputStyle: CSSProperties = {
   height: '44px',
@@ -1483,7 +2492,7 @@ const inputStyle: CSSProperties = {
   textAlign: 'right',
   direction: 'rtl',
   boxSizing: 'border-box',
-}
+};
 
 const primaryButtonStyle: CSSProperties = {
   border: 'none',
@@ -1494,7 +2503,7 @@ const primaryButtonStyle: CSSProperties = {
   fontWeight: 800,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const quickAddSmallButtonStyle: CSSProperties = {
   border: 'none',
@@ -1507,7 +2516,7 @@ const quickAddSmallButtonStyle: CSSProperties = {
   cursor: 'pointer',
   fontSize: '12px',
   whiteSpace: 'nowrap',
-}
+};
 
 const smallButtonStyle: CSSProperties = {
   border: '1px solid rgba(255,255,255,0.10)',
@@ -1519,7 +2528,7 @@ const smallButtonStyle: CSSProperties = {
   fontWeight: 900,
   padding: '0 12px',
   cursor: 'pointer',
-}
+};
 
 function quickModeButtonStyle(active: boolean): CSSProperties {
   return {
@@ -1533,7 +2542,7 @@ function quickModeButtonStyle(active: boolean): CSSProperties {
     fontWeight: 900,
     padding: '0 14px',
     cursor: 'pointer',
-  }
+  };
 }
 
 const dangerButtonStyle: CSSProperties = {
@@ -1545,14 +2554,14 @@ const dangerButtonStyle: CSSProperties = {
   fontWeight: 800,
   padding: '0 12px',
   cursor: 'pointer',
-}
+};
 
 const thStyle: CSSProperties = {
   padding: '10px 8px',
   fontWeight: 800,
   whiteSpace: 'nowrap',
   fontSize: '13px',
-}
+};
 
 const tdStyle: CSSProperties = {
   padding: '10px 8px',
@@ -1560,4 +2569,4 @@ const tdStyle: CSSProperties = {
   whiteSpace: 'nowrap',
   fontSize: '13px',
   verticalAlign: 'middle',
-}
+};

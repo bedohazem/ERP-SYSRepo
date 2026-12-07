@@ -1,136 +1,283 @@
-import { ipcMain } from 'electron'
+import { ipcMain } from 'electron';
 
 import {
   createPromotion,
-  getActivePromotion,
+  getActivePromotions,
   getPromotion,
+  getPromotionAuditSnapshot,
   listPromotions,
   togglePromotion,
   updatePromotion,
-} from '../database/repositories/promotions.repo'
+} from '../database/repositories/promotions.repo';
 
-import { logAction } from './activity-helper'
-import { requireAuthenticatedAdmin } from '../auth-session'
+import { runCriticalActionWithAudit } from './activity-helper';
+import { requirePermission } from '../auth-session';
+
+import {
+  requireArrayInput,
+  requireBinaryFlag,
+  requireEnumValue,
+  requireObjectInput,
+  requirePositiveInteger,
+  requirePositiveMoney,
+  requirePositiveNumber,
+  requireTrimmedString,
+} from './input-validation';
+
+const PROMOTION_TYPES = [
+  'percent',
+  'fixed_per_item',
+  'fixed_invoice',
+  'buy_x_get_y',
+] as const;
+
+const PROMOTION_SCOPES = ['all', 'category', 'products'] as const;
 
 function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : 'حدث خطأ غير متوقع'
+  return error instanceof Error ? error.message : 'حدث خطأ غير متوقع';
+}
+
+function normalizePromotionWriteInput(input: unknown) {
+  const payload = requireObjectInput(input, 'بيانات العرض');
+
+  const type = requireEnumValue(payload.type, PROMOTION_TYPES, 'نوع العرض');
+
+  const scopeType = requireEnumValue(
+    payload.scope_type,
+    PROMOTION_SCOPES,
+    'نطاق العرض',
+  );
+
+  let value = 0;
+
+  if (type === 'percent') {
+    value = requirePositiveNumber(payload.value, 'نسبة العرض');
+
+    if (value > 100) {
+      throw new Error('نسبة الخصم لا يمكن أن تتجاوز 100%');
+    }
+  } else if (type !== 'buy_x_get_y') {
+    value = requirePositiveMoney(payload.value, 'قيمة العرض');
+  }
+
+  let durationHours: number | null | undefined;
+
+  if (payload.duration_hours === undefined) {
+    durationHours = undefined;
+  } else if (payload.duration_hours === null || payload.duration_hours === '') {
+    durationHours = null;
+  } else {
+    durationHours = requirePositiveNumber(payload.duration_hours, 'مدة العرض');
+  }
+
+  let categoryId: number | null = null;
+
+  if (scopeType === 'category') {
+    categoryId = requirePositiveInteger(payload.category_id, 'رقم تصنيف العرض');
+  }
+
+  let productIds: number[] = [];
+
+  if (scopeType === 'products') {
+    const rawProductIds = requireArrayInput(
+      payload.product_ids,
+      'منتجات العرض',
+      500,
+    );
+
+    if (rawProductIds.length === 0) {
+      throw new Error('اختار منتج واحد على الأقل');
+    }
+
+    productIds = Array.from(
+      new Set(
+        rawProductIds.map((productId) =>
+          requirePositiveInteger(productId, 'رقم منتج العرض'),
+        ),
+      ),
+    );
+  }
+
+  const buyQty =
+    type === 'buy_x_get_y'
+      ? requirePositiveInteger(payload.buy_qty, 'كمية الشراء في العرض')
+      : null;
+
+  const freeQty =
+    type === 'buy_x_get_y'
+      ? requirePositiveInteger(payload.free_qty, 'كمية الهدية في العرض')
+      : null;
+
+  return {
+    name: requireTrimmedString(payload.name, 'اسم العرض', 500),
+
+    type,
+
+    value,
+
+    buy_qty: buyQty,
+
+    free_qty: freeQty,
+
+    scope_type: scopeType,
+
+    duration_hours: durationHours,
+
+    category_id: categoryId,
+
+    product_ids: productIds,
+  };
 }
 
 export function registerPromotionsIpc(): void {
-  ipcMain.handle('promotions:list', () => {
-    return listPromotions()
-  })
+  ipcMain.handle('promotions:list', (event) => {
+    requirePermission(event, 'promotions.manage');
 
-  ipcMain.handle('promotions:get', (_, promotionId: number) => {
-    return getPromotion(promotionId)
-  })
+    return listPromotions();
+  });
 
-  ipcMain.handle('promotions:get-active', () => {
-    return getActivePromotion()
-  })
+  ipcMain.handle('promotions:get', (event, promotionId: unknown) => {
+    requirePermission(event, 'promotions.manage');
+
+    return getPromotion(requirePositiveInteger(promotionId, 'رقم العرض'));
+  });
+
+  ipcMain.handle('promotions:get-active', (event) => {
+    requirePermission(event, 'sales.use');
+
+    return getActivePromotions();
+  });
 
   ipcMain.handle('promotions:create', (event, input) => {
     try {
-      const actorId = requireAuthenticatedAdmin(event)
+      const actorId = requirePermission(event, 'promotions.manage').id;
 
-      const result = createPromotion({
-        ...input,
-        actor_id: actorId,
-      })
+      const promotion = normalizePromotionWriteInput(input);
 
-      logAction({
-        actor_id: actorId,
-        action: 'promotion_created',
-        entity: 'promotions',
-        entity_id: result.promotionId,
+      const result = runCriticalActionWithAudit(
+        () =>
+          createPromotion({
+            ...promotion,
 
-        details: {
-          name: input.name,
-          type: input.type,
-          value: input.value,
+            actor_id: actorId,
+          }),
 
-          buy_qty: input.buy_qty ?? null,
+        (result) => ({
+          actor_id: actorId,
 
-          free_qty: input.free_qty ?? null,
+          action: 'promotion_created',
 
-          scope_type: input.scope_type,
-        },
-      })
+          entity: 'promotions',
 
-      return result
+          entity_id: result.promotionId,
+
+          details: getPromotionAuditSnapshot(result.promotionId),
+        }),
+      );
+
+      return result;
     } catch (error) {
       return {
         success: false,
+
         message: getErrorMessage(error),
-      }
+      };
     }
-  })
+  });
 
   ipcMain.handle('promotions:update', (event, input) => {
     try {
-      const actorId = requireAuthenticatedAdmin(event)
+      const actorId = requirePermission(event, 'promotions.manage').id;
 
-      const result = updatePromotion({
-        ...input,
-        actor_id: actorId,
-      })
+      const payload = requireObjectInput(input, 'بيانات تعديل العرض');
 
-      logAction({
-        actor_id: actorId,
-        action: 'promotion_updated',
-        entity: 'promotions',
-        entity_id: Number(input.id),
+      const promotionId = requirePositiveInteger(payload.id, 'رقم العرض');
 
-        details: {
-          name: input.name,
-          type: input.type,
-          value: input.value,
+      const promotion = normalizePromotionWriteInput(payload);
 
-          buy_qty: input.buy_qty ?? null,
+      let before: ReturnType<typeof getPromotionAuditSnapshot> | null = null;
 
-          free_qty: input.free_qty ?? null,
+      const result = runCriticalActionWithAudit(
+        () => {
+          before = getPromotionAuditSnapshot(promotionId);
 
-          scope_type: input.scope_type,
+          return updatePromotion({
+            id: promotionId,
+            ...promotion,
+            actor_id: actorId,
+          });
         },
-      })
 
-      return result
+        () => ({
+          actor_id: actorId,
+
+          action: 'promotion_updated',
+
+          entity: 'promotions',
+
+          entity_id: promotionId,
+
+          details: {
+            name: promotion.name,
+            before,
+            after: getPromotionAuditSnapshot(promotionId),
+          },
+        }),
+      );
+
+      return result;
     } catch (error) {
       return {
         success: false,
+
         message: getErrorMessage(error),
-      }
+      };
     }
-  })
+  });
 
   ipcMain.handle('promotions:toggle', (event, input) => {
     try {
-      const actorId = requireAuthenticatedAdmin(event)
+      const actorId = requirePermission(event, 'promotions.manage').id;
 
-      const result = togglePromotion(Number(input.id), Number(input.is_active))
+      const payload = requireObjectInput(input, 'بيانات تفعيل العرض');
 
-      logAction({
-        actor_id: actorId,
+      const promotionId = requirePositiveInteger(payload.id, 'رقم العرض');
 
-        action: Number(input.is_active)
-          ? 'promotion_activated'
-          : 'promotion_deactivated',
+      const isActive = requireBinaryFlag(payload.is_active, 'حالة العرض');
 
-        entity: 'promotions',
+      let before: ReturnType<typeof getPromotionAuditSnapshot> | null = null;
 
-        entity_id: Number(input.id),
+      const result = runCriticalActionWithAudit(
+        () => {
+          before = getPromotionAuditSnapshot(promotionId);
 
-        details: {
-          is_active: Number(input.is_active) ? 1 : 0,
+          return togglePromotion(promotionId, isActive);
         },
-      })
 
-      return result
+        () => ({
+          actor_id: actorId,
+
+          action: isActive ? 'promotion_activated' : 'promotion_deactivated',
+
+          entity: 'promotions',
+
+          entity_id: promotionId,
+
+          details: {
+            is_active: isActive,
+            before,
+            after: getPromotionAuditSnapshot(promotionId),
+          },
+        }),
+      );
+
+      return result;
     } catch (error) {
       return {
         success: false,
+
         message: getErrorMessage(error),
-      }
+      };
     }
-  })
+  });
 }

@@ -1,51 +1,78 @@
-import { getDb } from '../db'
-import { createCashMovement, resolveCashAccount } from './cash.repo'
-import { createActivityLog } from './activity.repo'
-import { resolveFinancialOperationShift } from './cash-shifts.repo'
-import { getShiftBusinessDate } from '../shift-business-date'
+import { getDb } from '../db';
+import { createCashMovement, resolveCashAccount } from './cash.repo';
+import { createCriticalActivityLog } from './activity.repo';
+import {
+  getAttributableOpenCashShift,
+  getOpenCashShift,
+  resolveFinancialOperationShift,
+} from './cash-shifts.repo';
+import { roundFinancial } from '../../../shared/money';
+import { resolveFinancialBusinessDate } from '../financial-business-date';
+
+const REAL_EXPENSE_UPDATE_SQL = `
+  al.action = 'expense_updated'
+  AND al.entity = 'expenses'
+  AND al.entity_id = e.id
+  AND CASE
+    WHEN json_valid(al.details) THEN (
+      COALESCE(
+        json_extract(al.details, '$.before.title'), ''
+      ) <> COALESCE(
+        json_extract(al.details, '$.after.title'), ''
+      )
+      OR COALESCE(
+        json_extract(al.details, '$.before.category'), ''
+      ) <> COALESCE(
+        json_extract(al.details, '$.after.category'), ''
+      )
+      OR COALESCE(
+        CAST(json_extract(al.details, '$.before.amount') AS REAL), 0
+      ) <> COALESCE(
+        CAST(json_extract(al.details, '$.after.amount') AS REAL), 0
+      )
+      OR COALESCE(
+        json_extract(al.details, '$.before.payment_method'), ''
+      ) <> COALESCE(
+        json_extract(al.details, '$.after.payment_method'), ''
+      )
+      OR COALESCE(
+        json_extract(al.details, '$.before.notes'), ''
+      ) <> COALESCE(
+        json_extract(al.details, '$.after.notes'), ''
+      )
+    )
+    ELSE 0
+  END
+`;
 
 export type CreateExpenseInput = {
-  title: string
-  category?: string | null
-  amount: number
-  payment_method?: string
-  notes?: string | null
-  created_by?: number | null
-}
+  title: string;
+  category?: string | null;
+  amount: number;
+  payment_method?: string;
+  notes?: string | null;
+  created_by?: number | null;
+};
 
 export type CancelExpenseInput = {
-  id: number
-  reason?: string | null
-  actor_id?: number | null
-  can_manage_all?: boolean
-}
+  id: number;
+  reason?: string | null;
+  actor_id?: number | null;
+  can_manage_all?: boolean;
+  approved_by?: number | null;
+};
 
 export type UpdateExpenseInput = {
-  id: number
-  title: string
-  category?: string | null
-  amount: number
-  payment_method?: string
-  notes?: string | null
-  actor_id?: number | null
-  can_manage_all?: boolean
-}
-
-function getCurrentBusinessDate(db: ReturnType<typeof getDb>) {
-  const row = db
-    .prepare(
-      `
-      SELECT
-        date('now', 'localtime')
-          AS business_date
-      `,
-    )
-    .get() as {
-    business_date: string
-  }
-
-  return String(row?.business_date || '')
-}
+  id: number;
+  title: string;
+  category?: string | null;
+  amount: number;
+  payment_method?: string;
+  notes?: string | null;
+  actor_id?: number | null;
+  can_manage_all?: boolean;
+  approved_by?: number | null;
+};
 
 function appendCreatedByFilter(
   where: string[],
@@ -53,48 +80,77 @@ function appendCreatedByFilter(
   createdBy?: number | null,
 ) {
   if (createdBy === undefined || createdBy === null) {
-    return
+    return;
   }
 
-  const userId = Number(createdBy)
+  const userId = Number(createdBy);
 
   if (!Number.isFinite(userId) || userId <= 0) {
-    where.push('1 = 0')
-    return
+    where.push('1 = 0');
+    return;
   }
 
-  where.push('e.created_by = ?')
-  params.push(userId)
+  where.push('e.created_by = ?');
+  params.push(userId);
+}
+
+function isExpenseAdmin(actorId: number) {
+  if (!actorId) {
+    return false;
+  }
+
+  const actor = getDb()
+    .prepare(
+      `
+      SELECT
+        role,
+        is_active
+
+      FROM users
+
+      WHERE id = ?
+
+      LIMIT 1
+      `,
+    )
+    .get(actorId) as
+    | {
+        role: string;
+        is_active: number;
+      }
+    | undefined;
+
+  return actor?.role === 'admin' && Number(actor.is_active) === 1;
 }
 
 export function createExpense(input: CreateExpenseInput) {
-  const db = getDb()
+  const db = getDb();
 
-  const title = input.title?.trim()
+  const title = input.title?.trim();
 
   if (!title) {
-    throw new Error('عنوان المصروف مطلوب')
+    throw new Error('عنوان المصروف مطلوب');
   }
 
-  const amount = Number(input.amount || 0)
+  const amount = roundFinancial(input.amount);
 
   if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error('قيمة المصروف غير صحيحة')
+    throw new Error('قيمة المصروف غير صحيحة');
   }
 
-  const actorId = Number(input.created_by || 0)
+  const actorId = Number(input.created_by || 0);
 
-  const paymentMethod = resolveCashAccount(input.payment_method || 'cash')
+  const paymentMethod = resolveCashAccount(input.payment_method || 'cash');
 
-  const openShift = resolveFinancialOperationShift(
+  const financialShift = resolveFinancialOperationShift(
     actorId,
     [paymentMethod],
     'لا يمكن تسجيل مصروف من درج المحل بدون شفت مفتوح',
-  )
+  );
 
-  const businessDate = openShift
-    ? getShiftBusinessDate(openShift.id)
-    : getCurrentBusinessDate(db)
+  const openShift = financialShift ?? getAttributableOpenCashShift(actorId);
+
+  const businessDate = resolveFinancialBusinessDate(openShift?.id ?? null);
 
   const tx = db.transaction(() => {
     const result = db
@@ -107,10 +163,11 @@ export function createExpense(input: CreateExpenseInput) {
           payment_method,
           notes,
           created_by,
+          business_date,
           shift_id
         )
 
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `,
       )
       .run(
@@ -120,12 +177,13 @@ export function createExpense(input: CreateExpenseInput) {
         paymentMethod,
         input.notes?.trim() || null,
         actorId,
+        businessDate,
         openShift?.id ?? null,
-      )
+      );
 
-    const expenseId = Number(result.lastInsertRowid)
+    const expenseId = Number(result.lastInsertRowid);
 
-    createActivityLog({
+    createCriticalActivityLog({
       user_id: actorId,
 
       action: 'expense_created',
@@ -146,8 +204,9 @@ export function createExpense(input: CreateExpenseInput) {
         notes: input.notes?.trim() || null,
 
         shift_id: openShift?.id ?? null,
+        business_date: businessDate,
       }),
-    })
+    });
 
     createCashMovement({
       type: 'expense',
@@ -169,7 +228,7 @@ export function createExpense(input: CreateExpenseInput) {
       business_date: businessDate,
 
       shift_id: openShift?.id ?? null,
-    })
+    });
 
     return {
       id: expenseId,
@@ -177,35 +236,86 @@ export function createExpense(input: CreateExpenseInput) {
       success: true,
 
       shift_id: openShift?.id ?? null,
-    }
-  })
+    };
+  });
 
-  return tx()
+  return tx();
 }
 
 export function listExpenses(input?: {
-  date_from?: string
-  date_to?: string
-  created_by?: number | null
+  date_from?: string;
+  date_to?: string;
+  search?: string;
+  created_by?: number | null;
 }) {
-  const db = getDb()
+  const db = getDb();
 
-  const where: string[] = [`e.cancelled_at IS NULL`]
-  const params: any[] = []
+  const where: string[] = [`e.cancelled_at IS NULL`];
+  const params: any[] = [];
 
   if (input?.date_from) {
-    where.push(`datetime(e.created_at, 'localtime') >= datetime(?)`)
-    params.push(`${input.date_from} 00:00:00`)
+    where.push(`
+      COALESCE(
+        NULLIF(
+          e.business_date,
+          ''
+        ),
+
+        date(
+          e.created_at,
+          'localtime'
+        )
+      ) >= ?
+    `);
+
+    params.push(input.date_from);
   }
 
   if (input?.date_to) {
-    where.push(`datetime(e.created_at, 'localtime') <= datetime(?)`)
-    params.push(`${input.date_to} 23:59:59`)
+    where.push(`
+      COALESCE(
+        NULLIF(
+          e.business_date,
+          ''
+        ),
+
+        date(
+          e.created_at,
+          'localtime'
+        )
+      ) <= ?
+    `);
+
+    params.push(input.date_to);
   }
 
-  appendCreatedByFilter(where, params, input?.created_by)
+  if (input?.search?.trim()) {
+    const searchText = input.search.trim();
 
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
+    const parsedId = /^#?\d+$/.test(searchText)
+      ? Number(searchText.replace(/^#/, ''))
+      : 0;
+
+    const expenseId =
+      Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : 0;
+
+    where.push(`
+      (
+        e.id = ?
+        OR e.title LIKE ?
+        OR IFNULL(e.category, '') LIKE ?
+        OR IFNULL(e.notes, '') LIKE ?
+      )
+    `);
+
+    const search = `%${searchText}%`;
+
+    params.push(expenseId, search, search, search);
+  }
+
+  appendCreatedByFilter(where, params, input?.created_by);
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
   return db
     .prepare(
@@ -221,43 +331,101 @@ export function listExpenses(input?: {
       ORDER BY e.id DESC
     `,
     )
-    .all(...params)
+    .all(...params);
 }
 
 export function listExpensesPage(input?: {
-  date_from?: string
-  date_to?: string
-  created_by?: number | null
-  limit?: number
-  offset?: number
+  date_from?: string;
+  date_to?: string;
+  search?: string;
+  created_by?: number | null;
+  limit?: number;
+  offset?: number;
 }) {
-  const db = getDb()
+  const db = getDb();
 
-  const limit = Math.min(Math.max(Number(input?.limit || 50), 1), 200)
-  const offset = Math.max(Number(input?.offset || 0), 0)
+  const limit = Math.min(Math.max(Number(input?.limit || 50), 1), 200);
+  const offset = Math.max(Number(input?.offset || 0), 0);
 
-  const where: string[] = []
-  const params: any[] = []
+  const where: string[] = [];
+  const params: any[] = [];
 
   if (input?.date_from) {
-    where.push(`datetime(e.created_at, 'localtime') >= datetime(?)`)
-    params.push(`${input.date_from} 00:00:00`)
+    where.push(`
+    COALESCE(
+      NULLIF(
+        e.business_date,
+        ''
+      ),
+
+      date(
+        e.created_at,
+        'localtime'
+      )
+    ) >= ?
+  `);
+
+    params.push(input.date_from);
   }
 
   if (input?.date_to) {
-    where.push(`datetime(e.created_at, 'localtime') <= datetime(?)`)
-    params.push(`${input.date_to} 23:59:59`)
+    where.push(`
+    COALESCE(
+      NULLIF(
+        e.business_date,
+        ''
+      ),
+
+      date(
+        e.created_at,
+        'localtime'
+      )
+    ) <= ?
+  `);
+
+    params.push(input.date_to);
   }
 
-  appendCreatedByFilter(where, params, input?.created_by)
+  if (input?.search?.trim()) {
+    const searchText = input.search.trim();
 
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
+    const parsedId = /^#?\d+$/.test(searchText)
+      ? Number(searchText.replace(/^#/, ''))
+      : 0;
+
+    const expenseId =
+      Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : 0;
+
+    where.push(`
+      (
+        e.id = ?
+        OR e.title LIKE ?
+        OR IFNULL(e.category, '') LIKE ?
+        OR IFNULL(e.notes, '') LIKE ?
+      )
+    `);
+
+    const search = `%${searchText}%`;
+
+    params.push(expenseId, search, search, search);
+  }
+
+  appendCreatedByFilter(where, params, input?.created_by);
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
   const rows = db
     .prepare(
       `
       SELECT
         e.*,
+
+        (
+          SELECT COUNT(*)
+          FROM activity_logs al
+          WHERE ${REAL_EXPENSE_UPDATE_SQL}
+        ) AS update_count,
+
         u.name AS created_by_name
 
       FROM expenses e
@@ -273,7 +441,7 @@ export function listExpensesPage(input?: {
       OFFSET ?
     `,
     )
-    .all(...params, limit, offset)
+    .all(...params, limit, offset);
 
   const totalRow = db
     .prepare(
@@ -283,11 +451,11 @@ export function listExpensesPage(input?: {
     ${whereSql}
     `,
     )
-    .get(...params) as any
+    .get(...params) as any;
 
   const activeWhereSql = where.length
     ? `${whereSql} AND e.cancelled_at IS NULL`
-    : `WHERE e.cancelled_at IS NULL`
+    : `WHERE e.cancelled_at IS NULL`;
 
   const summary = db
     .prepare(
@@ -301,36 +469,118 @@ export function listExpensesPage(input?: {
       ${activeWhereSql}
     `,
     )
-    .get(...params) as any
+    .get(...params) as any;
 
   return {
     rows,
     total: Number(totalRow?.total || 0),
-    total_amount: Number(summary?.total_amount || 0),
+    total_amount: roundFinancial(summary?.total_amount),
     limit,
     offset,
+  };
+}
+
+export function getExpenseUpdateHistory(
+  expenseId: number,
+  requesterId: number,
+  isAdmin: boolean,
+) {
+  const db = getDb();
+
+  if (!Number.isSafeInteger(expenseId) || expenseId <= 0) {
+    throw new Error('رقم المصروف غير صحيح');
   }
+
+  const expense = db
+    .prepare(
+      `
+      SELECT id, created_by
+      FROM expenses
+      WHERE id = ?
+      LIMIT 1
+    `,
+    )
+    .get(expenseId) as { id: number; created_by: number | null } | undefined;
+
+  if (!expense) {
+    throw new Error('المصروف غير موجود');
+  }
+
+  if (!isAdmin && Number(expense.created_by) !== requesterId) {
+    throw new Error('غير مصرح لك بعرض سجل هذا المصروف');
+  }
+
+  const rows = db
+    .prepare(
+      `
+      SELECT
+        al.id,
+        al.created_at,
+        al.details,
+        u.name AS user_name,
+        approver.name AS approved_by_name
+
+      FROM activity_logs al
+
+      JOIN expenses e
+        ON e.id = al.entity_id
+
+      LEFT JOIN users u
+        ON u.id = al.user_id
+
+      LEFT JOIN users approver
+        ON approver.id = al.approved_by
+
+      WHERE e.id = ?
+        AND ${REAL_EXPENSE_UPDATE_SQL}
+
+      ORDER BY al.id DESC
+    `,
+    )
+    .all(expenseId) as Array<{
+    id: number;
+    created_at: string;
+    details: string;
+    user_name: string | null;
+    approved_by_name: string | null;
+  }>;
+
+  return rows.map((row) => {
+    const details = JSON.parse(row.details) as {
+      before?: Record<string, unknown>;
+      after?: Record<string, unknown>;
+    };
+
+    return {
+      id: row.id,
+      created_at: row.created_at,
+      user_name: row.user_name,
+      approved_by_name: row.approved_by_name,
+      before: details.before ?? {},
+      after: details.after ?? {},
+    };
+  });
 }
 
 export function updateExpense(input: UpdateExpenseInput) {
-  const db = getDb()
+  const db = getDb();
 
-  const expenseId = Number(input.id || 0)
+  const expenseId = Number(input.id || 0);
 
   if (!expenseId) {
-    throw new Error('رقم المصروف غير صحيح')
+    throw new Error('رقم المصروف غير صحيح');
   }
 
-  const title = String(input.title || '').trim()
+  const title = String(input.title || '').trim();
 
   if (!title) {
-    throw new Error('عنوان المصروف مطلوب')
+    throw new Error('عنوان المصروف مطلوب');
   }
 
-  const amount = Number(input.amount || 0)
+  const amount = roundFinancial(input.amount);
 
   if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error('قيمة المصروف غير صحيحة')
+    throw new Error('قيمة المصروف غير صحيحة');
   }
 
   const expense = db
@@ -345,23 +595,53 @@ export function updateExpense(input: UpdateExpenseInput) {
       LIMIT 1
       `,
     )
-    .get(expenseId) as any
+    .get(expenseId) as any;
 
   if (!expense) {
-    throw new Error('المصروف غير موجود')
+    throw new Error('المصروف غير موجود');
   }
 
-  const actorId = Number(input.actor_id || 0)
+  const actorId = Number(input.actor_id || 0);
+
+  const isAdmin = isExpenseAdmin(actorId);
 
   if (
     input.can_manage_all !== true &&
+    !isAdmin &&
     (!actorId || Number(expense.created_by || 0) !== actorId)
   ) {
-    throw new Error('غير مصرح لك بتعديل هذا المصروف')
+    throw new Error('غير مصرح لك بتعديل هذا المصروف');
   }
 
   if (expense.cancelled_at) {
-    throw new Error('لا يمكن تعديل مصروف ملغي')
+    throw new Error('لا يمكن تعديل مصروف ملغي');
+  }
+
+  /*
+   * الكاشير:
+   * تعديل المصروف مسموح فقط داخل
+   * نفس الشفت الذي أُنشئ فيه المصروف.
+   *
+   * الأدمن:
+   * can_manage_all = true
+   * وبالتالي يقدر يعدل مصروف قديم.
+   * التعديل نفسه يُنسب للشفت الحالي إن وجد،
+   * أو يتم خارج الشفت لو لا يمس درج المحل.
+   */
+  if (!isAdmin) {
+    const expenseShiftId = Number(expense.shift_id || 0);
+
+    const currentShift = getOpenCashShift();
+
+    if (
+      expenseShiftId <= 0 ||
+      !currentShift ||
+      Number(currentShift.id) !== expenseShiftId
+    ) {
+      throw new Error(
+        'لا يمكن تعديل المصروف إلا داخل نفس الشفت الذي تم تسجيله فيه',
+      );
+    }
   }
 
   const cashMovement = db
@@ -387,47 +667,67 @@ export function updateExpense(input: UpdateExpenseInput) {
       LIMIT 1
       `,
     )
-    .get(expenseId) as any
+    .get(expenseId) as any;
 
   if (!cashMovement) {
-    throw new Error('حركة الخزنة الخاصة بالمصروف غير موجودة')
+    throw new Error('حركة الخزنة الخاصة بالمصروف غير موجودة');
   }
 
   if (cashMovement.cancelled_at) {
-    throw new Error('حركة الخزنة الخاصة بالمصروف ملغاة بالفعل')
+    throw new Error('حركة الخزنة الخاصة بالمصروف ملغاة بالفعل');
   }
 
   if (
     Math.abs(Number(cashMovement.amount || 0) - Number(expense.amount || 0)) >
     0.01
   ) {
-    throw new Error('قيمة المصروف لا تطابق حركة الخزنة')
+    throw new Error('قيمة المصروف لا تطابق حركة الخزنة');
   }
 
   if (
     resolveCashAccount(cashMovement.payment_method) !==
     resolveCashAccount(expense.payment_method)
   ) {
-    throw new Error('حساب المصروف لا يطابق حركة الخزنة')
+    throw new Error('حساب المصروف لا يطابق حركة الخزنة');
   }
 
-  const category = String(input.category || '').trim() || null
+  const category = String(input.category || '').trim() || null;
 
-  const notes = String(input.notes || '').trim() || null
+  const notes = String(input.notes || '').trim() || null;
 
   const paymentMethod = resolveCashAccount(
     input.payment_method || expense.payment_method || 'store_cash',
-  )
+  );
 
-  const openShift = resolveFinancialOperationShift(
-    actorId,
-    [cashMovement.payment_method, paymentMethod],
-    'لا يمكن تعديل مصروف يؤثر على درج المحل بدون شفت مفتوح',
-  )
+  const hasActualChanges =
+    title !== String(expense.title || '').trim() ||
+    category !== (String(expense.category || '').trim() || null) ||
+    amount !== roundFinancial(Number(expense.amount || 0)) ||
+    paymentMethod !==
+      resolveCashAccount(expense.payment_method || 'store_cash') ||
+    notes !== (String(expense.notes || '').trim() || null);
 
-  const correctionBusinessDate = openShift
-    ? getShiftBusinessDate(openShift.id)
-    : getCurrentBusinessDate(db)
+  if (!hasActualChanges) {
+    throw new Error('لم يتم تغيير أي بيانات في المصروف');
+  }
+
+  const hasFinancialChanges =
+    amount !== roundFinancial(Number(expense.amount || 0)) ||
+    paymentMethod !==
+      resolveCashAccount(expense.payment_method || 'store_cash');
+
+  const financialShift = hasFinancialChanges
+    ? resolveFinancialOperationShift(
+        actorId,
+        [cashMovement.payment_method, paymentMethod],
+        'لا يمكن تعديل مصروف يؤثر على درج المحل بدون شفت مفتوح',
+      )
+    : null;
+  const openShift = financialShift ?? getAttributableOpenCashShift(actorId);
+
+  const correctionBusinessDate = resolveFinancialBusinessDate(
+    openShift?.id ?? null,
+  );
 
   const tx = db.transaction(() => {
     db.prepare(
@@ -452,67 +752,85 @@ export function updateExpense(input: UpdateExpenseInput) {
       notes,
       openShift?.id ?? null,
       expenseId,
-    )
+    );
 
-    /*
-     * لا نلغي حركة المصروف القديمة.
-     * نعكسها في الشفت الحالي.
-     */
-    const reverse = createCashMovement({
-      type: 'expense',
+    let reverseCashMovementId: number | null = null;
+    let newCashMovementId = Number(cashMovement.id);
 
-      direction: 'in',
+    if (hasFinancialChanges) {
+      /*
+       * لا نلغي حركة المصروف القديمة.
+       * نعكسها في الشفت الحالي.
+       */
+      const reverse = createCashMovement({
+        type: 'expense',
 
-      amount: Number(cashMovement.amount || 0),
+        direction: 'in',
 
-      payment_method: cashMovement.payment_method,
+        amount: Number(cashMovement.amount || 0),
 
-      reference_id: expenseId,
+        payment_method: cashMovement.payment_method,
 
-      reference_type: 'expense_update_reverse',
+        reference_id: expenseId,
 
-      notes: `عكس المصروف القديم بسبب التعديل #${expenseId}`,
+        reference_type: 'expense_update_reverse',
 
-      created_by: actorId,
+        notes: `عكس المصروف القديم بسبب التعديل #${expenseId}`,
 
-      business_date: correctionBusinessDate,
+        created_by: actorId,
 
-      shift_id: openShift?.id ?? null,
-    })
+        business_date: correctionBusinessDate,
 
-    const reverseCashMovementId = Number(reverse.lastInsertRowid || 0)
+        shift_id: openShift?.id ?? null,
+      });
 
-    /*
-     * نسجل القيمة الجديدة
-     * كحركة مالية جديدة.
-     */
-    const replacement = createCashMovement({
-      type: 'expense',
+      reverseCashMovementId = Number(reverse.lastInsertRowid || 0);
 
-      direction: 'out',
+      /*
+       * نسجل القيمة الجديدة
+       * كحركة مالية جديدة.
+       */
+      const replacement = createCashMovement({
+        type: 'expense',
 
-      amount,
+        direction: 'out',
 
-      payment_method: paymentMethod,
+        amount,
 
-      reference_id: expenseId,
+        payment_method: paymentMethod,
 
-      reference_type: 'expense',
+        reference_id: expenseId,
 
-      notes: `مصروف: ${title}`,
+        reference_type: 'expense',
 
-      created_by: actorId,
+        notes: `مصروف: ${title}`,
 
-      business_date: correctionBusinessDate,
+        created_by: actorId,
 
-      shift_id: openShift?.id ?? null,
-    })
+        business_date: correctionBusinessDate,
 
-    const newCashMovementId = Number(replacement.lastInsertRowid || 0)
+        shift_id: openShift?.id ?? null,
+      });
 
-    createActivityLog({
+      newCashMovementId = Number(replacement.lastInsertRowid || 0);
+
+      /*
+       * نعلّم حركة المصروف القديمة
+       * بأنها تم استبدالها بحركة جديدة،
+       * مع الاحتفاظ بها في التاريخ المحاسبي.
+       */
+      db.prepare(
+        `
+      UPDATE cash_movements
+      SET replacement_movement_id = ?
+      WHERE id = ?
+      `,
+      ).run(newCashMovementId, cashMovement.id);
+    }
+
+    createCriticalActivityLog({
       user_id: actorId,
-
+      approved_by: input.approved_by ?? null,
       action: 'expense_updated',
 
       entity: 'expenses',
@@ -552,7 +870,7 @@ export function updateExpense(input: UpdateExpenseInput) {
           shift_id: openShift?.id ?? null,
         },
       }),
-    })
+    });
 
     return {
       success: true,
@@ -566,19 +884,19 @@ export function updateExpense(input: UpdateExpenseInput) {
       cash_movement_id: newCashMovementId,
 
       updated_shift_id: openShift?.id ?? null,
-    }
-  })
+    };
+  });
 
-  return tx()
+  return tx();
 }
 
 export function cancelExpense(input: CancelExpenseInput) {
-  const db = getDb()
+  const db = getDb();
 
-  const expenseId = Number(input.id)
+  const expenseId = Number(input.id);
 
   if (!expenseId) {
-    throw new Error('رقم المصروف غير صحيح')
+    throw new Error('رقم المصروف غير صحيح');
   }
 
   const expense = db
@@ -593,23 +911,52 @@ export function cancelExpense(input: CancelExpenseInput) {
       LIMIT 1
       `,
     )
-    .get(expenseId) as any
+    .get(expenseId) as any;
 
   if (!expense) {
-    throw new Error('المصروف غير موجود')
+    throw new Error('المصروف غير موجود');
   }
 
-  const actorId = Number(input.actor_id || 0)
+  const actorId = Number(input.actor_id || 0);
+
+  const isAdmin = isExpenseAdmin(actorId);
 
   if (
     input.can_manage_all !== true &&
+    !isAdmin &&
     (!actorId || Number(expense.created_by || 0) !== actorId)
   ) {
-    throw new Error('غير مصرح لك بإلغاء هذا المصروف')
+    throw new Error('غير مصرح لك بإلغاء هذا المصروف');
   }
 
   if (expense.cancelled_at) {
-    throw new Error('المصروف ملغي بالفعل')
+    throw new Error('المصروف ملغي بالفعل');
+  }
+
+  /*
+   * الكاشير:
+   * إلغاء المصروف مسموح فقط داخل
+   * نفس الشفت الذي أُنشئ فيه المصروف.
+   *
+   * الأدمن:
+   * له Override ويقدر يلغي مصروف قديم.
+   * الإلغاء يُنسب للشفت الحالي إن وجد،
+   * أو يتم خارج الشفت لو الحساب لا يمس الدرج.
+   */
+  if (!isAdmin) {
+    const expenseShiftId = Number(expense.shift_id || 0);
+
+    const currentShift = getOpenCashShift();
+
+    if (
+      expenseShiftId <= 0 ||
+      !currentShift ||
+      Number(currentShift.id) !== expenseShiftId
+    ) {
+      throw new Error(
+        'لا يمكن إلغاء المصروف إلا داخل نفس الشفت الذي تم تسجيله فيه',
+      );
+    }
   }
 
   const cashMovement = db
@@ -635,27 +982,29 @@ export function cancelExpense(input: CancelExpenseInput) {
       LIMIT 1
       `,
     )
-    .get(expenseId) as any
+    .get(expenseId) as any;
 
   if (!cashMovement) {
-    throw new Error('حركة الخزنة الخاصة بالمصروف غير موجودة')
+    throw new Error('حركة الخزنة الخاصة بالمصروف غير موجودة');
   }
 
   if (cashMovement.cancelled_at) {
-    throw new Error('حركة الخزنة الخاصة بالمصروف ملغاة بالفعل')
+    throw new Error('حركة الخزنة الخاصة بالمصروف ملغاة بالفعل');
   }
 
-  const openShift = resolveFinancialOperationShift(
+  const financialShift = resolveFinancialOperationShift(
     actorId,
     [cashMovement.payment_method],
     'لا يمكن إلغاء مصروف يؤثر على درج المحل بدون شفت مفتوح',
-  )
+  );
 
-  const cancellationBusinessDate = openShift
-    ? getShiftBusinessDate(openShift.id)
-    : getCurrentBusinessDate(db)
+  const openShift = financialShift ?? getAttributableOpenCashShift(actorId);
 
-  const reason = String(input.reason || '').trim() || 'إلغاء مصروف'
+  const cancellationBusinessDate = resolveFinancialBusinessDate(
+    openShift?.id ?? null,
+  );
+
+  const reason = String(input.reason || '').trim() || 'إلغاء مصروف';
 
   const tx = db.transaction(() => {
     db.prepare(
@@ -674,7 +1023,7 @@ export function cancelExpense(input: CancelExpenseInput) {
 
       WHERE id = ?
       `,
-    ).run(actorId, openShift?.id ?? null, reason, expenseId)
+    ).run(actorId, openShift?.id ?? null, reason, expenseId);
 
     const reverse = createCashMovement({
       type: 'expense',
@@ -696,13 +1045,13 @@ export function cancelExpense(input: CancelExpenseInput) {
       business_date: cancellationBusinessDate,
 
       shift_id: openShift?.id ?? null,
-    })
+    });
 
-    const reverseCashMovementId = Number(reverse.lastInsertRowid || 0)
+    const reverseCashMovementId = Number(reverse.lastInsertRowid || 0);
 
-    createActivityLog({
+    createCriticalActivityLog({
       user_id: actorId,
-
+      approved_by: input.approved_by ?? null,
       action: 'expense_cancelled',
 
       entity: 'expenses',
@@ -724,7 +1073,7 @@ export function cancelExpense(input: CancelExpenseInput) {
 
         shift_id: openShift?.id ?? null,
       }),
-    })
+    });
 
     return {
       success: true,
@@ -734,8 +1083,8 @@ export function cancelExpense(input: CancelExpenseInput) {
       cancelled_shift_id: openShift?.id ?? null,
 
       reverse_cash_movement_id: reverseCashMovementId,
-    }
-  })
+    };
+  });
 
-  return tx()
+  return tx();
 }

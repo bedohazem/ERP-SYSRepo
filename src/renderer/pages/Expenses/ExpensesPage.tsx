@@ -1,130 +1,270 @@
-import { useEffect, useState } from 'react'
-import PaginationBar, { SYSTEM_PAGE_SIZE } from '../../components/PaginationBar'
-import { useAuthStore } from '../../store/auth.store'
+import { useEffect, useState } from 'react';
+import PaginationBar, {
+  SYSTEM_PAGE_SIZE,
+} from '../../components/PaginationBar';
+import { useAuthStore } from '../../store/auth.store';
 import {
   CASH_ACCOUNT_OPTIONS,
+  ADMIN_CASH_ACCOUNT_OPTIONS,
   getPaymentMethodLabel,
-} from '../../utils/payment-method'
-import FinancialCancelModal from '../../components/FinancialCancelModal'
+} from '../../utils/payment-method';
+import FinancialCancelModal from '../../components/FinancialCancelModal';
+import { hasUserPermission } from '../../utils/permissions';
+import { formatMoney } from '../../../shared/money';
+import { canUseRecordAction } from '../../utils/action-visibility';
+import { useOpenShiftId } from '../../utils/use-open-shift-id';
 
 type Expense = {
-  id: number
-  title: string
-  category?: string
-  amount: number
-  payment_method: string
-  notes?: string
-  created_by?: number | null
-  created_by_name?: string
-  created_at: string
-  cancelled_at?: string | null
-  cancelled_by?: number | null
-  cancel_reason?: string | null
+  id: number;
+  title: string;
+  update_count?: number;
+  shift_id?: number | null;
+  category?: string;
+  amount: number;
+  payment_method: string;
+  notes?: string;
+  created_by?: number | null;
+  created_by_name?: string;
+  created_at: string;
+  cancelled_at?: string | null;
+  cancelled_by?: number | null;
+  cancel_reason?: string | null;
+};
+
+type ExpenseHistoryRow = {
+  id: number;
+  created_at: string;
+  user_name: string | null;
+  approved_by_name: string | null;
+  before: Record<string, any>;
+  after: Record<string, any>;
+};
+
+function getExpenseHistoryChanges(row: ExpenseHistoryRow) {
+  const fields = [
+    { key: 'title', label: 'اسم المصروف' },
+    { key: 'category', label: 'التصنيف' },
+    { key: 'amount', label: 'المبلغ' },
+    { key: 'payment_method', label: 'الحساب المالي' },
+    { key: 'notes', label: 'الملاحظات' },
+  ] as const;
+
+  function displayValue(key: string, value: unknown) {
+    if (key === 'amount') {
+      return formatMoney(value);
+    }
+
+    if (key === 'payment_method') {
+      return getPaymentMethodLabel(String(value || ''));
+    }
+
+    return String(value ?? '').trim() || '—';
+  }
+
+  return fields
+    .filter(({ key }) => {
+      const before = row.before?.[key] ?? '';
+      const after = row.after?.[key] ?? '';
+
+      if (key === 'amount') {
+        return Number(before) !== Number(after);
+      }
+
+      return String(before) !== String(after);
+    })
+    .map(({ key, label }) => ({
+      label,
+      before: displayValue(key, row.before?.[key]),
+      after: displayValue(key, row.after?.[key]),
+    }));
 }
 
 export default function ExpensesPage() {
-  const [expenses, setExpenses] = useState<Expense[]>([])
-  const [expensesTotal, setExpensesTotal] = useState(0)
-  const [expensesPage, setExpensesPage] = useState(1)
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [expensesTotal, setExpensesTotal] = useState(0);
+  const [expensesPage, setExpensesPage] = useState(1);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [searchDraft, setSearchDraft] = useState('');
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{
-    type: 'success' | 'error'
-    text: string
-  } | null>(null)
-  const currentUser = useAuthStore((s) => s.user)
-  const isAdmin = currentUser?.role === 'admin'
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const currentUser = useAuthStore((s) => s.user);
+  const openShiftId = useOpenShiftId();
 
-  const [title, setTitle] = useState('')
-  const [category, setCategory] = useState('')
-  const [amount, setAmount] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('store_cash')
-  const [notes, setNotes] = useState('')
+  const isAdmin = currentUser?.role === 'admin';
+  const canManageExpenses = hasUserPermission(currentUser, 'expenses.manage');
+
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [filterUsers, setFilterUsers] = useState<
+    Array<{ id: number; name: string; is_active: number }>
+  >([]);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setFilterUsers([]);
+      setSelectedUserId('');
+      return;
+    }
+
+    let cancelled = false;
+
+    void window.api
+      .getUsers()
+      .then((result) => {
+        if (cancelled) return;
+
+        if (result.success) {
+          setFilterUsers(result.users);
+        } else {
+          console.error('Failed to load expense filter users:', result.message);
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to load expense filter users:', error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin]);
+
+  const [title, setTitle] = useState('');
+
+  const [category, setCategory] = useState('');
+  const [amount, setAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('store_cash');
+  const [notes, setNotes] = useState('');
   const [cancelExpenseTarget, setCancelExpenseTarget] =
-    useState<Expense | null>(null)
+    useState<Expense | null>(null);
 
-  const [cancelExpenseReason, setCancelExpenseReason] = useState('')
+  const [cancelExpenseReason, setCancelExpenseReason] = useState('');
 
-  const [cancelExpensePassword, setCancelExpensePassword] = useState('')
+  const [cancelExpensePassword, setCancelExpensePassword] = useState('');
 
-  const [cancellingExpense, setCancellingExpense] = useState(false)
+  const [cancellingExpense, setCancellingExpense] = useState(false);
   const [editExpenseTarget, setEditExpenseTarget] = useState<Expense | null>(
     null,
-  )
+  );
 
-  const [editExpenseTitle, setEditExpenseTitle] = useState('')
+  const [editExpenseTitle, setEditExpenseTitle] = useState('');
 
-  const [editExpenseCategory, setEditExpenseCategory] = useState('')
+  const [editExpenseCategory, setEditExpenseCategory] = useState('');
 
-  const [editExpenseAmount, setEditExpenseAmount] = useState('')
+  const [editExpenseAmount, setEditExpenseAmount] = useState('');
 
   const [editExpensePaymentMethod, setEditExpensePaymentMethod] =
-    useState('store_cash')
+    useState('store_cash');
 
-  const [editExpenseNotes, setEditExpenseNotes] = useState('')
+  const [editExpenseNotes, setEditExpenseNotes] = useState('');
 
-  const [editExpensePassword, setEditExpensePassword] = useState('')
+  const [editExpensePassword, setEditExpensePassword] = useState('');
 
-  const [updatingExpense, setUpdatingExpense] = useState(false)
+  const [updatingExpense, setUpdatingExpense] = useState(false);
 
-  function showMessage(type: 'success' | 'error', text: string) {
-    setMessage({ type, text })
-    setTimeout(() => setMessage(null), 1800)
+  const [historyExpense, setHistoryExpense] = useState<Expense | null>(null);
+
+  const [historyRows, setHistoryRows] = useState<ExpenseHistoryRow[]>([]);
+
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  async function openExpenseHistory(expense: Expense) {
+    setHistoryExpense(expense);
+    setHistoryRows([]);
+    setHistoryLoading(true);
+
+    try {
+      const result = await window.api.getExpenseUpdateHistory(expense.id);
+
+      setHistoryRows(Array.isArray(result) ? result : []);
+    } catch (error) {
+      console.error('Failed to load expense history:', error);
+
+      setHistoryExpense(null);
+      showMessage('error', 'تعذر تحميل سجل تعديلات المصروف', 4500);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  function showMessage(
+    type: 'success' | 'error',
+    text: string,
+    duration = 1800,
+  ) {
+    setMessage({ type, text });
+
+    setTimeout(() => setMessage(null), duration);
   }
 
   async function loadExpenses(page = expensesPage) {
-    setLoading(true)
+    setLoading(true);
 
     try {
-      const safePage = Math.max(1, Number(page || 1))
+      const safePage = Math.max(1, Number(page || 1));
 
       const result = await window.api.getExpensesPage({
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
+        search: search || undefined,
+        created_by:
+          isAdmin && selectedUserId ? Number(selectedUserId) : undefined,
         limit: SYSTEM_PAGE_SIZE,
         offset: (safePage - 1) * SYSTEM_PAGE_SIZE,
-      })
+      });
 
-      setExpenses(Array.isArray(result.rows) ? result.rows : [])
+      setExpenses(Array.isArray(result.rows) ? result.rows : []);
 
-      setExpensesTotal(Number(result.total || 0))
+      setExpensesTotal(Number(result.total || 0));
 
-      setTotalExpenses(Number(result.total_amount || 0))
+      setTotalExpenses(Number(result.total_amount || 0));
 
-      setExpensesPage(safePage)
+      setExpensesPage(safePage);
     } catch (error) {
-      console.error(error)
+      console.error(error);
 
-      showMessage('error', 'حدث خطأ أثناء تحميل المصروفات')
+      showMessage('error', 'حدث خطأ أثناء تحميل المصروفات');
 
-      setExpenses([])
-      setExpensesTotal(0)
-      setTotalExpenses(0)
+      setExpenses([]);
+      setExpensesTotal(0);
+      setTotalExpenses(0);
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
   useEffect(() => {
-    setExpensesPage(1)
-    void loadExpenses(1)
-  }, [dateFrom, dateTo])
+    setExpensesPage(1);
+    void loadExpenses(1);
+  }, [dateFrom, dateTo, search, selectedUserId]);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setSearch(searchDraft.trim());
+    }, 250);
+
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [searchDraft]);
 
   async function handleSubmit() {
     if (!title.trim()) {
-      showMessage('error', 'اسم المصروف مطلوب')
-      return
+      showMessage('error', 'اسم المصروف مطلوب');
+      return;
     }
 
-    const parsedAmount = Number(amount)
+    const parsedAmount = Number(amount);
     if (!parsedAmount || parsedAmount <= 0) {
-      showMessage('error', 'اكتب مبلغ صحيح')
-      return
+      showMessage('error', 'اكتب مبلغ صحيح');
+      return;
     }
 
-    setSaving(true)
+    setSaving(true);
     try {
       await window.api.createExpense({
         title: title.trim(),
@@ -132,28 +272,33 @@ export default function ExpensesPage() {
         amount: parsedAmount,
         payment_method: paymentMethod,
         notes: notes.trim() || null,
-        created_by: currentUser?.id ?? null,
-      })
+      });
 
-      setTitle('')
-      setCategory('')
-      setAmount('')
-      setPaymentMethod('store_cash')
-      setNotes('')
+      setTitle('');
+      setCategory('');
+      setAmount('');
+      setPaymentMethod('store_cash');
+      setNotes('');
 
-      showMessage('success', 'تم حفظ المصروف')
-      await loadExpenses(expensesPage)
+      showMessage('success', 'تم حفظ المصروف');
+      await loadExpenses(expensesPage);
     } catch (error: any) {
-      showMessage('error', error.message || 'حدث خطأ')
+      showMessage(
+        'error',
+
+        error?.message || 'حدث خطأ أثناء حفظ المصروف. لم يتم تطبيق أي تغييرات.',
+
+        4500,
+      );
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
   }
 
   async function confirmCancelExpense() {
-    if (!cancelExpenseTarget || cancellingExpense) return
+    if (!cancelExpenseTarget || cancellingExpense) return;
 
-    setCancellingExpense(true)
+    setCancellingExpense(true);
 
     try {
       const result = await window.api.cancelExpense({
@@ -161,82 +306,94 @@ export default function ExpensesPage() {
         reason:
           cancelExpenseReason.trim() ||
           `إلغاء مصروف: ${cancelExpenseTarget.title}`,
-        actor_id: currentUser?.id ?? null,
         admin_password: isAdmin ? cancelExpensePassword : undefined,
-      })
+      });
 
       if (!result?.success) {
-        showMessage('error', result?.message || 'تعذر إلغاء المصروف')
-        return
+        showMessage(
+          'error',
+
+          result?.message || 'تعذر إلغاء المصروف. لم يتم تطبيق أي تغييرات.',
+
+          4500,
+        );
+        return;
       }
 
-      setCancelExpenseTarget(null)
-      setCancelExpenseReason('')
-      setCancelExpensePassword('')
+      setCancelExpenseTarget(null);
+      setCancelExpenseReason('');
+      setCancelExpensePassword('');
 
-      showMessage('success', 'تم إلغاء المصروف')
+      showMessage('success', 'تم إلغاء المصروف');
 
-      await loadExpenses(expensesPage)
+      await loadExpenses(expensesPage);
     } catch (error: any) {
-      showMessage('error', error?.message || 'حدث خطأ أثناء إلغاء المصروف')
+      showMessage(
+        'error',
+
+        error?.message ||
+          'حدث خطأ أثناء إلغاء المصروف. لم يتم تطبيق أي تغييرات.',
+
+        4500,
+      );
     } finally {
-      setCancellingExpense(false)
+      setCancellingExpense(false);
     }
   }
 
   function openEditExpense(expense: Expense) {
-    setEditExpenseTarget(expense)
+    setEditExpenseTarget(expense);
 
-    setEditExpenseTitle(expense.title || '')
+    setEditExpenseTitle(expense.title || '');
 
-    setEditExpenseCategory(expense.category || '')
+    setEditExpenseCategory(expense.category || '');
 
-    setEditExpenseAmount(String(Number(expense.amount || 0)))
+    setEditExpenseAmount(String(Number(expense.amount || 0)));
 
-    setEditExpensePaymentMethod(expense.payment_method || 'store_cash')
+    setEditExpensePaymentMethod(expense.payment_method || 'store_cash');
 
-    setEditExpenseNotes(expense.notes || '')
+    setEditExpenseNotes(expense.notes || '');
 
-    setEditExpensePassword('')
+    setEditExpensePassword('');
   }
 
   function closeEditExpense() {
-    if (updatingExpense) return
+    if (updatingExpense) return;
 
-    setEditExpenseTarget(null)
-    setEditExpenseTitle('')
-    setEditExpenseCategory('')
-    setEditExpenseAmount('')
-    setEditExpensePaymentMethod('store_cash')
-    setEditExpenseNotes('')
-    setEditExpensePassword('')
+    setEditExpenseTarget(null);
+    setEditExpenseTitle('');
+    setEditExpenseCategory('');
+    setEditExpenseAmount('');
+    setEditExpensePaymentMethod('store_cash');
+    setEditExpenseNotes('');
+    setEditExpensePassword('');
   }
 
   async function confirmUpdateExpense() {
     if (!editExpenseTarget || updatingExpense) {
-      return
+      return;
     }
 
-    const title = editExpenseTitle.trim()
+    const title = editExpenseTitle.trim();
 
     if (!title) {
-      showMessage('error', 'اسم المصروف مطلوب')
-      return
+      showMessage('error', 'اسم المصروف مطلوب');
+      return;
     }
 
-    const amount = Number(editExpenseAmount || 0)
+    const amount = Number(editExpenseAmount || 0);
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      showMessage('error', 'اكتب مبلغ صحيح')
-      return
+      showMessage('error', 'اكتب مبلغ صحيح');
+      return;
     }
 
     if (isAdmin && !editExpensePassword.trim()) {
-      showMessage('error', 'اكتب كلمة مرور المدير')
-      return
+      showMessage('error', 'اكتب كلمة مرور المدير');
+      return;
     }
 
-    setUpdatingExpense(true)
+    setUpdatingExpense(true);
 
     try {
       const result = await window.api.updateExpense({
@@ -251,87 +408,93 @@ export default function ExpensesPage() {
         payment_method: editExpensePaymentMethod,
 
         notes: editExpenseNotes.trim() || null,
-
-        actor_id: currentUser?.id ?? null,
-
         admin_password: isAdmin ? editExpensePassword : undefined,
-      })
+      });
 
       if (!result.success) {
-        showMessage('error', result.message || 'تعذر تعديل المصروف')
+        showMessage(
+          'error',
 
-        return
+          result?.message || 'تعذر تعديل المصروف. لم يتم تطبيق أي تغييرات.',
+
+          4500,
+        );
+        return;
       }
 
-      closeEditExpense()
+      setEditExpenseTarget(null);
 
-      showMessage('success', 'تم تعديل المصروف')
+      showMessage('success', 'تم تعديل المصروف');
 
-      await loadExpenses(expensesPage)
+      await loadExpenses(expensesPage);
     } catch (error: any) {
-      showMessage('error', error?.message || 'حدث خطأ أثناء تعديل المصروف')
+      showMessage(
+        'error',
+
+        error?.message ||
+          'حدث خطأ أثناء تعديل المصروف. لم يتم تطبيق أي تغييرات.',
+
+        4500,
+      );
     } finally {
-      setUpdatingExpense(false)
+      setUpdatingExpense(false);
     }
   }
 
-  const [totalExpenses, setTotalExpenses] = useState(0)
+  const [totalExpenses, setTotalExpenses] = useState(0);
 
   function money(value: unknown) {
-    return `${Number(value || 0).toFixed(2)} ج.م`
+    return formatMoney(value);
   }
 
   function formatDate(value?: string) {
-    if (!value) return '—'
+    if (!value) return '—';
     try {
-      const raw = String(value)
-      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z'
+      const raw = String(value);
+      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
       return new Date(normalized).toLocaleString('ar-EG', {
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
         hour: '2-digit',
         minute: '2-digit',
-      })
+      });
     } catch {
-      return value
+      return value;
     }
   }
 
   async function printExpensesReport() {
-    let printExpenses: Expense[] = []
+    let printExpenses: Expense[] = [];
 
     try {
       const data = await window.api.getExpenses({
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
-      })
+        search: search || undefined,
+        created_by:
+          isAdmin && selectedUserId ? Number(selectedUserId) : undefined,
+      });
 
-      printExpenses = Array.isArray(data) ? data : []
+      printExpenses = Array.isArray(data) ? data : [];
     } catch (error) {
-      console.error('Failed to load expenses for print:', error)
+      console.error('Failed to load expenses for print:', error);
 
-      showMessage('error', 'تعذر تجهيز المصروفات للطباعة')
+      showMessage('error', 'تعذر تجهيز المصروفات للطباعة');
 
-      return
+      return;
     }
 
     const printTotalExpenses = printExpenses.reduce(
       (sum, item) => sum + Number(item.amount || 0),
       0,
-    )
-
-    const printWindow = window.open('', '_blank', 'width=1100,height=800')
-
-    if (!printWindow) {
-      showMessage('error', 'تعذر فتح نافذة الطباعة')
-      return
-    }
+    );
 
     const rowsHtml = printExpenses
       .map(
         (expense) => `
           <tr>
+            <td>#${expense.id}</td>
             <td>${escapeHtml(expense.title || '—')}</td>
             <td>${escapeHtml(expense.category || '—')}</td>
             <td class="money">${money(expense.amount)}</td>
@@ -342,7 +505,7 @@ export default function ExpensesPage() {
           </tr>
         `,
       )
-      .join('')
+      .join('');
 
     const html = `
       <!doctype html>
@@ -436,7 +599,7 @@ export default function ExpensesPage() {
               font-weight: 900;
             }
 
-            td:nth-child(5) {
+            td:nth-child(6) {
               max-width: 360px;
               white-space: normal;
               line-height: 1.6;
@@ -481,7 +644,11 @@ export default function ExpensesPage() {
             </div>
 
             <div class="muted">
-              المستخدم: ${escapeHtml(currentUser?.name || '—')}<br />
+              طُبع بواسطة: ${escapeHtml(currentUser?.name || '—')}<br />
+              فلتر المستخدم: ${escapeHtml(
+                filterUsers.find((user) => user.id === Number(selectedUserId))
+                  ?.name || 'كل المستخدمين',
+              )}<br />
               عدد المصروفات: ${printExpenses.length}
             </div>
           </div>
@@ -504,6 +671,7 @@ export default function ExpensesPage() {
                 <table>
                   <thead>
                     <tr>
+                      <th>رقم المصروف</th>
                       <th>المصروف</th>
                       <th>التصنيف</th>
                       <th>المبلغ</th>
@@ -526,23 +694,30 @@ export default function ExpensesPage() {
             <div>صفحة المصروفات</div>
           </div>
 
-          <script>
-            window.onload = function () {
-              window.focus();
-              window.print();
-            };
-          </script>
         </body>
       </html>
-    `
+    `;
 
-    printWindow.document.open()
-    printWindow.document.write(html)
-    printWindow.document.close()
+    try {
+      const result = await window.api.printHtmlWithDialog({
+        html,
+        previewWidth: 1100,
+        previewHeight: 800,
+      });
+
+      if (!result.ok && !result.canceled) {
+        showMessage('error', result.message || 'تعذر فتح نافذة الطباعة');
+      }
+    } catch (error) {
+      console.error('Failed to print expenses report:', error);
+      showMessage('error', 'تعذر فتح نافذة الطباعة');
+    }
   }
 
   return (
     <div
+      className="expenses-responsive-page"
+      data-manage={canManageExpenses}
       style={{
         display: 'grid',
         gap: '12px',
@@ -594,7 +769,7 @@ export default function ExpensesPage() {
 
       {/* Header + Total */}
       <div
-        className="glass-card"
+        className="glass-card expenses-summary-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
@@ -657,11 +832,11 @@ export default function ExpensesPage() {
 
       {/* Add Expense Form */}
       <div
-        className="glass-card"
+        className="glass-card expenses-form-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
-          display: 'grid',
+          display: canManageExpenses ? 'grid' : 'none',
           gap: '10px',
           minHeight: 0,
         }}
@@ -681,9 +856,11 @@ export default function ExpensesPage() {
         </div>
 
         <div
+          className="expenses-entry-fields"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
             gap: '12px',
           }}
         >
@@ -712,6 +889,8 @@ export default function ExpensesPage() {
             <input
               type="number"
               min={0}
+              step="0.01"
+              inputMode="decimal"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
@@ -726,7 +905,10 @@ export default function ExpensesPage() {
               onChange={(e) => setPaymentMethod(e.target.value)}
               style={inputStyle}
             >
-              {CASH_ACCOUNT_OPTIONS.map((option) => (
+              {(isAdmin
+                ? ADMIN_CASH_ACCOUNT_OPTIONS
+                : CASH_ACCOUNT_OPTIONS
+              ).map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
@@ -768,7 +950,7 @@ export default function ExpensesPage() {
 
       {/* Expenses Table */}
       <div
-        className="glass-card"
+        className="glass-card expenses-register-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
@@ -776,7 +958,7 @@ export default function ExpensesPage() {
           minHeight: 0,
           overflow: 'hidden',
           display: 'grid',
-          gridTemplateRows: 'auto auto minmax(0, 1fr)',
+          gridTemplateRows: 'auto minmax(0, 1fr) auto',
           gap: '10px',
         }}
       >
@@ -793,6 +975,7 @@ export default function ExpensesPage() {
           <h3 style={{ margin: 0, textAlign: 'right' }}>سجل المصروفات</h3>
 
           <div
+            className="expenses-register-filters"
             style={{
               display: 'flex',
               gap: '10px',
@@ -800,6 +983,59 @@ export default function ExpensesPage() {
               flexWrap: 'wrap',
             }}
           >
+            <label
+              style={{
+                display: 'grid',
+                gap: '5px',
+                color: '#94a3b8',
+                fontSize: '12px',
+                fontWeight: 800,
+              }}
+            >
+              <span>بحث</span>
+
+              <input
+                value={searchDraft}
+                onChange={(e) => setSearchDraft(e.target.value)}
+                placeholder="اسم / تصنيف / ملاحظات"
+                style={{
+                  ...inputStyle,
+                  width: '240px',
+                }}
+              />
+            </label>
+
+            {isAdmin && (
+              <label
+                style={{
+                  display: 'grid',
+                  gap: '5px',
+                  color: '#94a3b8',
+                  fontSize: '12px',
+                  fontWeight: 800,
+                }}
+              >
+                <span>المستخدم</span>
+                <select
+                  value={selectedUserId}
+                  onChange={(e) => setSelectedUserId(e.target.value)}
+                  style={{
+                    ...inputStyle,
+                    width: '190px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <option value="">كل المستخدمين</option>
+                  {filterUsers.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.name}
+                      {Number(user.is_active) !== 1 ? ' (موقوف)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             <label
               style={{
                 display: 'grid',
@@ -850,12 +1086,19 @@ export default function ExpensesPage() {
               />
             </label>
 
-            {(dateFrom || dateTo) && (
+            {(dateFrom ||
+              dateTo ||
+              search ||
+              searchDraft ||
+              selectedUserId) && (
               <button
                 type="button"
                 onClick={() => {
-                  setDateFrom('')
-                  setDateTo('')
+                  setDateFrom('');
+                  setDateTo('');
+                  setSearchDraft('');
+                  setSearch('');
+                  setSelectedUserId('');
                 }}
                 style={{
                   ...primaryButtonStyle,
@@ -870,15 +1113,6 @@ export default function ExpensesPage() {
           </div>
         </div>
 
-        <PaginationBar
-          page={expensesPage}
-          totalItems={expensesTotal}
-          loading={loading}
-          onPageChange={(page) => {
-            void loadExpenses(page)
-          }}
-        />
-
         <div
           className="expenses-body-scroll"
           style={{
@@ -889,30 +1123,53 @@ export default function ExpensesPage() {
           }}
         >
           <table
+            className="expenses-responsive-table"
             style={{
               width: '100%',
-              minWidth: '1050px',
+              minWidth: 0,
               borderCollapse: 'collapse',
               direction: 'rtl',
             }}
           >
             <thead>
               <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                <th style={thStyle}>المصروف</th>
-                {/* <th style={thStyle}>التصنيف</th> */}
-                <th style={thStyle}>المبلغ</th>
-                <th style={thStyle}>الحساب المالي</th>
-                <th style={thStyle}>المستخدم</th>
-                <th style={thStyle}>التاريخ</th>
-                <th style={thStyle}>الحالة</th>
-                <th style={thStyle}>إجراءات</th>
+                <th data-column="id" style={thStyle}>
+                  رقم المصروف
+                </th>
+                <th data-column="title" style={thStyle}>
+                  المصروف
+                </th>
+                <th data-column="category" style={thStyle}>
+                  التصنيف
+                </th>
+                <th data-column="amount" style={thStyle}>
+                  المبلغ
+                </th>
+                <th data-column="account" style={thStyle}>
+                  الحساب المالي
+                </th>
+                <th data-column="user" style={thStyle}>
+                  المستخدم
+                </th>
+                <th data-column="date" style={thStyle}>
+                  التاريخ
+                </th>
+                <th data-column="notes" style={thStyle}>
+                  ملاحظات
+                </th>
+                <th data-column="status" style={thStyle}>
+                  الحالة
+                </th>
+                <th data-column="actions" style={thStyle}>
+                  إجراءات
+                </th>
               </tr>
             </thead>
 
             <tbody>
               {loading && (
                 <tr>
-                  <td colSpan={7} style={{ ...tdStyle, textAlign: 'center' }}>
+                  <td colSpan={10} style={{ ...tdStyle, textAlign: 'center' }}>
                     جاري التحميل...
                   </td>
                 </tr>
@@ -924,23 +1181,80 @@ export default function ExpensesPage() {
                     key={expense.id}
                     style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                   >
-                    <td style={{ ...tdStyle, fontWeight: 700 }}>
+                    <td
+                      data-column="id"
+                      data-label="رقم المصروف"
+                      style={{
+                        ...tdStyle,
+                        color: '#fbbf24',
+                        fontWeight: 900,
+                        direction: 'ltr',
+                        textAlign: 'center',
+                      }}
+                    >
+                      #{expense.id}
+                    </td>
+
+                    <td
+                      data-column="title"
+                      data-label="المصروف"
+                      style={{ ...tdStyle, fontWeight: 700 }}
+                    >
                       {expense.title}
                     </td>
-                    {/* <td style={tdStyle}>{expense.category || '—'}</td> */}
                     <td
+                      data-column="category"
+                      data-label="التصنيف"
+                      style={tdStyle}
+                    >
+                      {expense.category || '—'}
+                    </td>
+                    <td
+                      data-column="amount"
+                      data-label="المبلغ"
                       style={{ ...tdStyle, color: '#f87171', fontWeight: 900 }}
                     >
                       {money(expense.amount)}
                     </td>
-                    <td style={tdStyle}>
+                    <td
+                      data-column="account"
+                      data-label="الحساب المالي"
+                      style={tdStyle}
+                    >
                       {getPaymentMethodLabel(expense.payment_method)}
                     </td>
-                    <td style={tdStyle}>{expense.created_by_name || '—'}</td>
-                    <td style={{ ...tdStyle, color: '#94a3b8' }}>
+                    <td
+                      data-column="user"
+                      data-label="المستخدم"
+                      style={tdStyle}
+                    >
+                      {expense.created_by_name || '—'}
+                    </td>
+                    <td
+                      data-column="date"
+                      data-label="التاريخ"
+                      style={{ ...tdStyle, color: '#94a3b8' }}
+                    >
                       {formatDate(expense.created_at)}
                     </td>
-                    <td style={tdStyle}>
+                    <td
+                      data-column="notes"
+                      data-label="ملاحظات"
+                      style={{
+                        ...tdStyle,
+                        maxWidth: '280px',
+                        whiteSpace: 'normal',
+                        lineHeight: 1.6,
+                        color: expense.notes?.trim() ? '#cbd5e1' : '#64748b',
+                      }}
+                    >
+                      {expense.notes?.trim() || '—'}
+                    </td>
+                    <td
+                      data-column="status"
+                      data-label="الحالة"
+                      style={tdStyle}
+                    >
                       {expense.cancelled_at ? (
                         <div style={{ display: 'grid', gap: '4px' }}>
                           <strong
@@ -976,11 +1290,41 @@ export default function ExpensesPage() {
                       )}
                     </td>
 
-                    <td style={tdStyle}>
-                      {!expense.cancelled_at &&
-                      (isAdmin ||
-                        Number(expense.created_by || 0) ===
-                          Number(currentUser?.id || 0)) ? (
+                    <td
+                      data-column="actions"
+                      data-label="إجراءات"
+                      style={tdStyle}
+                    >
+                      {Number(expense.update_count || 0) > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void openExpenseHistory(expense)}
+                          style={{
+                            height: '34px',
+                            padding: '0 12px',
+                            marginBottom: '6px',
+                            marginInlineEnd: '7px',
+                            borderRadius: '9px',
+                            border: '1px solid rgba(56,189,248,0.35)',
+                            background: 'rgba(56,189,248,0.10)',
+                            color: '#7dd3fc',
+                            cursor: 'pointer',
+                            fontWeight: 800,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          سجل التعديلات ({expense.update_count})
+                        </button>
+                      )}
+
+                      {canManageExpenses &&
+                      !expense.cancelled_at &&
+                      canUseRecordAction({
+                        user: currentUser,
+                        recordOwnerId: expense.created_by,
+                        recordShiftId: expense.shift_id,
+                        openShiftId,
+                      }) ? (
                         <div
                           style={{
                             display: 'flex',
@@ -1008,13 +1352,13 @@ export default function ExpensesPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setCancelExpenseTarget(expense)
+                              setCancelExpenseTarget(expense);
 
                               setCancelExpenseReason(
                                 `إلغاء مصروف: ${expense.title}`,
-                              )
+                              );
 
-                              setCancelExpensePassword('')
+                              setCancelExpensePassword('');
                             }}
                             style={{
                               height: '34px',
@@ -1030,9 +1374,9 @@ export default function ExpensesPage() {
                             إلغاء
                           </button>
                         </div>
-                      ) : (
+                      ) : Number(expense.update_count || 0) === 0 ? (
                         <span style={{ color: '#64748b' }}>—</span>
-                      )}
+                      ) : null}
                     </td>
                   </tr>
                 ))}
@@ -1040,7 +1384,7 @@ export default function ExpensesPage() {
               {!loading && expenses.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={10}
                     style={{
                       ...tdStyle,
                       textAlign: 'center',
@@ -1055,11 +1399,19 @@ export default function ExpensesPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={expensesPage}
+          totalItems={expensesTotal}
+          loading={loading}
+          onPageChange={(page) => {
+            void loadExpenses(page);
+          }}
+        />
       </div>
 
       {editExpenseTarget && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay expenses-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1071,7 +1423,7 @@ export default function ExpensesPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card expenses-responsive-dialog expenses-edit-dialog"
             style={{
               width: '520px',
               maxWidth: '96vw',
@@ -1138,6 +1490,8 @@ export default function ExpensesPage() {
               <input
                 type="number"
                 min={0}
+                step="0.01"
+                inputMode="decimal"
                 value={editExpenseAmount}
                 onChange={(e) => setEditExpenseAmount(e.target.value)}
                 style={inputStyle}
@@ -1152,7 +1506,10 @@ export default function ExpensesPage() {
                 onChange={(e) => setEditExpensePaymentMethod(e.target.value)}
                 style={inputStyle}
               >
-                {CASH_ACCOUNT_OPTIONS.map((option) => (
+                {(isAdmin
+                  ? ADMIN_CASH_ACCOUNT_OPTIONS
+                  : CASH_ACCOUNT_OPTIONS
+                ).map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
@@ -1230,6 +1587,223 @@ export default function ExpensesPage() {
         </div>
       )}
 
+      {historyExpense && (
+        <div
+          className="theme-modal-overlay expenses-dialog-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1000000,
+            display: 'grid',
+            placeItems: 'center',
+            padding: '20px',
+            background: 'rgba(2,6,23,0.82)',
+          }}
+        >
+          <div
+            className="theme-modal-card expenses-responsive-dialog expenses-history-dialog"
+            style={{
+              width: '720px',
+              maxWidth: '96vw',
+              maxHeight: '90vh',
+              overflow: 'hidden',
+              borderRadius: '18px',
+              padding: '20px',
+              display: 'grid',
+              gridTemplateRows: 'auto minmax(0, 1fr)',
+              gap: '16px',
+              background: 'var(--bg-soft)',
+              border: '1px solid var(--border)',
+              color: 'var(--text)',
+              direction: 'rtl',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '12px',
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  سجل تعديلات المصروف #{historyExpense.id}
+                </h3>
+
+                <div
+                  style={{
+                    color: '#94a3b8',
+                    marginTop: '6px',
+                    fontSize: '13px',
+                  }}
+                >
+                  {historyExpense.title}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setHistoryExpense(null)}
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(255,255,255,0.12)',
+                  background: 'rgba(255,255,255,0.05)',
+                  color: 'inherit',
+                  cursor: 'pointer',
+                  fontSize: '22px',
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            <div
+              className="expenses-history-content"
+              style={{
+                overflowY: 'auto',
+                minHeight: 0,
+                display: 'grid',
+                alignContent: 'start',
+                gap: '12px',
+              }}
+            >
+              {historyLoading ? (
+                <div style={{ color: '#94a3b8' }}>
+                  جاري تحميل سجل التعديلات...
+                </div>
+              ) : historyRows.length === 0 ? (
+                <div style={{ color: '#94a3b8' }}>
+                  لا توجد تعديلات فعلية مسجلة لهذا المصروف
+                </div>
+              ) : (
+                historyRows.map((record, index) => {
+                  const changes = getExpenseHistoryChanges(record);
+
+                  return (
+                    <div
+                      key={record.id}
+                      style={{
+                        border: '1px solid rgba(148,163,184,0.18)',
+                        background: 'rgba(148,163,184,0.05)',
+                        borderRadius: '14px',
+                        padding: '14px',
+                        display: 'grid',
+                        gap: '12px',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <strong style={{ color: '#fbbf24' }}>
+                          التعديل رقم {historyRows.length - index}
+                        </strong>
+
+                        <span
+                          style={{
+                            color: '#94a3b8',
+                            fontSize: '12px',
+                          }}
+                        >
+                          {formatDate(record.created_at)}
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          color: '#cbd5e1',
+                          fontSize: '13px',
+                          lineHeight: 1.8,
+                        }}
+                      >
+                        تم بواسطة: {record.user_name || 'غير معروف'}
+                        {record.approved_by_name && (
+                          <div>موافقة المدير: {record.approved_by_name}</div>
+                        )}
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'grid',
+                          gap: '8px',
+                        }}
+                      >
+                        {changes.map((change) => (
+                          <div
+                            key={change.label}
+                            style={{
+                              padding: '10px',
+                              background: 'rgba(15,23,42,0.25)',
+                              borderRadius: '10px',
+                              display: 'grid',
+                              gap: '7px',
+                            }}
+                          >
+                            <strong
+                              style={{
+                                fontSize: '13px',
+                                color: '#e2e8f0',
+                              }}
+                            >
+                              {change.label}
+                            </strong>
+
+                            <div
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns:
+                                  'repeat(2, minmax(0, 1fr))',
+                                gap: '10px',
+                                fontSize: '13px',
+                              }}
+                            >
+                              <div style={{ minWidth: 0 }}>
+                                <span style={{ color: '#94a3b8' }}>قبل</span>
+
+                                <div
+                                  style={{
+                                    color: '#fca5a5',
+                                    marginTop: '4px',
+                                    overflowWrap: 'anywhere',
+                                  }}
+                                >
+                                  {change.before}
+                                </div>
+                              </div>
+
+                              <div style={{ minWidth: 0 }}>
+                                <span style={{ color: '#94a3b8' }}>بعد</span>
+
+                                <div
+                                  style={{
+                                    color: '#6ee7b7',
+                                    marginTop: '4px',
+                                    overflowWrap: 'anywhere',
+                                  }}
+                                >
+                                  {change.after}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <FinancialCancelModal
         open={Boolean(cancelExpenseTarget)}
         title="إلغاء المصروف"
@@ -1245,16 +1819,16 @@ export default function ExpensesPage() {
         onReasonChange={setCancelExpenseReason}
         onPasswordChange={setCancelExpensePassword}
         onClose={() => {
-          if (cancellingExpense) return
+          if (cancellingExpense) return;
 
-          setCancelExpenseTarget(null)
-          setCancelExpenseReason('')
-          setCancelExpensePassword('')
+          setCancelExpenseTarget(null);
+          setCancelExpenseReason('');
+          setCancelExpensePassword('');
         }}
         onConfirm={() => void confirmCancelExpense()}
       />
     </div>
-  )
+  );
 }
 
 function escapeHtml(value: string) {
@@ -1263,7 +1837,7 @@ function escapeHtml(value: string) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
+    .replace(/'/g, '&#039;');
 }
 
 const labelStyle: React.CSSProperties = {
@@ -1271,7 +1845,7 @@ const labelStyle: React.CSSProperties = {
   marginBottom: '8px',
   color: '#cbd5e1',
   fontSize: '14px',
-}
+};
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -1285,7 +1859,7 @@ const inputStyle: React.CSSProperties = {
   textAlign: 'right',
   direction: 'rtl',
   boxSizing: 'border-box',
-}
+};
 
 const primaryButtonStyle: React.CSSProperties = {
   border: 'none',
@@ -1296,16 +1870,16 @@ const primaryButtonStyle: React.CSSProperties = {
   fontWeight: 800,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const thStyle: React.CSSProperties = {
   padding: '12px',
   fontWeight: 800,
   whiteSpace: 'nowrap',
-}
+};
 
 const tdStyle: React.CSSProperties = {
   padding: '12px',
   color: '#e5e7eb',
   whiteSpace: 'nowrap',
-}
+};

@@ -1,160 +1,264 @@
-import { getDb } from '../db'
-import { createCashMovement, resolveCashAccount } from './cash.repo'
+import { getDb } from '../db';
+import { createCashMovement, resolveCashAccount } from './cash.repo';
 import {
   calculateSaleEarnedPoints,
   getSaleCurrentState,
-} from './sales-current-state.repo'
-import { syncCustomerTotalSpent } from './sales.repo'
-import { requireOperationalCashShift } from './cash-shifts.repo'
-import { getShiftBusinessDate } from '../shift-business-date'
+} from './sales-current-state.repo';
+import { ensureRegularSaleUnits, syncCustomerTotalSpent } from './sales.repo';
+import { getRetainedOriginalNormalDiscount } from './sales-normal-discount.repo';
+import {
+  getAttributableOpenCashShift,
+  getOpenCashShift,
+  resolveFinancialOperationShift,
+} from './cash-shifts.repo';
+import { resolveFinancialBusinessDate } from '../financial-business-date';
+import {
+  getInventoryCostState,
+  issueStockAtAverageCost,
+  issueStockForCostReversal,
+  receiveStockAtCost,
+} from '../inventory-cost';
+import { calculateExchangeDiscount } from '../../../shared/exchange-discount';
+import { roundCost, roundMoney } from '../../../shared/money';
+import { calculateActivePromotionsForSale } from './promotions.repo';
 
 export type CreateSaleExchangeInput = {
-  original_sale_id: number
-  user_id: number
-  payment_method?: string | null
-  reason?: string | null
+  original_sale_id: number;
+  user_id: number;
+  payment_method?: string | null;
+  reason?: string | null;
+  discount_type?: 'amount' | 'percent';
+  discount_input?: number;
 
   items: Array<{
-    promotion_unit_id: number
-    new_variant_id: number
-  }>
-}
+    promotion_unit_id: number;
+    new_variant_id: number;
+  }>;
+};
 
 export type CancelSaleExchangeInput = {
-  exchange_id: number
+  exchange_id: number;
 
-  reason?: string | null
+  reason?: string | null;
 
-  actor_id?: number | null
-}
+  actor_id?: number | null;
+};
 
 export type ListSaleExchangesInput = {
-  search?: string
+  search?: string;
 
-  date_from?: string
-  date_to?: string
+  date_from?: string;
+  date_to?: string;
 
-  status?: 'all' | 'active' | 'cancelled'
+  status?: 'all' | 'active' | 'cancelled';
+  payment_method?: string | null;
+  actor_id?: number | null;
 
-  actor_id?: number | null
-
-  limit?: number
-  offset?: number
-}
+  limit?: number;
+  offset?: number;
+};
 
 type ExchangeUnitState = {
-  id: number
+  id: number;
 
-  current_variant_id: number
+  current_variant_id: number;
 
-  current_unit_price: number
-
-  current_unit_cost: number | null
-
-  current_is_gift: number
-}
+  current_unit_price: number;
+  current_list_unit_price: number;
+  current_promotion_discount_value: number | null;
+  current_exchange_discount_value: number;
+  current_unit_cost: number | null;
+  current_cost_value: number | null;
+  current_is_gift: number;
+};
 
 type PromotionSnapshotRow = {
-  sale_id: number
-  promotion_id: number
-  promotion_name: string
-  promotion_type: string
-  promotion_value: number
-  buy_qty: number | null
-  free_qty: number | null
-  scope_type: string
-  category_id: number | null
-  product_ids_json: string
-}
+  sale_id: number;
+  promotion_id: number;
+  promotion_name: string;
+  promotion_type: string;
+  promotion_value: number;
+  buy_qty: number | null;
+  free_qty: number | null;
+  scope_type: string;
+  category_id: number | null;
+  product_ids_json: string;
+};
 
 type PromotionUnitRow = {
-  id: number
-  sale_id: number
-  original_sale_item_id: number
-  promotion_group_id: string
+  id: number;
+  sale_id: number;
+  original_sale_item_id: number;
+  promotion_group_id: string;
 
-  original_variant_id: number
-  current_variant_id: number
+  original_variant_id: number;
+  current_variant_id: number;
 
-  original_unit_price: number
-  current_unit_price: number
-  original_unit_cost: number | null
-  current_unit_cost: number | null
-  original_is_gift: number
-  current_is_gift: number
+  original_unit_price: number;
+  current_unit_price: number;
+  original_list_unit_price: number | null;
+  current_list_unit_price: number | null;
+  current_promotion_discount_value: number | null;
+  current_exchange_discount_value: number;
+  original_unit_cost: number | null;
+  current_unit_cost: number | null;
+  original_cost_value: number | null;
+  current_cost_value: number | null;
+  original_is_gift: number;
+  current_is_gift: number;
 
-  is_returned: number
-}
+  is_returned: number;
+};
 
 type ExchangeVariantRow = {
-  variant_id: number
-  product_id: number
-  product_name: string
-  category_id: number | null
+  variant_id: number;
+  product_id: number;
+  product_name: string;
+  category_id: number | null;
 
-  barcode: string | null
-  size: string | null
-  color: string | null
+  barcode: string | null;
+  size: string | null;
+  color: string | null;
 
-  buy_price: number
-  sell_price: number
-}
+  buy_price: number;
+  average_cost: number;
+  sell_price: number;
+  list_unit_price: number;
+};
 
-function roundMoney(value: number) {
-  return Number(Number(value || 0).toFixed(2))
+function isSaleExchangeAdmin(actorIdInput: number) {
+  const actorId = Number(actorIdInput || 0);
+
+  if (!Number.isInteger(actorId) || actorId <= 0) {
+    return false;
+  }
+
+  const actor = getDb()
+    .prepare(
+      `
+      SELECT
+        role,
+        is_active
+
+      FROM users
+
+      WHERE id = ?
+
+      LIMIT 1
+      `,
+    )
+    .get(actorId) as
+    | {
+        role: string;
+        is_active: number;
+      }
+    | undefined;
+
+  return actor?.role === 'admin' && Number(actor.is_active) === 1;
 }
 
 function parseProductIds(value: string) {
   try {
-    const parsed = JSON.parse(value || '[]')
+    const parsed = JSON.parse(value || '[]');
 
     if (!Array.isArray(parsed)) {
-      return []
+      return [];
     }
 
-    return parsed.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+    return parsed.map(Number).filter((id) => Number.isFinite(id) && id > 0);
   } catch {
-    return []
+    return [];
   }
+}
+
+function getPromotionIdFromGroupId(value?: string | null) {
+  const match = String(value || '').match(/_promotion_(\d+)_bundle_/);
+
+  const promotionId = Number(match?.[1] || 0);
+
+  return promotionId > 0 ? promotionId : null;
+}
+
+function normalizePromotionSnapshot(
+  snapshot: PromotionSnapshotRow | null | undefined,
+) {
+  if (!snapshot) {
+    return null;
+  }
+
+  return {
+    ...snapshot,
+
+    product_ids: parseProductIds(snapshot.product_ids_json),
+  };
 }
 
 function parseExchangeStateJson(
   value: unknown,
   label: string,
 ): ExchangeUnitState[] {
-  let parsed: unknown
+  let parsed: unknown;
 
   try {
-    parsed = JSON.parse(String(value || '[]'))
+    parsed = JSON.parse(String(value || '[]'));
   } catch {
-    throw new Error(`بيانات ${label} غير صالحة`)
+    throw new Error(`بيانات ${label} غير صالحة`);
   }
 
   if (!Array.isArray(parsed) || parsed.length === 0) {
-    throw new Error(`بيانات ${label} غير مكتملة`)
+    throw new Error(`بيانات ${label} غير مكتملة`);
   }
 
   return parsed.map((raw: any) => {
-    const id = Number(raw?.id)
+    const id = Number(raw?.id);
 
-    const variantId = Number(raw?.current_variant_id)
+    const variantId = Number(raw?.current_variant_id);
 
-    const unitPrice = Number(raw?.current_unit_price)
+    const unitPrice = Number(raw?.current_unit_price);
 
-    const rawCost = raw?.current_unit_cost
+    const listUnitPrice = Math.max(
+      unitPrice,
+
+      Number(raw?.current_list_unit_price ?? raw?.current_unit_price ?? 0),
+    );
+
+    const rawPromotionDiscount = raw?.current_promotion_discount_value;
+
+    const promotionDiscount =
+      rawPromotionDiscount === null || rawPromotionDiscount === undefined
+        ? null
+        : Number(rawPromotionDiscount);
+
+    const exchangeUnitDiscount = Number(
+      raw?.current_exchange_discount_value ?? 0,
+    );
+
+    const rawCost = raw?.current_unit_cost;
 
     const unitCost =
-      rawCost === null || rawCost === undefined ? null : Number(rawCost)
+      rawCost === null || rawCost === undefined ? null : Number(rawCost);
 
-    const isGift = Number(raw?.current_is_gift || 0) === 1 ? 1 : 0
+    const rawCostValue = raw?.current_cost_value;
+
+    const costValue =
+      rawCostValue === null || rawCostValue === undefined
+        ? unitCost
+        : Number(rawCostValue);
+
+    const isGift = Number(raw?.current_is_gift || 0) === 1 ? 1 : 0;
 
     if (
       !id ||
       !variantId ||
       !Number.isFinite(unitPrice) ||
-      (unitCost !== null && !Number.isFinite(unitCost))
+      (unitCost !== null && !Number.isFinite(unitCost)) ||
+      (costValue !== null && !Number.isFinite(costValue)) ||
+      (promotionDiscount !== null &&
+        (!Number.isFinite(promotionDiscount) || promotionDiscount < 0)) ||
+      !Number.isFinite(exchangeUnitDiscount) ||
+      exchangeUnitDiscount < 0
     ) {
-      throw new Error(`بيانات ${label} غير مكتملة`)
+      throw new Error(`بيانات ${label} غير مكتملة`);
     }
 
     return {
@@ -163,12 +267,15 @@ function parseExchangeStateJson(
       current_variant_id: variantId,
 
       current_unit_price: unitPrice,
-
+      current_list_unit_price: listUnitPrice,
+      current_promotion_discount_value:
+        promotionDiscount === null ? null : roundMoney(promotionDiscount),
+      current_exchange_discount_value: roundMoney(exchangeUnitDiscount),
       current_unit_cost: unitCost,
-
+      current_cost_value: costValue === null ? null : roundCost(costValue),
       current_is_gift: isGift,
-    }
-  })
+    };
+  });
 }
 
 function getCurrentStock(db: ReturnType<typeof getDb>, variantId: number) {
@@ -195,11 +302,11 @@ function getCurrentStock(db: ReturnType<typeof getDb>, variantId: number) {
     )
     .get(variantId) as
     | {
-        stock: number
+        stock: number;
       }
-    | undefined
+    | undefined;
 
-  return Number(row?.stock || 0)
+  return Number(row?.stock || 0);
 }
 
 function getExchangeVariant(db: ReturnType<typeof getDb>, variantId: number) {
@@ -216,6 +323,10 @@ function getExchangeVariant(db: ReturnType<typeof getDb>, variantId: number) {
         v.size,
         v.color,
         v.buy_price,
+        v.average_cost,
+
+        v.sell_price
+          AS list_unit_price,
 
         CASE
           WHEN v.discount_price IS NOT NULL
@@ -237,180 +348,13 @@ function getExchangeVariant(db: ReturnType<typeof getDb>, variantId: number) {
       LIMIT 1
       `,
     )
-    .get(variantId) as ExchangeVariantRow | undefined
+    .get(variantId) as ExchangeVariantRow | undefined;
 }
 
-const REGULAR_EXCHANGE_GROUP_PREFIX = 'regular:'
+const REGULAR_EXCHANGE_GROUP_PREFIX = 'regular:';
 
 function isRegularExchangeGroup(value?: string | null) {
-  return String(value || '').startsWith(REGULAR_EXCHANGE_GROUP_PREFIX)
-}
-
-function buildRegularExchangeGroupId(saleItemId: number, unitIndex: number) {
-  return `${REGULAR_EXCHANGE_GROUP_PREFIX}${saleItemId}:${unitIndex}`
-}
-
-function ensureRegularSaleUnits(db: ReturnType<typeof getDb>, saleId: number) {
-  const apply = () => {
-    const items = db
-      .prepare(
-        `
-        SELECT
-          si.*,
-
-          IFNULL(
-            (
-              SELECT
-                SUM(sri.quantity)
-
-              FROM sale_returns sr
-
-              JOIN sale_return_items sri
-                ON sri.return_id =
-                  sr.id
-
-              WHERE
-                sr.original_sale_id =
-                  si.sale_id
-
-                AND sr.cancelled_at
-                  IS NULL
-
-                AND
-                  sri.original_sale_item_id
-                  = si.id
-            ),
-            0
-          ) AS returned_quantity
-
-        FROM sale_items si
-
-        WHERE
-          si.sale_id = ?
-
-          AND
-            si.promotion_group_id
-            IS NULL
-
-        ORDER BY si.id ASC
-        `,
-      )
-      .all(saleId) as any[]
-
-    const getExistingCount = db.prepare(
-      `
-        SELECT
-          COUNT(*) AS count
-
-        FROM sale_promotion_units
-
-        WHERE
-          sale_id = ?
-
-          AND
-            original_sale_item_id = ?
-
-          AND
-            promotion_group_id
-            LIKE 'regular:%'
-        `,
-    )
-
-    const insertUnit = db.prepare(
-      `
-        INSERT INTO sale_promotion_units (
-          sale_id,
-          original_sale_item_id,
-          promotion_group_id,
-
-          original_variant_id,
-          current_variant_id,
-
-          original_unit_price,
-          current_unit_price,
-
-          original_unit_cost,
-          current_unit_cost,
-
-          original_is_gift,
-          current_is_gift,
-
-          is_returned
-        )
-
-        VALUES (
-          ?, ?, ?,
-          ?, ?,
-          ?, ?,
-          ?, ?,
-          0, 0,
-          ?
-        )
-        `,
-    )
-
-    for (const item of items) {
-      const quantity = Number(item.quantity || 0)
-
-      /*
-       * الاستبدال هنا Piece-based.
-       * أي كمية كسرية تفضل على مسار
-       * المرتجع التقليدي ولا ننشئ لها Units.
-       */
-      if (quantity <= 0 || !Number.isInteger(quantity)) {
-        continue
-      }
-
-      const existing = getExistingCount.get(saleId, Number(item.id)) as {
-        count: number
-      }
-
-      const existingCount = Number(existing?.count || 0)
-
-      if (existingCount > 0) {
-        if (existingCount !== quantity) {
-          throw new Error('بيانات وحدات الفاتورة غير مكتملة')
-        }
-
-        continue
-      }
-
-      const returnedQuantity = Math.min(
-        quantity,
-        Math.max(0, Math.floor(Number(item.returned_quantity || 0))),
-      )
-
-      for (let index = 0; index < quantity; index += 1) {
-        insertUnit.run(
-          saleId,
-
-          Number(item.id),
-
-          buildRegularExchangeGroupId(Number(item.id), index + 1),
-
-          Number(item.variant_id),
-          Number(item.variant_id),
-
-          Number(item.unit_price || 0),
-
-          Number(item.unit_price || 0),
-
-          Number(item.unit_cost || 0),
-
-          Number(item.unit_cost || 0),
-
-          index < returnedQuantity ? 1 : 0,
-        )
-      }
-    }
-  }
-
-  if (db.inTransaction) {
-    apply()
-    return
-  }
-
-  db.transaction(apply)()
+  return String(value || '').startsWith(REGULAR_EXCHANGE_GROUP_PREFIX);
 }
 
 function isVariantInsideSnapshot(
@@ -418,28 +362,28 @@ function isVariantInsideSnapshot(
   snapshot: PromotionSnapshotRow,
 ) {
   if (snapshot.scope_type === 'all') {
-    return true
+    return true;
   }
 
   if (snapshot.scope_type === 'category') {
-    return Number(variant.category_id) === Number(snapshot.category_id)
+    return Number(variant.category_id) === Number(snapshot.category_id);
   }
 
   if (snapshot.scope_type === 'products') {
-    const productIds = new Set(parseProductIds(snapshot.product_ids_json))
+    const productIds = new Set(parseProductIds(snapshot.product_ids_json));
 
-    return productIds.has(Number(variant.product_id))
+    return productIds.has(Number(variant.product_id));
   }
 
-  return false
+  return false;
 }
 
 export function getSaleExchangeState(saleIdInput: number) {
-  const db = getDb()
-  const saleId = Number(saleIdInput)
+  const db = getDb();
+  const saleId = Number(saleIdInput);
 
   if (!saleId) {
-    throw new Error('رقم الفاتورة غير صحيح')
+    throw new Error('رقم الفاتورة غير صحيح');
   }
 
   const sale = db
@@ -452,34 +396,66 @@ export function getSaleExchangeState(saleIdInput: number) {
       LIMIT 1
       `,
     )
-    .get(saleId) as any
+    .get(saleId) as any;
 
   if (!sale) {
-    throw new Error('الفاتورة الأصلية غير موجودة')
+    throw new Error('الفاتورة الأصلية غير موجودة');
   }
 
   if (sale.cancelled_at) {
-    throw new Error('لا يمكن عمل استبدال على فاتورة ملغاة')
+    throw new Error('لا يمكن عمل استبدال على فاتورة ملغاة');
   }
 
-  ensureRegularSaleUnits(db, saleId)
+  ensureRegularSaleUnits(db, saleId);
 
-  const snapshot = db
+  const snapshotRows = db
     .prepare(
       `
-      SELECT *
-      FROM sale_promotion_snapshots
-      WHERE sale_id = ?
-      LIMIT 1
-      `,
+    SELECT *
+
+    FROM sale_promotion_snapshots
+
+    WHERE sale_id = ?
+
+    ORDER BY
+      promotion_id ASC
+    `,
     )
-    .get(saleId) as PromotionSnapshotRow | undefined
+    .all(saleId) as PromotionSnapshotRow[];
+
+  const normalizedSnapshots = snapshotRows
+    .map(normalizePromotionSnapshot)
+    .filter(Boolean);
+
+  const snapshotByPromotionId = new Map<number, PromotionSnapshotRow>(
+    snapshotRows.map((snapshot) => [Number(snapshot.promotion_id), snapshot]),
+  );
 
   const units = db
     .prepare(
       `
       SELECT
         spu.*,
+
+        CASE
+          WHEN spu.promotion_group_id LIKE 'regular:%'
+          THEN COALESCE(
+            spu.current_promotion_discount_value,
+
+            MAX(
+              0,
+              COALESCE(si.promotion_discount_value, 0)
+            ) / MAX(
+              1,
+              COALESCE(si.quantity, 1)
+            )
+          )
+
+          WHEN spu.current_is_gift = 1
+          THEN spu.current_unit_price
+
+          ELSE 0
+        END AS effective_promotion_discount_value,
 
         p.id AS current_product_id,
         p.name AS current_product_name,
@@ -497,6 +473,9 @@ export function getSaleExchangeState(saleIdInput: number) {
       JOIN products p
         ON p.id = v.product_id
 
+      LEFT JOIN sale_items si
+        ON si.id = spu.original_sale_item_id
+
       WHERE spu.sale_id = ?
 
       ORDER BY
@@ -504,97 +483,150 @@ export function getSaleExchangeState(saleIdInput: number) {
         spu.id ASC
       `,
     )
-    .all(saleId) as any[]
+    .all(saleId) as any[];
 
   const groupMap = new Map<
     string,
     {
-      promotion_group_id: string
+      promotion_group_id: string;
 
-      group_kind: 'promotion' | 'regular'
+      group_kind: 'promotion' | 'regular';
 
-      units: any[]
+      promotion_id: number | null;
+
+      promotion_snapshot: ReturnType<typeof normalizePromotionSnapshot>;
+
+      units: any[];
     }
-  >()
+  >();
 
   for (const unit of units) {
-    const groupId = String(unit.promotion_group_id)
+    const groupId = String(unit.promotion_group_id);
 
-    const current = groupMap.get(groupId)
+    const current = groupMap.get(groupId);
 
     if (current) {
-      current.units.push(unit)
-    } else {
-      groupMap.set(groupId, {
-        promotion_group_id: groupId,
+      current.units.push(unit);
 
-        group_kind: isRegularExchangeGroup(groupId) ? 'regular' : 'promotion',
-
-        units: [unit],
-      })
+      continue;
     }
+
+    const isRegular = isRegularExchangeGroup(groupId);
+
+    const promotionId = isRegular ? null : getPromotionIdFromGroupId(groupId);
+
+    const promotionSnapshot = promotionId
+      ? normalizePromotionSnapshot(snapshotByPromotionId.get(promotionId))
+      : null;
+
+    groupMap.set(groupId, {
+      promotion_group_id: groupId,
+
+      group_kind: isRegular ? 'regular' : 'promotion',
+
+      promotion_id: promotionId,
+
+      promotion_snapshot: promotionSnapshot,
+
+      units: [unit],
+    });
   }
 
-  const currentState = getSaleCurrentState(saleId)
+  const currentState = getSaleCurrentState(saleId);
 
   return {
     sale,
-    snapshot: snapshot
-      ? {
-          ...snapshot,
+    snapshot: normalizedSnapshots.length === 1 ? normalizedSnapshots[0] : null,
 
-          product_ids: parseProductIds(snapshot.product_ids_json),
-        }
-      : null,
-    groups: Array.from(groupMap.values()),
+    snapshots: normalizedSnapshots,
+    groups: Array.from(groupMap.values()).map((group) => ({
+      ...group,
+
+      /*
+       * الخصم الأصلي الذي سيظل مستحقًا
+       * بعد استبدال هذه المجموعة.
+       *
+       * المجموعة العادية:
+       * نستبعد نصيب القطعة الأصلية.
+       *
+       * عرض اشتري وخد:
+       * لا نستبعد أي خصم إضافي.
+       *
+       * نستخدم نفس Helper الخاص بالـBackend
+       * حتى لا تختلف معاينة الشاشة
+       * عن الحساب المحاسبي الفعلي.
+       */
+      retained_normal_discount_after_exchange:
+        getRetainedOriginalNormalDiscount(
+          saleId,
+
+          Number(currentState.financials.original_normal_discount_value || 0),
+
+          group.group_kind === 'regular'
+            ? group.units.map((unit) => Number(unit.id))
+            : [],
+        ),
+    })),
+    payments: currentState.current_receipt.payments || [],
+
     financials: currentState.financials,
-  }
+
+    loyalty_snapshot: currentState.loyalty_snapshot,
+  };
 }
 
 export function createSaleExchange(input: CreateSaleExchangeInput) {
-  const db = getDb()
+  const db = getDb();
 
-  const saleId = Number(input.original_sale_id)
-  const userId = Number(input.user_id)
+  const saleId = Number(input.original_sale_id);
+  const userId = Number(input.user_id);
 
   if (!saleId) {
-    throw new Error('رقم الفاتورة الأصلية مطلوب')
+    throw new Error('رقم الفاتورة الأصلية مطلوب');
   }
 
   if (!userId) {
-    throw new Error('المستخدم مطلوب')
+    throw new Error('المستخدم مطلوب');
   }
 
   if (!input.items?.length) {
-    throw new Error('لا توجد أصناف للاستبدال')
+    throw new Error('لا توجد أصناف للاستبدال');
   }
 
-  const openShift = requireOperationalCashShift(
-    input.user_id,
-    'لا يمكن تسجيل استبدال بدون شفت مفتوح',
-  )
+  const discountType = input.discount_type ?? 'amount';
+  const discountInput = Number(input.discount_input ?? 0);
+  if (discountType !== 'amount' && discountType !== 'percent') {
+    throw new Error('نوع خصم الاستبدال غير صحيح');
+  }
+  if (
+    !Number.isFinite(discountInput) ||
+    discountInput < 0 ||
+    (discountType === 'percent' && discountInput > 100)
+  ) {
+    throw new Error('قيمة خصم الاستبدال غير صحيحة');
+  }
 
   const normalizedItems = input.items.map((item) => ({
     promotion_unit_id: Number(item.promotion_unit_id),
     new_variant_id: Number(item.new_variant_id),
-  }))
+  }));
 
   for (const item of normalizedItems) {
     if (!item.promotion_unit_id) {
-      throw new Error('وحدة العرض المطلوب استبدالها غير صحيحة')
+      throw new Error('وحدة العرض المطلوب استبدالها غير صحيحة');
     }
 
     if (!item.new_variant_id) {
-      throw new Error('الصنف البديل غير صحيح')
+      throw new Error('الصنف البديل غير صحيح');
     }
   }
 
   const uniqueUnitIds = new Set(
     normalizedItems.map((item) => item.promotion_unit_id),
-  )
+  );
 
   if (uniqueUnitIds.size !== normalizedItems.length) {
-    throw new Error('لا يمكن اختيار نفس قطعة العرض أكثر من مرة')
+    throw new Error('لا يمكن اختيار نفس قطعة العرض أكثر من مرة');
   }
 
   const tx = db.transaction(() => {
@@ -608,28 +640,17 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         LIMIT 1
         `,
       )
-      .get(saleId) as any
+      .get(saleId) as any;
 
     if (!sale) {
-      throw new Error('الفاتورة الأصلية غير موجودة')
+      throw new Error('الفاتورة الأصلية غير موجودة');
     }
 
     if (sale.cancelled_at) {
-      throw new Error('لا يمكن عمل استبدال على فاتورة ملغاة')
+      throw new Error('لا يمكن عمل استبدال على فاتورة ملغاة');
     }
 
-    ensureRegularSaleUnits(db, saleId)
-
-    const snapshot = db
-      .prepare(
-        `
-        SELECT *
-        FROM sale_promotion_snapshots
-        WHERE sale_id = ?
-        LIMIT 1
-        `,
-      )
-      .get(saleId) as PromotionSnapshotRow | undefined
+    ensureRegularSaleUnits(db, saleId);
 
     const getUnit = db.prepare(
       `
@@ -639,25 +660,24 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         AND sale_id = ?
       LIMIT 1
       `,
-    )
+    );
 
     const selectedUnits = normalizedItems.map((item) => {
       const unit = getUnit.get(item.promotion_unit_id, saleId) as
-        | PromotionUnitRow
-        | undefined
+        PromotionUnitRow | undefined;
 
       if (!unit) {
-        throw new Error('قطعة الاستبدال غير موجودة داخل الفاتورة')
+        throw new Error('قطعة الاستبدال غير موجودة داخل الفاتورة');
       }
 
       if (Number(unit.is_returned) === 1) {
-        throw new Error('لا يمكن استبدال قطعة تم إرجاعها بالفعل')
+        throw new Error('لا يمكن استبدال قطعة تم إرجاعها بالفعل');
       }
 
-      return unit
-    })
+      return unit;
+    });
 
-    const promotionGroupId = String(selectedUnits[0].promotion_group_id)
+    const promotionGroupId = String(selectedUnits[0].promotion_group_id);
 
     if (
       selectedUnits.some(
@@ -666,10 +686,36 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
     ) {
       throw new Error(
         'عملية الاستبدال الواحدة يجب أن تكون داخل مجموعة واحدة فقط',
-      )
+      );
     }
 
-    const isRegularExchange = isRegularExchangeGroup(promotionGroupId)
+    const isRegularExchange = isRegularExchangeGroup(promotionGroupId);
+
+    const groupPromotionId = isRegularExchange
+      ? null
+      : getPromotionIdFromGroupId(promotionGroupId);
+
+    const snapshot =
+      !isRegularExchange && groupPromotionId
+        ? (db
+            .prepare(
+              `
+          SELECT *
+
+          FROM
+            sale_promotion_snapshots
+
+          WHERE
+            sale_id = ?
+
+            AND
+              promotion_id = ?
+
+          LIMIT 1
+          `,
+            )
+            .get(saleId, groupPromotionId) as PromotionSnapshotRow | undefined)
+        : undefined;
 
     const groupUnits = db
       .prepare(
@@ -681,9 +727,9 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         ORDER BY id ASC
         `,
       )
-      .all(saleId, promotionGroupId) as PromotionUnitRow[]
+      .all(saleId, promotionGroupId) as PromotionUnitRow[];
 
-    let freeQty = 0
+    let freeQty = 0;
 
     if (isRegularExchange) {
       /*
@@ -691,39 +737,39 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
        * لذلك الاستبدال العادي = قطعة واحدة.
        */
       if (groupUnits.length !== 1 || selectedUnits.length !== 1) {
-        throw new Error('بيانات قطعة الاستبدال غير صحيحة')
+        throw new Error('بيانات قطعة الاستبدال غير صحيحة');
       }
 
       if (Number(groupUnits[0].is_returned || 0) === 1) {
-        throw new Error('القطعة تم إرجاعها بالفعل')
+        throw new Error('القطعة تم إرجاعها بالفعل');
       }
     } else {
       if (!snapshot) {
         throw new Error(
           'لا يمكن استبدال عرض قديم لا يحتوي على نسخة محفوظة من شروط العرض',
-        )
+        );
       }
 
       if (snapshot.promotion_type !== 'buy_x_get_y') {
-        throw new Error('الاستبدال الخاص بالعرض متاح لعروض اشتري وخد فقط')
+        throw new Error('الاستبدال الخاص بالعرض متاح لعروض اشتري وخد فقط');
       }
 
-      const buyQty = Math.floor(Number(snapshot.buy_qty || 0))
+      const buyQty = Math.floor(Number(snapshot.buy_qty || 0));
 
-      freeQty = Math.floor(Number(snapshot.free_qty || 0))
+      freeQty = Math.floor(Number(snapshot.free_qty || 0));
 
       if (buyQty <= 0 || freeQty <= 0) {
-        throw new Error('شروط العرض الأصلي غير صالحة للاستبدال')
+        throw new Error('شروط العرض الأصلي غير صالحة للاستبدال');
       }
 
-      const groupSize = buyQty + freeQty
+      const groupSize = buyQty + freeQty;
 
       if (groupUnits.length !== groupSize) {
-        throw new Error('بيانات العرض المحفوظة غير مكتملة')
+        throw new Error('بيانات العرض المحفوظة غير مكتملة');
       }
 
       if (groupUnits.some((unit) => Number(unit.is_returned) === 1)) {
-        throw new Error('لا يمكن استبدال عرض تم إرجاعه')
+        throw new Error('لا يمكن استبدال عرض تم إرجاعه');
       }
 
       if (
@@ -732,62 +778,86 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
       ) {
         throw new Error(
           'الاستبدال داخل العرض مسموح لقطعة واحدة أو العرض كاملًا فقط',
-        )
+        );
       }
     }
-    const replacementMap = new Map<number, ExchangeVariantRow>()
+    const replacementMap = new Map<number, ExchangeVariantRow>();
 
-    const outgoingQuantities = new Map<number, number>()
+    const outgoingQuantities = new Map<number, number>();
 
-    const incomingQuantities = new Map<number, number>()
+    const incomingQuantities = new Map<number, number>();
 
     for (let index = 0; index < normalizedItems.length; index += 1) {
-      const request = normalizedItems[index]
+      const request = normalizedItems[index];
 
-      const unit = selectedUnits[index]
+      const unit = selectedUnits[index];
 
       if (request.new_variant_id === Number(unit.current_variant_id)) {
-        throw new Error('الصنف البديل هو نفس الصنف الحالي')
+        throw new Error('الصنف البديل هو نفس الصنف الحالي');
       }
 
-      const newVariant = getExchangeVariant(db, request.new_variant_id)
+      const newVariant = getExchangeVariant(db, request.new_variant_id);
 
       if (!newVariant) {
-        throw new Error('الصنف البديل غير موجود أو غير فعال')
+        throw new Error('الصنف البديل غير موجود أو غير فعال');
       }
 
       if (
         !isRegularExchange &&
         !isVariantInsideSnapshot(newVariant, snapshot!)
       ) {
-        throw new Error('الصنف البديل خارج نطاق العرض الأصلي')
+        throw new Error('الصنف البديل خارج نطاق العرض الأصلي');
       }
 
-      replacementMap.set(unit.id, newVariant)
+      replacementMap.set(unit.id, newVariant);
 
       outgoingQuantities.set(
         newVariant.variant_id,
         Number(outgoingQuantities.get(newVariant.variant_id) || 0) + 1,
-      )
+      );
 
       incomingQuantities.set(
         Number(unit.current_variant_id),
         Number(incomingQuantities.get(Number(unit.current_variant_id)) || 0) +
           1,
-      )
+      );
     }
 
     for (const [variantId, requiredQty] of outgoingQuantities.entries()) {
-      const availableStock = getCurrentStock(db, variantId)
+      const availableStock = getCurrentStock(db, variantId);
 
-      const incomingQty = Number(incomingQuantities.get(variantId) || 0)
+      const incomingQty = Number(incomingQuantities.get(variantId) || 0);
 
       if (availableStock + incomingQty < requiredQty) {
         throw new Error(
           `المخزون غير كافٍ للصنف البديل. المتاح: ${availableStock}`,
-        )
+        );
       }
     }
+    /*
+     * نطبق العروض النشطة على البديل
+     * عند الاستبدال العادي فقط.
+     *
+     * مجموعات اشتري وخد الأصلية لها
+     * حساب مستقل وفق Snapshot وقت البيع.
+     */
+    const regularReplacementPromotion = isRegularExchange
+      ? calculateActivePromotionsForSale(
+          selectedUnits.map((unit) => {
+            const replacement = replacementMap.get(Number(unit.id));
+
+            if (!replacement) {
+              throw new Error('تعذر حساب عرض الصنف البديل');
+            }
+
+            return {
+              variant_id: replacement.variant_id,
+              quantity: 1,
+              unit_price: Number(replacement.sell_price),
+            };
+          }),
+        )
+      : null;
 
     const beforeState = groupUnits.map((unit) => ({
       id: Number(unit.id),
@@ -795,11 +865,26 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
       current_variant_id: Number(unit.current_variant_id),
 
       current_unit_price: Number(unit.current_unit_price),
+      current_exchange_discount_value: Math.max(
+        0,
+        Number(unit.current_exchange_discount_value || 0),
+      ),
+      current_promotion_discount_value:
+        unit.current_promotion_discount_value === null ||
+        unit.current_promotion_discount_value === undefined
+          ? null
+          : Number(unit.current_promotion_discount_value),
+      current_list_unit_price: Math.max(
+        Number(unit.current_unit_price || 0),
 
+        Number(unit.current_list_unit_price ?? unit.current_unit_price ?? 0),
+      ),
       current_unit_cost: Number(unit.current_unit_cost || 0),
-
+      current_cost_value: roundCost(
+        Number(unit.current_cost_value ?? unit.current_unit_cost ?? 0),
+      ),
       current_is_gift: Number(unit.current_is_gift),
-    }))
+    }));
 
     const oldGroupTotal = roundMoney(
       beforeState.reduce(
@@ -807,15 +892,15 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
           total + (unit.current_is_gift === 1 ? 0 : unit.current_unit_price),
         0,
       ),
-    )
+    );
 
     const afterState = beforeState.map((unit) => {
-      const replacement = replacementMap.get(unit.id)
+      const replacement = replacementMap.get(unit.id);
 
       if (!replacement) {
         return {
           ...unit,
-        }
+        };
       }
 
       return {
@@ -824,14 +909,28 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         current_variant_id: replacement.variant_id,
 
         current_unit_price: Number(replacement.sell_price),
+        current_promotion_discount_value: isRegularExchange
+          ? roundMoney(
+              Number(regularReplacementPromotion?.item_discounts[0] || 0),
+            )
+          : unit.current_promotion_discount_value,
+        current_list_unit_price: Math.max(
+          Number(replacement.sell_price),
 
-        current_unit_cost: Number(replacement.buy_price || 0),
-      }
-    })
+          Number(replacement.list_unit_price ?? replacement.sell_price),
+        ),
+        current_unit_cost: Number(
+          replacement.average_cost ?? replacement.buy_price ?? 0,
+        ),
+        current_cost_value: roundCost(
+          Number(replacement.average_cost ?? replacement.buy_price ?? 0),
+        ),
+      };
+    });
 
     if (isRegularExchange) {
       for (const unit of afterState) {
-        unit.current_is_gift = 0
+        unit.current_is_gift = 0;
       }
     } else {
       const giftUnitIds = new Set(
@@ -842,10 +941,10 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
           )
           .slice(0, freeQty)
           .map((unit) => unit.id),
-      )
+      );
 
       for (const unit of afterState) {
-        unit.current_is_gift = giftUnitIds.has(unit.id) ? 1 : 0
+        unit.current_is_gift = giftUnitIds.has(unit.id) ? 1 : 0;
       }
     }
 
@@ -855,7 +954,7 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
           total + (unit.current_is_gift === 1 ? 0 : unit.current_unit_price),
         0,
       ),
-    )
+    );
 
     /*
      * The settlement must be based on the
@@ -866,76 +965,136 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
      * original sale also had a normal or
      * loyalty discount.
      */
-    const currentStateBefore = getSaleCurrentState(saleId)
-    const loyaltySnapshot = currentStateBefore.loyalty_snapshot
+    const currentStateBefore = getSaleCurrentState(saleId);
+    const loyaltySnapshot = currentStateBefore.loyalty_snapshot;
 
-    const loyaltySnapshotIsExact = Boolean(loyaltySnapshot?.is_exact)
+    const loyaltySnapshotIsExact = Boolean(loyaltySnapshot?.is_exact);
 
     const hasHistoricalLoyaltyActivity =
       Number(sale.loyalty_points_earned || 0) > 0 ||
       Number(sale.loyalty_points_redeemed || 0) > 0 ||
-      Number(sale.loyalty_discount_value || 0) > 0
+      Number(sale.loyalty_discount_value || 0) > 0;
 
     if (!loyaltySnapshotIsExact && hasHistoricalLoyaltyActivity) {
       throw new Error(
         'لا يمكن إعادة حساب نقاط هذه الفاتورة القديمة بأمان لأن شروط النقاط الأصلية غير محفوظة',
-      )
+      );
     }
 
     const loyaltyEnabled =
-      loyaltySnapshotIsExact && Boolean(loyaltySnapshot?.enabled)
+      loyaltySnapshotIsExact && Boolean(loyaltySnapshot?.enabled);
 
-    const earnAmount = Math.max(0, Number(loyaltySnapshot?.earn_amount || 0))
+    const earnAmount = Math.max(0, Number(loyaltySnapshot?.earn_amount || 0));
 
-    const earnPoints = Math.max(0, Number(loyaltySnapshot?.earn_points || 0))
+    const earnPoints = Math.max(0, Number(loyaltySnapshot?.earn_points || 0));
 
-    const pointValue = Math.max(0, Number(loyaltySnapshot?.point_value || 0))
+    const pointValue = Math.max(0, Number(loyaltySnapshot?.point_value || 0));
     const minRedeemPoints = Math.max(
       0,
       Math.floor(Number(loyaltySnapshot?.min_redeem_points || 0)),
-    )
+    );
 
     const beforeGroupGross = roundMoney(
       beforeState.reduce(
         (total, unit) => total + Number(unit.current_unit_price || 0),
         0,
       ),
-    )
+    );
+
+    const originalRegularItem = isRegularExchange
+      ? (db
+          .prepare(
+            `
+        SELECT
+          promotion_discount_value,
+          quantity
+        FROM sale_items
+        WHERE id = ?
+        LIMIT 1
+        `,
+          )
+          .get(Number(groupUnits[0].original_sale_item_id)) as
+          | {
+              promotion_discount_value: number;
+              quantity: number;
+            }
+          | undefined)
+      : null;
+
+    const originalRegularDiscountPerUnit = isRegularExchange
+      ? Number(originalRegularItem?.promotion_discount_value || 0) /
+        Math.max(1, Number(originalRegularItem?.quantity || 1))
+      : 0;
 
     const beforeGroupPromotionDiscount = roundMoney(
       beforeState.reduce(
         (total, unit) =>
           total +
-          (Number(unit.current_is_gift || 0) === 1
-            ? Number(unit.current_unit_price || 0)
-            : 0),
+          (isRegularExchange
+            ? Number(
+                unit.current_promotion_discount_value ??
+                  originalRegularDiscountPerUnit,
+              )
+            : unit.current_is_gift === 1
+              ? Number(unit.current_unit_price || 0)
+              : 0),
         0,
       ),
-    )
+    );
 
     const afterGroupGross = roundMoney(
       afterState.reduce(
         (total, unit) => total + Number(unit.current_unit_price || 0),
         0,
       ),
-    )
+    );
+
+    const beforeGroupListGross = roundMoney(
+      beforeState.reduce(
+        (total, unit) =>
+          total +
+          Number(unit.current_list_unit_price ?? unit.current_unit_price ?? 0),
+        0,
+      ),
+    );
+
+    const afterGroupListGross = roundMoney(
+      afterState.reduce(
+        (total, unit) =>
+          total +
+          Number(unit.current_list_unit_price ?? unit.current_unit_price ?? 0),
+        0,
+      ),
+    );
 
     const afterGroupPromotionDiscount = roundMoney(
       afterState.reduce(
         (total, unit) =>
           total +
-          (Number(unit.current_is_gift || 0) === 1
-            ? Number(unit.current_unit_price || 0)
-            : 0),
+          (isRegularExchange
+            ? Number(unit.current_promotion_discount_value || 0)
+            : Number(unit.current_is_gift || 0) === 1
+              ? Number(unit.current_unit_price || 0)
+              : 0),
         0,
       ),
-    )
+    );
 
     const nextSubTotal = roundMoney(
       currentStateBefore.financials.current_sub_total -
         beforeGroupGross +
         afterGroupGross,
-    )
+    );
+
+    const nextListSubTotal = roundMoney(
+      currentStateBefore.financials.current_list_sub_total -
+        beforeGroupListGross +
+        afterGroupListGross,
+    );
+
+    const nextProductDiscount = roundMoney(
+      Math.max(0, nextListSubTotal - nextSubTotal),
+    );
 
     const nextPromotionDiscount = Math.max(
       0,
@@ -944,30 +1103,32 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
           beforeGroupPromotionDiscount +
           afterGroupPromotionDiscount,
       ),
-    )
+    );
 
     const nextAfterPromotion = Math.max(
       0,
       roundMoney(nextSubTotal - nextPromotionDiscount),
-    )
+    );
+
+    const retainedOriginalNormalDiscount = getRetainedOriginalNormalDiscount(
+      saleId,
+      currentStateBefore.financials.original_normal_discount_value,
+      isRegularExchange ? selectedUnits.map((unit) => Number(unit.id)) : [],
+    );
 
     const nextNormalDiscount = roundMoney(
-      Math.min(
-        currentStateBefore.financials.original_normal_discount_value,
-
-        nextAfterPromotion,
-      ),
-    )
+      Math.min(retainedOriginalNormalDiscount, nextAfterPromotion),
+    );
 
     const nextAfterNormal = Math.max(
       0,
       roundMoney(nextAfterPromotion - nextNormalDiscount),
-    )
+    );
 
     const originalRedeemedPoints = Math.max(
       0,
       Math.floor(Number(sale.loyalty_points_redeemed || 0)),
-    )
+    );
 
     const maxNextRedeemedPoints =
       loyaltyEnabled && pointValue > 0
@@ -976,19 +1137,88 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
 
             Math.floor((nextAfterNormal + 0.0000001) / pointValue),
           )
-        : 0
+        : 0;
 
     const nextRedeemedPoints =
       maxNextRedeemedPoints > 0 && maxNextRedeemedPoints < minRedeemPoints
         ? 0
-        : maxNextRedeemedPoints
+        : maxNextRedeemedPoints;
 
-    const nextLoyaltyDiscount = roundMoney(nextRedeemedPoints * pointValue)
+    const nextLoyaltyDiscount = roundMoney(nextRedeemedPoints * pointValue);
 
-    const nextGrandTotal = Math.max(
+    const beforeExchangeDiscountGrandTotal = Math.max(
       0,
       roundMoney(nextAfterNormal - nextLoyaltyDiscount),
-    )
+    );
+
+    // Retain older exchange discounts on unchanged units and the exchanged group.
+    // A NEW grant is limited to the extra payable difference, never a refund.
+    const previousGroupDiscount = roundMoney(
+      beforeState.reduce(
+        (sum, unit) => sum + Number(unit.current_exchange_discount_value || 0),
+        0,
+      ),
+    );
+    const unchangedExchangeDiscount = Math.max(
+      0,
+      roundMoney(
+        Number(
+          currentStateBefore.financials.current_exchange_discount_value || 0,
+        ) - previousGroupDiscount,
+      ),
+    );
+    const exchangePayableUnits = afterState.map((unit) => ({
+      id: unit.id,
+      payable: Math.max(
+        0,
+        roundMoney(
+          Number(unit.current_unit_price || 0) -
+            (Number(unit.current_is_gift || 0) === 1
+              ? Number(unit.current_unit_price || 0)
+              : Number(unit.current_promotion_discount_value || 0)),
+        ),
+      ),
+      existingDiscount: Number(unit.current_exchange_discount_value || 0),
+    }));
+    const groupPayable = exchangePayableUnits.reduce(
+      (sum, unit) => sum + unit.payable,
+      0,
+    );
+    const retainedGroupDiscount = Math.min(previousGroupDiscount, groupPayable);
+    const provisionalNet = Math.max(
+      0,
+      roundMoney(
+        beforeExchangeDiscountGrandTotal -
+          unchangedExchangeDiscount -
+          retainedGroupDiscount -
+          Number(currentStateBefore.financials.total_return_value || 0),
+      ),
+    );
+    const positiveDifference = Math.max(
+      0,
+      roundMoney(
+        provisionalNet -
+          Number(currentStateBefore.financials.net_grand_total || 0),
+      ),
+    );
+    const exchangeDiscount = calculateExchangeDiscount({
+      type: discountType,
+      value: discountInput,
+      positiveDifference,
+      units: exchangePayableUnits,
+    });
+    for (const unit of afterState) {
+      unit.current_exchange_discount_value = Number(
+        exchangeDiscount.allocatedByUnit.get(unit.id) || 0,
+      );
+    }
+    const nextExchangeDiscount = roundMoney(
+      unchangedExchangeDiscount + exchangeDiscount.nextGroupDiscount,
+    );
+    const nextGrandTotal = Math.max(
+      0,
+      roundMoney(beforeExchangeDiscountGrandTotal - nextExchangeDiscount),
+    );
 
     /*
      * Existing returns remain historical
@@ -1000,26 +1230,26 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
       roundMoney(
         nextGrandTotal - currentStateBefore.financials.total_return_value,
       ),
-    )
+    );
 
     const currentEarnedPoints = Math.max(
       0,
       Number(currentStateBefore.financials.current_loyalty_points_earned || 0),
-    )
+    );
 
     const currentRedeemedPoints = Math.max(
       0,
       Number(currentStateBefore.financials.ledger_loyalty_points_redeemed || 0),
-    )
+    );
 
     const nextEarnedPoints =
       sale.customer_id && loyaltyEnabled && earnAmount > 0 && earnPoints > 0
         ? Math.floor(nextNetGrandTotal / earnAmount) * earnPoints
-        : 0
+        : 0;
 
     const loyaltyEarnedPointsAdjustment = Math.round(
       nextEarnedPoints - currentEarnedPoints,
-    )
+    );
 
     /*
      * موجب = نقاط إضافية ستُستخدم.
@@ -1028,14 +1258,14 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
      */
     const loyaltyRedeemedPointsAdjustment = Math.round(
       nextRedeemedPoints - currentRedeemedPoints,
-    )
+    );
 
     /*
      * Earn +1 يزيد الرصيد.
      * Redeem +1 يخفض الرصيد.
      */
     const loyaltyBalanceAdjustment =
-      loyaltyEarnedPointsAdjustment - loyaltyRedeemedPointsAdjustment
+      loyaltyEarnedPointsAdjustment - loyaltyRedeemedPointsAdjustment;
 
     if (sale.customer_id && loyaltyBalanceAdjustment < 0) {
       const customerPointsRow = db
@@ -1047,24 +1277,53 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
           LIMIT 1
           `,
         )
-        .get(sale.customer_id) as any
+        .get(sale.customer_id) as any;
 
-      const currentPoints = Number(customerPointsRow?.points_balance || 0)
+      const currentPoints = Number(customerPointsRow?.points_balance || 0);
 
       if (currentPoints + loyaltyBalanceAdjustment < 0) {
-        throw new Error('رصيد نقاط العميل غير كافٍ لإتمام الاستبدال')
+        throw new Error('رصيد نقاط العميل غير كافٍ لإتمام الاستبدال');
       }
     }
 
     const differenceAmount = roundMoney(
       nextNetGrandTotal - currentStateBefore.financials.net_grand_total,
-    )
+    );
 
     const paymentMethod = resolveCashAccount(
       input.payment_method?.trim() || sale.payment_method || 'store_cash',
-    )
+    );
 
-    const businessDate = getShiftBusinessDate(openShift.id)
+    let cashCollectionAmount = 0;
+    let debtReductionAmount = 0;
+    let cashRefundAmount = 0;
+
+    if (differenceAmount > 0) {
+      cashCollectionAmount = differenceAmount;
+    }
+
+    if (differenceAmount < 0) {
+      const customerCredit = Math.abs(differenceAmount);
+
+      const currentDebt = Math.max(0, Number(sale.remaining_amount || 0));
+
+      debtReductionAmount = sale.customer_id
+        ? Math.min(customerCredit, currentDebt)
+        : 0;
+
+      cashRefundAmount = roundMoney(customerCredit - debtReductionAmount);
+    }
+
+    const financialShift = resolveFinancialOperationShift(
+      userId,
+      [paymentMethod],
+      'لا يمكن تسجيل استبدال بدون شفت مفتوح',
+      cashCollectionAmount > 0 || cashRefundAmount > 0,
+    );
+
+    const openShift = financialShift ?? getAttributableOpenCashShift(userId);
+
+    const businessDate = resolveFinancialBusinessDate(openShift?.id ?? null);
 
     const closedDay = db
       .prepare(
@@ -1075,30 +1334,10 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         LIMIT 1
         `,
       )
-      .get(businessDate)
+      .get(businessDate);
 
     if (closedDay) {
-      throw new Error(`لا يمكن عمل استبدال لأن يوم ${businessDate} تم تقفيله`)
-    }
-
-    let cashCollectionAmount = 0
-    let debtReductionAmount = 0
-    let cashRefundAmount = 0
-
-    if (differenceAmount > 0) {
-      cashCollectionAmount = differenceAmount
-    }
-
-    if (differenceAmount < 0) {
-      const customerCredit = Math.abs(differenceAmount)
-
-      const currentDebt = Math.max(0, Number(sale.remaining_amount || 0))
-
-      debtReductionAmount = sale.customer_id
-        ? Math.min(customerCredit, currentDebt)
-        : 0
-
-      cashRefundAmount = roundMoney(customerCredit - debtReductionAmount)
+      throw new Error(`لا يمكن عمل استبدال لأن يوم ${businessDate} تم تقفيله`);
     }
 
     const exchangeResult = db
@@ -1116,6 +1355,9 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
 
           old_invoice_sub_total,
           new_invoice_sub_total,
+
+          old_product_discount_value,
+          new_product_discount_value,
 
           old_promotion_discount_value,
           new_promotion_discount_value,
@@ -1157,6 +1399,7 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
           ?, ?,
           ?, ?,
           ?, ?,
+          ?, ?,
           ?, ?, ?,
           ?, ?,
           ?, ?,
@@ -1167,7 +1410,7 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
       .run(
         saleId,
         userId,
-        openShift.id,
+        openShift?.id ?? null,
         promotionGroupId,
 
         oldGroupTotal,
@@ -1177,7 +1420,9 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         currentStateBefore.financials.current_sub_total,
 
         nextSubTotal,
+        currentStateBefore.financials.current_product_discount_value,
 
+        nextProductDiscount,
         currentStateBefore.financials.current_promotion_discount_value,
 
         nextPromotionDiscount,
@@ -1215,11 +1460,26 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         JSON.stringify(afterState),
 
         businessDate,
-      )
+      );
 
-    const exchangeId = Number(exchangeResult.lastInsertRowid)
+    const exchangeId = Number(exchangeResult.lastInsertRowid);
 
-    const exchangeCode = `EXC-${String(exchangeId).padStart(5, '0')}`
+    // Store the explicit grant separately from the signed change in the
+    // invoice's accumulated exchange discount; cancellation reverses both.
+    db.prepare(
+      `UPDATE sale_exchanges
+         SET discount_type = ?, discount_input = ?,
+             exchange_discount_value = ?, exchange_discount_delta = ?
+         WHERE id = ?`,
+    ).run(
+      discountType,
+      discountInput,
+      exchangeDiscount.appliedDiscount,
+      exchangeDiscount.discountDelta,
+      exchangeId,
+    );
+
+    const exchangeCode = `EXC-${String(exchangeId).padStart(5, '0')}`;
 
     if (cashCollectionAmount > 0) {
       createCashMovement({
@@ -1232,8 +1492,8 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         notes: `تحصيل فرق استبدال ${exchangeCode} ` + `لفاتورة رقم ${saleId}`,
         created_by: userId,
         business_date: businessDate,
-        shift_id: openShift.id,
-      })
+        shift_id: openShift?.id ?? null,
+      });
     }
 
     if (cashRefundAmount > 0) {
@@ -1247,22 +1507,22 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         notes: `رد فرق استبدال ${exchangeCode} ` + `لفاتورة رقم ${saleId}`,
         created_by: userId,
         business_date: businessDate,
-        shift_id: openShift.id,
-      })
+        shift_id: openShift?.id ?? null,
+      });
     }
 
     if (sale.customer_id && debtReductionAmount > 0) {
       const newRemainingAmount = Math.max(
         0,
         Number(sale.remaining_amount || 0) - debtReductionAmount,
-      )
+      );
 
       const newPaymentStatus =
         newRemainingAmount <= 0
           ? 'paid'
           : Number(sale.paid || 0) > 0
             ? 'partial'
-            : 'unpaid'
+            : 'unpaid';
 
       db.prepare(
         `
@@ -1272,7 +1532,7 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
           payment_status = ?
         WHERE id = ?
         `,
-      ).run(newRemainingAmount, newPaymentStatus, saleId)
+      ).run(newRemainingAmount, newPaymentStatus, saleId);
 
       db.prepare(
         `
@@ -1285,7 +1545,7 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
           updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
         `,
-      ).run(debtReductionAmount, sale.customer_id)
+      ).run(debtReductionAmount, sale.customer_id);
 
       db.prepare(
         `
@@ -1304,50 +1564,84 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         debtReductionAmount,
         paymentMethod,
         `تسوية مديونية بسبب استبدال ${exchangeCode}`,
-      )
+      );
     }
 
-    const insertStockIn = db.prepare(
-      `
-      INSERT INTO stock_movements (
-        variant_id,
-        type,
-        quantity,
-        reference_id,
-        reference_type,
-        notes
-      )
-      VALUES (
-        ?,
-        'in',
-        1,
-        ?,
-        'sale_exchange',
-        ?
-      )
-      `,
-    )
+    /*
+     * أولًا نرجع كل القطع القديمة
+     * للمخزون بنفس Cost Snapshot
+     * الذي خرجت به من البيع.
+     */
+    for (const oldUnit of selectedUnits) {
+      const rawOldUnitCost = oldUnit.current_unit_cost;
 
-    const insertStockOut = db.prepare(
-      `
-      INSERT INTO stock_movements (
-        variant_id,
-        type,
-        quantity,
-        reference_id,
-        reference_type,
-        notes
-      )
-      VALUES (
-        ?,
-        'out',
-        1,
-        ?,
-        'sale_exchange',
-        ?
-      )
-      `,
-    )
+      const oldUnitCost =
+        rawOldUnitCost === null || rawOldUnitCost === undefined
+          ? getInventoryCostState(db, Number(oldUnit.current_variant_id))
+              .average_cost
+          : Number(rawOldUnitCost);
+
+      const oldCostValue = roundCost(
+        Number(
+          oldUnit.current_cost_value ??
+            oldUnit.current_unit_cost ??
+            oldUnitCost,
+        ),
+      );
+
+      receiveStockAtCost(db, {
+        variant_id: Number(oldUnit.current_variant_id),
+
+        quantity: 1,
+
+        unit_cost: oldUnitCost,
+        cost_value: oldCostValue,
+        reference_id: exchangeId,
+
+        reference_type: 'sale_exchange',
+        created_by: userId,
+        notes: `إرجاع صنف قديم بسبب استبدال ${exchangeCode}`,
+      });
+    }
+
+    /*
+     * بعد رد القديم نحسب تكلفة
+     * البديل من متوسطه الحالي لحظة
+     * خروجه فعلًا.
+     */
+    const replacementCostByUnitId = new Map<
+      number,
+      {
+        unitCost: number;
+        costValue: number;
+      }
+    >();
+
+    for (const oldUnit of selectedUnits) {
+      const replacement = replacementMap.get(oldUnit.id);
+
+      if (!replacement) {
+        throw new Error('تعذر تجهيز الصنف البديل');
+      }
+
+      const issued = issueStockAtAverageCost(db, {
+        variant_id: replacement.variant_id,
+
+        quantity: 1,
+
+        reference_id: exchangeId,
+
+        reference_type: 'sale_exchange',
+        created_by: userId,
+        notes: `صرف صنف بديل بسبب استبدال ${exchangeCode}`,
+      });
+
+      replacementCostByUnitId.set(oldUnit.id, {
+        unitCost: roundCost(Number(issued.unit_cost || 0)),
+
+        costValue: roundCost(Number(issued.cost_value || 0)),
+      });
+    }
 
     const insertExchangeItem = db.prepare(
       `
@@ -1360,9 +1654,12 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
 
           old_unit_price,
           new_unit_price,
-
+          old_list_unit_price,
+          new_list_unit_price,
           old_unit_cost,
           new_unit_cost,
+          old_cost_value,
+          new_cost_value,
 
           old_is_gift,
           new_is_gift,
@@ -1375,55 +1672,62 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
           ?, ?,
           ?, ?,
           ?, ?,
+          ?, ?,
+          ?, ?,
           1
         )
         `,
-    )
+    );
 
     const updateCurrentUnit = db.prepare(
       `
         UPDATE sale_promotion_units
         SET
           current_variant_id = ?,
-          current_unit_price = ?,
-          current_unit_cost = ?,
 
+          current_unit_price = ?,
+
+          current_list_unit_price = ?,
+          current_promotion_discount_value = ?,
+          current_unit_cost = ?,
+          current_cost_value = ?,
           updated_at =
             CURRENT_TIMESTAMP
 
         WHERE id = ?
           AND sale_id = ?
         `,
-    )
+    );
 
-    const afterById = new Map(afterState.map((unit) => [unit.id, unit]))
+    const afterById = new Map(afterState.map((unit) => [unit.id, unit]));
 
     for (let index = 0; index < selectedUnits.length; index += 1) {
-      const oldUnit = selectedUnits[index]
+      const oldUnit = selectedUnits[index];
 
-      const replacement = replacementMap.get(oldUnit.id)
+      const replacement = replacementMap.get(oldUnit.id);
 
       if (!replacement) {
-        throw new Error('تعذر تجهيز الصنف البديل')
+        throw new Error('تعذر تجهيز الصنف البديل');
       }
 
-      const newUnit = afterById.get(oldUnit.id)
+      const newUnit = afterById.get(oldUnit.id);
 
       if (!newUnit) {
-        throw new Error('تعذر إعادة حساب العرض')
+        throw new Error('تعذر إعادة حساب العرض');
       }
 
-      insertStockIn.run(
-        oldUnit.current_variant_id,
-        exchangeId,
-        `إرجاع صنف قديم بسبب استبدال ${exchangeCode}`,
-      )
+      const replacementCost = replacementCostByUnitId.get(oldUnit.id);
 
-      insertStockOut.run(
-        replacement.variant_id,
-        exchangeId,
-        `صرف صنف بديل بسبب استبدال ${exchangeCode}`,
-      )
+      if (!replacementCost) {
+        throw new Error('تعذر حفظ تكلفة الصنف البديل');
+      }
+
+      const replacementUnitCost = replacementCost.unitCost;
+
+      const replacementCostValue = replacementCost.costValue;
+
+      newUnit.current_unit_cost = replacementUnitCost;
+      newUnit.current_cost_value = replacementCostValue;
 
       insertExchangeItem.run(
         exchangeId,
@@ -1434,44 +1738,99 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
 
         oldUnit.current_unit_price,
         replacement.sell_price,
+        Math.max(
+          Number(oldUnit.current_unit_price || 0),
 
+          Number(
+            oldUnit.current_list_unit_price ?? oldUnit.current_unit_price ?? 0,
+          ),
+        ),
+
+        Math.max(
+          Number(replacement.sell_price || 0),
+
+          Number(replacement.list_unit_price ?? replacement.sell_price ?? 0),
+        ),
         Number(oldUnit.current_unit_cost || 0),
 
-        Number(replacement.buy_price || 0),
+        replacementUnitCost,
+        roundCost(
+          Number(oldUnit.current_cost_value ?? oldUnit.current_unit_cost ?? 0),
+        ),
 
+        replacementCostValue,
         oldUnit.current_is_gift,
         newUnit.current_is_gift,
-      )
+      );
+
+      db.prepare(
+        `UPDATE sale_exchange_items
+           SET old_exchange_discount_value = ?, new_exchange_discount_value = ?
+           WHERE exchange_id = ? AND promotion_unit_id = ?`,
+      ).run(
+        Number(oldUnit.current_exchange_discount_value || 0),
+        Number(newUnit.current_exchange_discount_value || 0),
+        exchangeId,
+        oldUnit.id,
+      );
 
       updateCurrentUnit.run(
         replacement.variant_id,
 
         replacement.sell_price,
+        Math.max(
+          Number(replacement.sell_price || 0),
 
-        Number(replacement.buy_price || 0),
-
+          Number(replacement.list_unit_price ?? replacement.sell_price ?? 0),
+        ),
+        newUnit.current_promotion_discount_value ?? null,
+        replacementUnitCost,
+        replacementCostValue,
         oldUnit.id,
         saleId,
-      )
+      );
     }
+
+    /*
+     * الـafter_state الأولي اتكتب قبل
+     * تنفيذ حركة المخزون.
+     *
+     * نحفظ الآن Cost Snapshot الفعلي
+     * للبدائل بعد حساب المتوسط.
+     */
+    db.prepare(
+      `
+      UPDATE sale_exchanges
+
+      SET after_state_json = ?
+
+      WHERE id = ?
+      `,
+    ).run(JSON.stringify(afterState), exchangeId);
 
     const updateGiftState = db.prepare(
       `
       UPDATE sale_promotion_units
       SET
         current_is_gift = ?,
+        current_exchange_discount_value = ?,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
         AND sale_id = ?
       `,
-    )
+    );
 
     for (const unit of afterState) {
-      updateGiftState.run(unit.current_is_gift, unit.id, saleId)
+      updateGiftState.run(
+        unit.current_is_gift,
+        Number(unit.current_exchange_discount_value || 0),
+        unit.id,
+        saleId,
+      );
     }
 
     if (sale.customer_id) {
-      syncCustomerTotalSpent(Number(sale.customer_id))
+      syncCustomerTotalSpent(Number(sale.customer_id));
     }
 
     if (sale.customer_id && loyaltyBalanceAdjustment !== 0) {
@@ -1490,7 +1849,7 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
 
         WHERE id = ?
         `,
-      ).run(loyaltyBalanceAdjustment, sale.customer_id)
+      ).run(loyaltyBalanceAdjustment, sale.customer_id);
     }
 
     if (sale.customer_id && loyaltyEarnedPointsAdjustment !== 0) {
@@ -1520,7 +1879,7 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         Math.abs(differenceAmount),
 
         `تعديل نقاط مكتسبة بسبب استبدال ${exchangeCode}`,
-      )
+      );
     }
 
     if (sale.customer_id && loyaltyRedeemedPointsAdjustment !== 0) {
@@ -1552,7 +1911,7 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         loyaltyRedeemedPointsAdjustment > 0
           ? `استخدام نقاط إضافية بسبب استبدال ${exchangeCode}`
           : `إرجاع نقاط مستخدمة بسبب استبدال ${exchangeCode}`,
-      )
+      );
     }
 
     return {
@@ -1574,6 +1933,10 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
       loyalty_balance_adjustment: loyaltyBalanceAdjustment,
 
       difference_amount: differenceAmount,
+      discount_type: discountType,
+      discount_input: discountInput,
+      exchange_discount_value: exchangeDiscount.appliedDiscount,
+      exchange_discount_delta: exchangeDiscount.discountDelta,
 
       amount_to_collect: cashCollectionAmount,
 
@@ -1582,23 +1945,23 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
       debt_reduction_amount: debtReductionAmount,
 
       payment_method: paymentMethod,
-      shift_id: openShift.id,
-    }
-  })
+      shift_id: openShift?.id ?? null,
+    };
+  });
 
-  return tx()
+  return tx();
 }
 
 export function getSaleExchangeCancellationAccess(
   exchangeIdInput: number,
   actorId?: number | null,
 ) {
-  const db = getDb()
+  const db = getDb();
 
-  const exchangeId = Number(exchangeIdInput)
+  const exchangeId = Number(exchangeIdInput);
 
   if (!exchangeId) {
-    throw new Error('رقم الاستبدال غير صحيح')
+    throw new Error('رقم الاستبدال غير صحيح');
   }
 
   const row = db
@@ -1607,6 +1970,7 @@ export function getSaleExchangeCancellationAccess(
       SELECT
         id,
         user_id,
+        shift_id,
 
         CASE
           WHEN
@@ -1624,8 +1988,7 @@ export function getSaleExchangeCancellationAccess(
 
           THEN 0
           ELSE 1
-        END
-          AS requires_admin_password
+        END AS requires_admin_password
 
       FROM sale_exchanges
 
@@ -1636,14 +1999,15 @@ export function getSaleExchangeCancellationAccess(
     )
     .get(Number(actorId || 0), exchangeId) as
     | {
-        id: number
-        user_id: number | null
-        requires_admin_password: number
+        id: number;
+        user_id: number | null;
+        shift_id: number | null;
+        requires_admin_password: number;
       }
-    | undefined
+    | undefined;
 
   if (!row) {
-    throw new Error('عملية الاستبدال غير موجودة')
+    throw new Error('عملية الاستبدال غير موجودة');
   }
 
   return {
@@ -1651,29 +2015,31 @@ export function getSaleExchangeCancellationAccess(
 
     user_id: row.user_id == null ? null : Number(row.user_id),
 
+    shift_id: row.shift_id == null ? null : Number(row.shift_id),
+
     requires_admin_password: Number(row.requires_admin_password || 0) === 1,
-  }
+  };
 }
 
 export function listSaleExchanges(input?: ListSaleExchangesInput) {
-  const db = getDb()
+  const db = getDb();
 
-  const search = input?.search?.trim() || ''
+  const search = input?.search?.trim() || '';
 
-  const status = input?.status || 'all'
+  const status = input?.status || 'all';
+  const paymentMethod = String(input?.payment_method || '').trim();
+  const actorId = Number(input?.actor_id || 0);
 
-  const actorId = Number(input?.actor_id || 0)
+  const limit = Math.min(Math.max(Number(input?.limit || 50), 1), 200);
 
-  const limit = Math.min(Math.max(Number(input?.limit || 50), 1), 200)
+  const offset = Math.max(Number(input?.offset || 0), 0);
 
-  const offset = Math.max(Number(input?.offset || 0), 0)
+  const where: string[] = [];
 
-  const where: string[] = []
-
-  const params: any[] = []
+  const params: any[] = [];
 
   if (search) {
-    const q = `%${search}%`
+    const q = `%${search}%`;
 
     where.push(`
       (
@@ -1706,9 +2072,9 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
           ''
         ) LIKE ?
       )
-    `)
+    `);
 
-    params.push(q, q, q, q, q, q)
+    params.push(q, q, q, q, q, q);
   }
 
   if (input?.date_from) {
@@ -1723,9 +2089,9 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
           'localtime'
         )
       ) >= ?
-    `)
+    `);
 
-    params.push(input.date_from)
+    params.push(input.date_from);
   }
 
   if (input?.date_to) {
@@ -1740,20 +2106,35 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
           'localtime'
         )
       ) <= ?
-    `)
+    `);
 
-    params.push(input.date_to)
+    params.push(input.date_to);
   }
 
   if (status === 'active') {
-    where.push(`se.cancelled_at IS NULL`)
+    where.push(`se.cancelled_at IS NULL`);
   }
 
   if (status === 'cancelled') {
-    where.push(`se.cancelled_at IS NOT NULL`)
+    where.push(`se.cancelled_at IS NOT NULL`);
   }
 
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  if (paymentMethod) {
+    const paymentAccount = resolveCashAccount(paymentMethod);
+
+    where.push(`
+      (
+        IFNULL(se.cash_collection_amount, 0) > 0
+        OR IFNULL(se.cash_refund_amount, 0) > 0
+      )
+
+      AND se.payment_method = ?
+    `);
+
+    params.push(paymentAccount);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
   const rows = db
     .prepare(
@@ -1908,7 +2289,7 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
       OFFSET ?
       `,
     )
-    .all(actorId, ...params, limit, offset) as any[]
+    .all(actorId, ...params, limit, offset) as any[];
 
   const getItems = db.prepare(
     `
@@ -1971,17 +2352,29 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
       ORDER BY
         sei.id ASC
       `,
-  )
+  );
+
+  const restrictToOwnShift = actorId > 0 && !isSaleExchangeAdmin(actorId);
+
+  const cashierShift = restrictToOwnShift
+    ? getAttributableOpenCashShift(actorId)
+    : null;
 
   const mappedRows = rows.map((row: any) => {
-    let cancelBlockReason: string | null = null
+    let cancelBlockReason: string | null = null;
 
     if (row.cancelled_at) {
-      cancelBlockReason = 'عملية الاستبدال ملغاة بالفعل'
+      cancelBlockReason = 'عملية الاستبدال ملغاة بالفعل';
     } else if (Number(row.is_latest_active || 0) !== 1) {
-      cancelBlockReason = 'يجب إلغاء آخر عملية استبدال أولًا'
+      cancelBlockReason = 'يجب إلغاء آخر عملية استبدال أولًا';
     } else if (Number(row.has_later_active_return || 0) === 1) {
-      cancelBlockReason = 'يجب إلغاء المرتجع الأحدث أولًا'
+      cancelBlockReason = 'يجب إلغاء المرتجع الأحدث أولًا';
+    } else if (
+      restrictToOwnShift &&
+      (!cashierShift || Number(row.shift_id || 0) !== Number(cashierShift.id))
+    ) {
+      cancelBlockReason =
+        'لا يمكن إلغاء الاستبدال إلا داخل نفس الشفت الذي تم فيه';
     }
 
     return {
@@ -1994,8 +2387,8 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
       cancel_block_reason: cancelBlockReason,
 
       items: getItems.all(row.id),
-    }
-  })
+    };
+  });
 
   const totalRow = db
     .prepare(
@@ -2024,8 +2417,8 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
       `,
     )
     .get(...params) as {
-    total: number
-  }
+    total: number;
+  };
 
   return {
     rows: mappedRows,
@@ -2035,26 +2428,25 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
     limit,
 
     offset,
-  }
+  };
 }
 
 export function cancelSaleExchange(input: CancelSaleExchangeInput) {
-  const db = getDb()
+  const db = getDb();
 
-  const exchangeId = Number(input.exchange_id)
+  const exchangeId = Number(input.exchange_id);
 
   if (!exchangeId) {
-    throw new Error('رقم الاستبدال غير صحيح')
+    throw new Error('رقم الاستبدال غير صحيح');
   }
 
-  const openShift = requireOperationalCashShift(
-    Number(input.actor_id || 0),
-    'لا يمكن إلغاء استبدال بدون شفت مفتوح',
-  )
+  const reason = input.reason?.trim() || 'إلغاء عملية استبدال';
 
-  const reason = input.reason?.trim() || 'إلغاء عملية استبدال'
+  const exchangeCode = `EXC-${String(exchangeId).padStart(5, '0')}`;
 
-  const exchangeCode = `EXC-${String(exchangeId).padStart(5, '0')}`
+  const actorId = Number(input.actor_id || 0);
+
+  const isAdmin = isSaleExchangeAdmin(actorId);
 
   const tx = db.transaction(() => {
     const exchange = db
@@ -2087,23 +2479,43 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
           LIMIT 1
           `,
       )
-      .get(exchangeId) as any
+      .get(exchangeId) as any;
 
     if (!exchange) {
-      throw new Error('عملية الاستبدال غير موجودة')
+      throw new Error('عملية الاستبدال غير موجودة');
     }
 
     if (exchange.cancelled_at) {
-      throw new Error('عملية الاستبدال ملغاة بالفعل')
+      throw new Error('عملية الاستبدال ملغاة بالفعل');
+    }
+
+    const exchangeShiftId = Number(exchange.shift_id || 0);
+
+    /*
+     * الكاشير لا يلغي الاستبدال
+     * إلا داخل نفس شفته.
+     *
+     * الأدمن له Override.
+     */
+    if (!isAdmin) {
+      const currentShift = getOpenCashShift();
+
+      if (
+        exchangeShiftId <= 0 ||
+        !currentShift ||
+        Number(currentShift.id) !== exchangeShiftId
+      ) {
+        throw new Error(
+          'لا يمكن إلغاء الاستبدال إلا داخل نفس الشفت الذي تم فيه',
+        );
+      }
     }
 
     if (exchange.sale_cancelled_at) {
-      throw new Error('لا يمكن إلغاء الاستبدال لأن الفاتورة الأصلية ملغاة')
+      throw new Error('لا يمكن إلغاء الاستبدال لأن الفاتورة الأصلية ملغاة');
     }
 
-    const saleId = Number(exchange.original_sale_id)
-
-    const cancelBusinessDate = getShiftBusinessDate(openShift.id)
+    const saleId = Number(exchange.original_sale_id);
 
     const latestActive = db
       .prepare(
@@ -2126,34 +2538,34 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
       )
       .get(saleId) as
       | {
-          id: number
+          id: number;
         }
-      | undefined
+      | undefined;
 
     if (Number(latestActive?.id || 0) !== exchangeId) {
-      throw new Error('يجب إلغاء آخر عملية استبدال أولًا')
+      throw new Error('يجب إلغاء آخر عملية استبدال أولًا');
     }
 
     const beforeState = parseExchangeStateJson(
       exchange.before_state_json,
 
       'الحالة قبل الاستبدال',
-    )
+    );
 
     const afterState = parseExchangeStateJson(
       exchange.after_state_json,
 
       'الحالة بعد الاستبدال',
-    )
+    );
 
     if (beforeState.length !== afterState.length) {
-      throw new Error('بيانات الاستبدال التاريخية غير متطابقة')
+      throw new Error('بيانات الاستبدال التاريخية غير متطابقة');
     }
 
-    const beforeIds = new Set(beforeState.map((unit) => unit.id))
+    const beforeIds = new Set(beforeState.map((unit) => unit.id));
 
     if (afterState.some((unit) => !beforeIds.has(unit.id))) {
-      throw new Error('بيانات الاستبدال التاريخية غير متطابقة')
+      throw new Error('بيانات الاستبدال التاريخية غير متطابقة');
     }
 
     const items = db
@@ -2170,10 +2582,10 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
           ORDER BY id ASC
           `,
       )
-      .all(exchangeId) as any[]
+      .all(exchangeId) as any[];
 
     if (items.length === 0) {
-      throw new Error('لا توجد أصناف داخل عملية الاستبدال')
+      throw new Error('لا توجد أصناف داخل عملية الاستبدال');
     }
 
     const getUnit = db.prepare(
@@ -2191,107 +2603,150 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
 
           LIMIT 1
           `,
-    )
+    );
 
-    const currentUnits = new Map<number, any>()
+    const currentUnits = new Map<number, any>();
 
     for (const expected of afterState) {
-      const current = getUnit.get(expected.id, saleId) as any
+      const current = getUnit.get(expected.id, saleId) as any;
 
       if (!current) {
-        throw new Error('تعذر العثور على حالة العرض الحالية')
+        throw new Error('تعذر العثور على حالة العرض الحالية');
       }
 
       if (Number(current.is_returned || 0) === 1) {
-        throw new Error('يجب إلغاء المرتجع الأحدث أولًا')
+        throw new Error('يجب إلغاء المرتجع الأحدث أولًا');
       }
 
       const sameVariant =
         Number(current.current_variant_id) ===
-        Number(expected.current_variant_id)
+        Number(expected.current_variant_id);
 
       const samePrice =
         Math.abs(
           Number(current.current_unit_price || 0) -
             Number(expected.current_unit_price || 0),
-        ) < 0.01
+        ) < 0.01;
+
+      const sameListPrice =
+        Math.abs(
+          Number(
+            current.current_list_unit_price ?? current.current_unit_price ?? 0,
+          ) -
+            Number(
+              expected.current_list_unit_price ??
+                expected.current_unit_price ??
+                0,
+            ),
+        ) < 0.01;
+
+      const currentPromotionDiscount =
+        current.current_promotion_discount_value === null ||
+        current.current_promotion_discount_value === undefined
+          ? null
+          : Number(current.current_promotion_discount_value);
+
+      const expectedPromotionDiscount =
+        expected.current_promotion_discount_value;
+
+      const samePromotionDiscount =
+        currentPromotionDiscount === null
+          ? expectedPromotionDiscount === null
+          : expectedPromotionDiscount !== null &&
+            Math.abs(currentPromotionDiscount - expectedPromotionDiscount) <
+              0.01;
 
       const sameGift =
         Number(current.current_is_gift || 0) ===
-        Number(expected.current_is_gift || 0)
+        Number(expected.current_is_gift || 0);
 
-      if (!sameVariant || !samePrice || !sameGift) {
+      if (
+        !sameVariant ||
+        !samePrice ||
+        !sameListPrice ||
+        !samePromotionDiscount ||
+        !sameGift
+      ) {
         throw new Error(
           'حالة العرض تغيرت بعد هذه العملية ولا يمكن إلغاؤها مباشرة',
-        )
+        );
       }
 
-      currentUnits.set(expected.id, current)
+      currentUnits.set(expected.id, current);
     }
 
-    const outgoingOld = new Map<number, number>()
+    const outgoingOld = new Map<number, number>();
 
-    const incomingNew = new Map<number, number>()
+    const incomingNew = new Map<number, number>();
 
     for (const item of items) {
-      const qty = Math.max(0, Number(item.quantity || 0))
+      const qty = Math.max(0, Number(item.quantity || 0));
 
-      const oldVariantId = Number(item.old_variant_id)
+      const oldVariantId = Number(item.old_variant_id);
 
-      const newVariantId = Number(item.new_variant_id)
+      const newVariantId = Number(item.new_variant_id);
 
       outgoingOld.set(
         oldVariantId,
 
         Number(outgoingOld.get(oldVariantId) || 0) + qty,
-      )
+      );
 
       incomingNew.set(
         newVariantId,
 
         Number(incomingNew.get(newVariantId) || 0) + qty,
-      )
+      );
     }
 
     for (const [variantId, requiredQty] of outgoingOld.entries()) {
-      const available = getCurrentStock(db, variantId)
+      const available = getCurrentStock(db, variantId);
 
-      const incoming = Number(incomingNew.get(variantId) || 0)
+      const incoming = Number(incomingNew.get(variantId) || 0);
 
       if (available + incoming < requiredQty) {
         throw new Error(
           `لا يمكن إلغاء الاستبدال لأن مخزون الصنف السابق غير كافٍ. المتاح: ${available}`,
-        )
+        );
       }
     }
 
-    const loyaltyBeforeCancellation = getSaleCurrentState(saleId)
+    const loyaltyBeforeCancellation = getSaleCurrentState(saleId);
 
     const paymentMethod = resolveCashAccount(
       exchange.payment_method || 'store_cash',
-    )
+    );
 
     const cashCollectionAmount = Math.max(
       0,
       Number(exchange.cash_collection_amount || 0),
-    )
+    );
 
     const cashRefundAmount = Math.max(
       0,
       Number(exchange.cash_refund_amount || 0),
-    )
+    );
 
     const debtReductionAmount = Math.max(
       0,
       Number(exchange.debt_reduction_amount || 0),
-    )
+    );
 
-    /*
-     * الاستبدال الأصلي حصل فيه
-     * تحصيل فرق من العميل.
-     *
-     * الإلغاء = رد نفس الفرق.
-     */
+    const financialShift =
+      cashCollectionAmount > 0 || cashRefundAmount > 0
+        ? resolveFinancialOperationShift(
+            Number(input.actor_id || 0),
+            [paymentMethod],
+            'لا يمكن إلغاء استبدال بدون شفت مفتوح',
+          )
+        : null;
+
+    const openShift = financialShift ?? getAttributableOpenCashShift(actorId);
+
+    const cancelBusinessDate = resolveFinancialBusinessDate(
+      openShift?.id ?? null,
+    );
+
     if (cashCollectionAmount > 0) {
       createCashMovement({
         type: 'sale_exchange',
@@ -2305,13 +2760,13 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
         reference_id: exchangeId,
 
         reference_type: 'sale_exchange_cancel',
-        shift_id: openShift.id,
+        shift_id: openShift?.id ?? null,
         notes: `رد تحصيل بسبب إلغاء ${exchangeCode}`,
 
         created_by: input.actor_id ?? null,
 
         business_date: cancelBusinessDate,
-      })
+      });
     }
 
     /*
@@ -2334,86 +2789,85 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
         reference_id: exchangeId,
 
         reference_type: 'sale_exchange_cancel',
-        shift_id: openShift.id,
+        shift_id: openShift?.id ?? null,
         notes: `استرداد رد فرق بسبب إلغاء ${exchangeCode}`,
 
         created_by: input.actor_id ?? null,
 
         business_date: cancelBusinessDate,
-      })
+      });
     }
 
-    const stockIn = db.prepare(
-      `
-          INSERT INTO stock_movements (
-            variant_id,
-            type,
-            quantity,
-            reference_id,
-            reference_type,
-            notes
-          )
-
-          VALUES (
-            ?,
-            'in',
-            ?,
-            ?,
-            'sale_exchange_cancel',
-            ?
-          )
-          `,
-    )
-
-    const stockOut = db.prepare(
-      `
-          INSERT INTO stock_movements (
-            variant_id,
-            type,
-            quantity,
-            reference_id,
-            reference_type,
-            notes
-          )
-
-          VALUES (
-            ?,
-            'out',
-            ?,
-            ?,
-            'sale_exchange_cancel',
-            ?
-          )
-          `,
-    )
+    /*
+     * الإلغاء يعكس الاستبدال حرفيًا:
+     *
+     * 1) البديل يرجع بنفس التكلفة
+     *    التي خرج بها.
+     *
+     * 2) الصنف القديم يخرج بنفس
+     *    التكلفة التي دخل بها أثناء
+     *    الاستبدال.
+     */
 
     for (const item of items) {
-      const qty = Math.max(0, Number(item.quantity || 0))
+      const rawNewCost = item.new_unit_cost;
 
-      stockIn.run(
-        Number(item.new_variant_id),
+      const newUnitCost =
+        rawNewCost === null || rawNewCost === undefined
+          ? getInventoryCostState(db, Number(item.new_variant_id)).average_cost
+          : Number(rawNewCost);
 
-        qty,
+      receiveStockAtCost(db, {
+        variant_id: Number(item.new_variant_id),
 
-        exchangeId,
+        quantity: Number(item.quantity || 0),
 
-        `إرجاع الصنف البديل بسبب إلغاء ${exchangeCode}`,
-      )
+        unit_cost: newUnitCost,
+        cost_value: roundCost(
+          Number(
+            item.new_cost_value ?? newUnitCost * Number(item.quantity || 0),
+          ),
+        ),
+        reference_id: exchangeId,
 
-      stockOut.run(
-        Number(item.old_variant_id),
+        reference_type: 'sale_exchange_cancel',
+        created_by: input.actor_id ?? null,
+        notes: `إرجاع الصنف البديل بسبب إلغاء ${exchangeCode}`,
+      });
+    }
 
-        qty,
+    for (const item of items) {
+      const rawOldCost = item.old_unit_cost;
 
-        exchangeId,
+      const oldUnitCost =
+        rawOldCost === null || rawOldCost === undefined
+          ? getInventoryCostState(db, Number(item.old_variant_id)).average_cost
+          : Number(rawOldCost);
 
-        `إعادة صرف الصنف السابق بسبب إلغاء ${exchangeCode}`,
-      )
+      issueStockForCostReversal(db, {
+        business_date: cancelBusinessDate,
+
+        variant_id: Number(item.old_variant_id),
+
+        quantity: Number(item.quantity || 0),
+
+        unit_cost: oldUnitCost,
+        cost_value: roundCost(
+          Number(
+            item.old_cost_value ?? oldUnitCost * Number(item.quantity || 0),
+          ),
+        ),
+        reference_id: exchangeId,
+
+        reference_type: 'sale_exchange_cancel',
+        created_by: input.actor_id ?? null,
+        notes: `إعادة صرف الصنف السابق بسبب إلغاء ${exchangeCode}`,
+      });
     }
 
     const itemByUnit = new Map<number, any>(
       items.map((item) => [Number(item.promotion_unit_id), item]),
-    )
+    );
 
     const restoreUnit = db.prepare(
       `
@@ -2424,9 +2878,11 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
             current_variant_id = ?,
 
             current_unit_price = ?,
-
+            current_list_unit_price = ?,
+            current_promotion_discount_value = ?,
+            current_exchange_discount_value = ?,
             current_unit_cost = ?,
-
+            current_cost_value = ?,
             current_is_gift = ?,
 
             updated_at =
@@ -2437,69 +2893,105 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
 
             AND sale_id = ?
           `,
-    )
+    );
 
     for (const before of beforeState) {
-      const current = currentUnits.get(before.id)
+      const current = currentUnits.get(before.id);
 
-      const exchangeItem = itemByUnit.get(before.id)
+      const exchangeItem = itemByUnit.get(before.id);
 
       const restoredCost =
         before.current_unit_cost !== null
           ? Number(before.current_unit_cost)
           : Number(
               exchangeItem?.old_unit_cost ?? current?.current_unit_cost ?? 0,
-            )
+            );
+
+      const restoredCostValue = roundCost(
+        Number(
+          before.current_cost_value ??
+            exchangeItem?.old_cost_value ??
+            restoredCost,
+        ),
+      );
 
       restoreUnit.run(
         before.current_variant_id,
 
         before.current_unit_price,
-
+        before.current_list_unit_price ?? before.current_unit_price,
+        before.current_promotion_discount_value,
+        Number(before.current_exchange_discount_value || 0),
         restoredCost,
-
+        restoredCostValue,
         before.current_is_gift,
 
         before.id,
 
         saleId,
-      )
+      );
     }
 
-    const loyaltyAfterCancellation = getSaleCurrentState(saleId)
+    /*
+     * العملية داخل Transaction.
+     * نعلّم الاستبدال ملغيًا قبل إعادة
+     * حساب الحالة المالية ونقاط الولاء،
+     * حتى يعود نصيب الخصم الأصلي.
+     */
+    db.prepare(
+      `
+        UPDATE sale_exchanges
+        SET
+          cancelled_at = CURRENT_TIMESTAMP,
+          cancelled_by = ?,
+          cancelled_shift_id = ?,
+          cancelled_outside_shift = ?,
+          cancel_reason = ?
+        WHERE id = ?
+      `,
+    ).run(
+      input.actor_id ?? null,
+      openShift?.id ?? null,
+      openShift ? 0 : 1,
+      reason,
+      exchangeId,
+    );
+
+    const loyaltyAfterCancellation = getSaleCurrentState(saleId);
 
     const beforeEarned = Number(
       loyaltyBeforeCancellation.financials.current_loyalty_points_earned || 0,
-    )
+    );
 
     const targetEarned = calculateSaleEarnedPoints(
       loyaltyAfterCancellation,
       loyaltyAfterCancellation.financials.net_grand_total,
       beforeEarned - Number(exchange.loyalty_earned_points_adjustment || 0),
-    )
+    );
 
-    const earnedAdjustment = Math.round(beforeEarned - targetEarned)
+    const earnedAdjustment = Math.round(beforeEarned - targetEarned);
 
     const redeemedAdjustment = Number(
       exchange.loyalty_redeemed_points_adjustment || 0,
-    )
+    );
 
     const reverseLoyaltyBalanceAdjustment =
-      -earnedAdjustment + redeemedAdjustment
+      -earnedAdjustment + redeemedAdjustment;
 
     if (exchange.customer_id && reverseLoyaltyBalanceAdjustment < 0) {
       const customer = db
         .prepare('SELECT points_balance FROM customers WHERE id = ? LIMIT 1')
         .get(Number(exchange.customer_id)) as
-        | { points_balance: number }
-        | undefined
+        { points_balance: number } | undefined;
 
       if (
         Number(customer?.points_balance || 0) +
           reverseLoyaltyBalanceAdjustment <
         0
       ) {
-        throw new Error('لا يمكن إلغاء الاستبدال لأن نقاطه تم استخدامها بالفعل')
+        throw new Error(
+          'لا يمكن إلغاء الاستبدال لأن نقاطه تم استخدامها بالفعل',
+        );
       }
     }
 
@@ -2509,12 +3001,12 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
           0,
           Number(exchange.remaining_amount || 0) + debtReductionAmount,
         ),
-      )
+      );
 
-      const paidAmount = Math.max(0, Number(exchange.paid || 0))
+      const paidAmount = Math.max(0, Number(exchange.paid || 0));
 
       const newStatus =
-        newRemaining <= 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid'
+        newRemaining <= 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid';
 
       db.prepare(
         `
@@ -2533,7 +3025,7 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
         newStatus,
 
         saleId,
-      )
+      );
 
       db.prepare(
         `
@@ -2555,7 +3047,7 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
         debtReductionAmount,
 
         Number(exchange.customer_id),
-      )
+      );
 
       /*
        * دي حركة داخلية أنشأها
@@ -2575,7 +3067,7 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
         saleId,
 
         `تسوية مديونية بسبب استبدال ${exchangeCode}%`,
-      )
+      );
     }
 
     if (exchange.customer_id && reverseLoyaltyBalanceAdjustment !== 0) {
@@ -2599,7 +3091,7 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
         reverseLoyaltyBalanceAdjustment,
 
         Number(exchange.customer_id),
-      )
+      );
     }
 
     if (exchange.customer_id && earnedAdjustment !== 0) {
@@ -2634,7 +3126,7 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
         Math.abs(Number(exchange.difference_amount || 0)),
 
         `عكس تعديل النقاط المكتسبة بسبب إلغاء ${exchangeCode}`,
-      )
+      );
     }
 
     if (exchange.customer_id && redeemedAdjustment !== 0) {
@@ -2669,29 +3161,11 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
         Math.abs(Number(exchange.difference_amount || 0)),
 
         `عكس تعديل النقاط المستخدمة بسبب إلغاء ${exchangeCode}`,
-      )
+      );
     }
 
-    db.prepare(
-      `
-        UPDATE sale_exchanges
-
-        SET
-          cancelled_at =
-            CURRENT_TIMESTAMP,
-
-          cancelled_by = ?,
-
-          cancelled_shift_id = ?,
-
-          cancel_reason = ?
-
-        WHERE id = ?
-        `,
-    ).run(input.actor_id ?? null, openShift.id, reason, exchangeId)
-
     if (exchange.customer_id) {
-      syncCustomerTotalSpent(Number(exchange.customer_id))
+      syncCustomerTotalSpent(Number(exchange.customer_id));
     }
 
     return {
@@ -2712,9 +3186,9 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
       loyalty_balance_reversed: reverseLoyaltyBalanceAdjustment,
 
       restored_items: items.length,
-      cancelled_shift_id: openShift.id,
-    }
-  })
+      cancelled_shift_id: openShift?.id ?? null,
+    };
+  });
 
-  return tx()
+  return tx();
 }

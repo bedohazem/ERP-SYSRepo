@@ -1,44 +1,50 @@
-import { useEffect, useState } from 'react'
-import { useAuthStore } from '../../store/auth.store'
+import { useEffect, useState } from 'react';
+import { useAuthStore } from '../../store/auth.store';
 import {
   CASH_ACCOUNT_OPTIONS,
   getPaymentMethodLabel,
-} from '../../utils/payment-method'
-import FinancialCancelModal from '../../components/FinancialCancelModal'
-import MultiSelectFilter from '../../components/MultiSelectFilter'
-import PaginationBar, { SYSTEM_PAGE_SIZE } from '../../components/PaginationBar'
+} from '../../utils/payment-method';
+import FinancialCancelModal from '../../components/FinancialCancelModal';
+import MultiSelectFilter from '../../components/MultiSelectFilter';
+import PaginationBar, {
+  SYSTEM_PAGE_SIZE,
+} from '../../components/PaginationBar';
+import { formatMoney } from '../../../shared/money';
 
 type CashSummary = {
-  total_in: number
-  total_out: number
-  balance: number
-}
+  total_in: number;
+  total_out: number;
+  balance: number;
+};
 
 type CashAccountBalance = {
-  value: string
-  label: string
-  balance: number
-}
+  value: string;
+  label: string;
+  balance: number;
+};
 
 type CashMovement = {
-  id: number
-  type: string
-  direction: 'in' | 'out'
-  amount: number
-  payment_method: string
-  notes: string
-  created_at: string
-  business_date?: string | null
-  created_by_name?: string
-  reference_id?: number | null
-  reference_type?: string | null
-  cancelled_at?: string | null
-  cancelled_by?: number | null
-  cancel_reason?: string | null
-  replacement_movement_id?: number | null
+  id: number;
+  type: string;
+  direction: 'in' | 'out';
+  amount: number;
+  payment_method: string;
+  notes: string;
+  display_notes?: string | null;
+  created_at: string;
+  business_date?: string | null;
+  created_by_name?: string;
+  reference_id?: number | null;
+  reference_type?: string | null;
+  cancelled_at?: string | null;
+  cancelled_by?: number | null;
+  cancel_reason?: string | null;
+  replacement_movement_id?: number | null;
 
-  transfer_to_account?: string | null
-}
+  is_corrected_history?: number | null;
+
+  transfer_to_account?: string | null;
+};
 
 const CASH_TYPE_FILTER_OPTIONS = [
   { value: 'sale', label: 'بيع' },
@@ -77,12 +83,12 @@ const CASH_TYPE_FILTER_OPTIONS = [
     value: 'shift_adjustment',
     label: 'تسوية شفت',
   },
-]
+];
 
 const CASH_DIRECTION_FILTER_OPTIONS = [
   { value: 'in', label: 'داخل' },
   { value: 'out', label: 'خارج' },
-]
+];
 
 const CASH_SUMMARY_ACCOUNT_OPTIONS = [
   ...CASH_ACCOUNT_OPTIONS,
@@ -90,97 +96,113 @@ const CASH_SUMMARY_ACCOUNT_OPTIONS = [
     value: 'store_safe',
     label: 'الخزنة الآمنة',
   },
-]
+];
 
 export default function CashPage() {
-  const currentUser = useAuthStore((s) => s.user)
-  const isAdmin = currentUser?.role === 'admin'
-  const [summary, setSummary] = useState<CashSummary | null>(null)
-  const [movements, setMovements] = useState<CashMovement[]>([])
-  const [movementsTotal, setMovementsTotal] = useState(0)
-  const [movementsPage, setMovementsPage] = useState(1)
+  const currentUser = useAuthStore((s) => s.user);
+  const isAdmin = currentUser?.role === 'admin';
+  const cashSummaryAccountOptions = isAdmin
+    ? CASH_SUMMARY_ACCOUNT_OPTIONS
+    : CASH_ACCOUNT_OPTIONS;
+  const [summary, setSummary] = useState<CashSummary | null>(null);
+  const [movements, setMovements] = useState<CashMovement[]>([]);
+  const [movementsTotal, setMovementsTotal] = useState(0);
+  const [movementsPage, setMovementsPage] = useState(1);
   const [cancelMovementTarget, setCancelMovementTarget] =
-    useState<CashMovement | null>(null)
+    useState<CashMovement | null>(null);
 
-  const [cancelMovementReason, setCancelMovementReason] = useState('')
+  const [cancelMovementReason, setCancelMovementReason] = useState('');
 
-  const [cancelMovementPassword, setCancelMovementPassword] = useState('')
+  const [cancelMovementPassword, setCancelMovementPassword] = useState('');
 
-  const [cancellingMovement, setCancellingMovement] = useState(false)
+  const [cancellingMovement, setCancellingMovement] = useState(false);
   const [editMovementTarget, setEditMovementTarget] =
-    useState<CashMovement | null>(null)
+    useState<CashMovement | null>(null);
 
   const [editMovementType, setEditMovementType] = useState<
     'deposit' | 'withdraw'
-  >('deposit')
+  >('deposit');
 
-  const [editMovementAmount, setEditMovementAmount] = useState('')
+  const [editMovementAmount, setEditMovementAmount] = useState('');
 
-  const [editMovementAccount, setEditMovementAccount] = useState('store_cash')
+  const [editMovementAccount, setEditMovementAccount] = useState('store_cash');
 
-  const [editTransferFrom, setEditTransferFrom] = useState('store_cash')
+  const [editTransferFrom, setEditTransferFrom] = useState('store_cash');
 
-  const [editTransferTo, setEditTransferTo] = useState('owner_cash')
+  const [editTransferTo, setEditTransferTo] = useState('owner_cash');
 
-  const [editMovementNotes, setEditMovementNotes] = useState('')
+  const [editMovementNotes, setEditMovementNotes] = useState('');
 
-  const [editMovementPassword, setEditMovementPassword] = useState('')
+  const [editMovementPassword, setEditMovementPassword] = useState('');
 
-  const [updatingMovement, setUpdatingMovement] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [updatingMovement, setUpdatingMovement] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{
-    type: 'success' | 'error'
-    text: string
-  } | null>(null)
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
-  function showMessage(type: 'success' | 'error', text: string) {
-    setMessage({ type, text })
+  function showMessage(
+    type: 'success' | 'error',
+    text: string,
+    duration = 1800,
+  ) {
+    setMessage({ type, text });
 
     setTimeout(() => {
-      setMessage(null)
-    }, 1800)
+      setMessage(null);
+    }, duration);
   }
 
   const [movementType, setMovementType] = useState<'deposit' | 'withdraw'>(
     'deposit',
-  )
-  const [amount, setAmount] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('store_cash')
-  const [drawerBalance, setDrawerBalance] = useState(0)
+  );
+  const [amount, setAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('store_cash');
+  const [drawerBalance, setDrawerBalance] = useState(0);
   const [accountBalances, setAccountBalances] = useState<CashAccountBalance[]>(
     [],
-  )
-  const [totalCapital, setTotalCapital] = useState(0)
-  const [notes, setNotes] = useState('')
+  );
+  const [totalAccountBalance, setTotalAccountBalance] = useState(0);
+  const [notes, setNotes] = useState('');
 
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [filterTypes, setFilterTypes] = useState<string[]>([])
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [filterTypes, setFilterTypes] = useState<string[]>([]);
 
-  const [filterDirections, setFilterDirections] = useState<string[]>([])
+  const [filterDirections, setFilterDirections] = useState<string[]>([]);
 
-  const [filterPaymentMethods, setFilterPaymentMethods] = useState<string[]>([])
-  const [search, setSearch] = useState('')
-  const [manualModalOpen, setManualModalOpen] = useState(false)
+  const [filterPaymentMethods, setFilterPaymentMethods] = useState<string[]>(
+    [],
+  );
+  const [search, setSearch] = useState('');
 
-  const [transferModalOpen, setTransferModalOpen] = useState(false)
-  const [transferFromAccount, setTransferFromAccount] = useState('store_cash')
-  const [transferToAccount, setTransferToAccount] = useState('owner_cash')
-  const [transferAmount, setTransferAmount] = useState('')
-  const [transferNotes, setTransferNotes] = useState('')
-  const [transferring, setTransferring] = useState(false)
+  const [showCorrectedMovements, setShowCorrectedMovements] = useState(false);
+
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [transferFromAccount, setTransferFromAccount] = useState('store_cash');
+  const [transferToAccount, setTransferToAccount] = useState('owner_cash');
+  const [transferAmount, setTransferAmount] = useState('');
+  const [transferNotes, setTransferNotes] = useState('');
+  const [transferring, setTransferring] = useState(false);
 
   function canManageCashMovement(item: CashMovement) {
+    if (!isAdmin) {
+      return false;
+    }
+
     if (item.cancelled_at || Number(item.replacement_movement_id || 0) > 0) {
-      return false
+      return false;
     }
 
     if (
       item.reference_type === 'manual' &&
       (item.type === 'deposit' || item.type === 'withdraw')
     ) {
-      return true
+      return true;
     }
 
     if (
@@ -188,15 +210,18 @@ export default function CashPage() {
       item.reference_type === 'cash_transfer' &&
       item.direction === 'out'
     ) {
-      return true
+      return true;
     }
 
-    return false
+    return false;
   }
 
-  async function loadData(page = movementsPage) {
-    setLoading(true)
-    const safePage = Math.max(1, Number(page || 1))
+  async function loadData(
+    page = movementsPage,
+    includeCorrected = showCorrectedMovements,
+  ) {
+    setLoading(true);
+    const safePage = Math.max(1, Number(page || 1));
     const filters = {
       date_from: dateFrom || undefined,
       date_to: dateTo || undefined,
@@ -207,84 +232,90 @@ export default function CashPage() {
       payment_methods:
         filterPaymentMethods.length > 0 ? filterPaymentMethods : undefined,
       search: search || undefined,
-    }
+    };
 
     const movementFilters = {
       ...filters,
+
+      include_corrected: includeCorrected,
+
       limit: SYSTEM_PAGE_SIZE,
+
       offset: (safePage - 1) * SYSTEM_PAGE_SIZE,
-    }
-
+    };
     try {
-      const summaryData = await window.api.getCashSummary(filters)
-      const movementsData = await window.api.getCashMovements(movementFilters)
-      const drawerSummary = await window.api.getCashSummary({
-        payment_method: 'store_cash',
-      })
-
-      const accountSummaryRows = await Promise.all(
-        CASH_SUMMARY_ACCOUNT_OPTIONS.map(async (option) => {
+      const accountSummariesPromise = Promise.all(
+        cashSummaryAccountOptions.map(async (option) => {
           const accountSummary = await window.api.getCashSummary({
             payment_method: option.value,
-          })
+          });
 
           return {
             value: option.value,
             label: option.label,
             balance: Number(accountSummary?.balance || 0),
-          }
+          };
         }),
-      )
+      );
 
-      const capital = accountSummaryRows.reduce(
+      const [summaryData, movementsData, accountSummaryRows] =
+        await Promise.all([
+          window.api.getCashSummary(filters),
+          window.api.getCashMovements(movementFilters),
+          accountSummariesPromise,
+        ]);
+
+      const totalBalance = accountSummaryRows.reduce(
         (sum, account) => sum + Number(account.balance || 0),
         0,
-      )
+      );
 
-      setDrawerBalance(Number(drawerSummary?.balance || 0))
-      setAccountBalances(accountSummaryRows)
-      setTotalCapital(capital)
+      const drawerAccount = accountSummaryRows.find(
+        (account) => account.value === 'store_cash',
+      );
 
-      setSummary(summaryData)
-      setMovements(Array.isArray(movementsData.rows) ? movementsData.rows : [])
+      setDrawerBalance(Number(drawerAccount?.balance || 0));
+      setAccountBalances(accountSummaryRows);
+      setTotalAccountBalance(totalBalance);
 
-      setMovementsTotal(Number(movementsData.total || 0))
-      setMovementsPage(safePage)
+      setSummary(summaryData);
+      setMovements(Array.isArray(movementsData.rows) ? movementsData.rows : []);
+      setMovementsTotal(Number(movementsData.total || 0));
+      setMovementsPage(safePage);
     } catch (error) {
-      console.error(error)
-      showMessage('error', 'حدث خطأ أثناء تحميل بيانات الخزنة')
+      console.error(error);
+      showMessage('error', 'حدث خطأ أثناء تحميل بيانات الخزنة');
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
   async function saveCashMovement() {
-    const parsedAmount = Number(amount)
+    const parsedAmount = Number(amount);
 
     if (!parsedAmount || parsedAmount <= 0) {
-      showMessage('error', 'اكتب مبلغ صحيح')
-      return
+      showMessage('error', 'اكتب مبلغ صحيح');
+      return;
     }
 
-    const direction = movementType === 'deposit' ? 'in' : 'out'
+    const direction = movementType === 'deposit' ? 'in' : 'out';
 
     if (direction === 'out') {
       const selectedAccountBalance = Number(
         accountBalances.find((account) => account.value === paymentMethod)
           ?.balance || 0,
-      )
+      );
 
       if (parsedAmount > selectedAccountBalance) {
         showMessage(
           'error',
           `رصيد ${getPaymentMethodLabel(paymentMethod)} غير كافٍ. الرصيد الحالي ${money(selectedAccountBalance)}`,
-        )
-        return
+        );
+        return;
       }
     }
 
-    setSaving(true)
-    setManualModalOpen(false)
+    setSaving(true);
 
     try {
       await window.api.createCashMovement({
@@ -297,52 +328,58 @@ export default function CashPage() {
         notes:
           notes.trim() ||
           (movementType === 'deposit' ? 'إيداع يدوي' : 'سحب يدوي'),
-        created_by: currentUser?.id ?? null,
-      })
+      });
 
-      setMovementType('deposit')
-      setAmount('')
-      setPaymentMethod('store_cash')
-      setNotes('')
+      setManualModalOpen(false);
+      setMovementType('deposit');
+      setAmount('');
+      setPaymentMethod('store_cash');
+      setNotes('');
 
-      showMessage('success', 'تم حفظ حركة الخزنة بنجاح')
-      await loadData(movementsPage)
+      showMessage('success', 'تم حفظ حركة الخزنة بنجاح');
+      await loadData(movementsPage);
     } catch (error) {
-      console.error(error)
-      showMessage('error', 'حدث خطأ أثناء حفظ حركة الخزنة')
+      console.error(error);
+
+      showMessage(
+        'error',
+        error instanceof Error && error.message
+          ? error.message
+          : 'حدث خطأ أثناء حفظ حركة الخزنة. لم يتم تطبيق أي تغييرات.',
+        4500,
+      );
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
   }
 
   async function saveCashTransfer() {
-    const parsedAmount = Number(transferAmount || 0)
+    const parsedAmount = Number(transferAmount || 0);
 
     if (!parsedAmount || parsedAmount <= 0) {
-      showMessage('error', 'اكتب مبلغ صحيح للتحويل')
-      return
+      showMessage('error', 'اكتب مبلغ صحيح للتحويل');
+      return;
     }
 
     if (transferFromAccount === transferToAccount) {
-      showMessage('error', 'لا يمكن التحويل لنفس الحساب')
-      return
+      showMessage('error', 'لا يمكن التحويل لنفس الحساب');
+      return;
     }
 
     const fromBalance = Number(
       accountBalances.find((account) => account.value === transferFromAccount)
         ?.balance || 0,
-    )
+    );
 
     if (parsedAmount > fromBalance) {
       showMessage(
         'error',
         `رصيد ${getPaymentMethodLabel(transferFromAccount)} غير كافٍ. الرصيد الحالي ${money(fromBalance)}`,
-      )
-      return
+      );
+      return;
     }
 
-    setTransferring(true)
-    setTransferModalOpen(false)
+    setTransferring(true);
 
     try {
       await window.api.createCashTransfer({
@@ -352,122 +389,136 @@ export default function CashPage() {
         notes:
           transferNotes.trim() ||
           `تحويل من ${getPaymentMethodLabel(transferFromAccount)} إلى ${getPaymentMethodLabel(transferToAccount)}`,
-        created_by: currentUser?.id ?? null,
-      })
+      });
+      setTransferModalOpen(false);
+      setTransferFromAccount('store_cash');
+      setTransferToAccount('owner_cash');
+      setTransferAmount('');
+      setTransferNotes('');
 
-      setTransferFromAccount('store_cash')
-      setTransferToAccount('owner_cash')
-      setTransferAmount('')
-      setTransferNotes('')
-
-      showMessage('success', 'تم تحويل المبلغ بين الحسابات بنجاح')
-      await loadData(movementsPage)
+      showMessage('success', 'تم تحويل المبلغ بين الحسابات بنجاح');
+      await loadData(movementsPage);
     } catch (error) {
-      console.error(error)
+      console.error(error);
       showMessage(
         'error',
+
         error instanceof Error && error.message
           ? error.message
-          : 'حدث خطأ أثناء تحويل المبلغ',
-      )
+          : 'حدث خطأ أثناء تحويل المبلغ. لم يتم تطبيق أي تغييرات.',
+
+        4500,
+      );
     } finally {
-      setTransferring(false)
+      setTransferring(false);
     }
   }
 
   async function confirmCancelCashMovement() {
-    if (!cancelMovementTarget || cancellingMovement) return
+    if (!cancelMovementTarget || cancellingMovement) return;
 
-    setCancellingMovement(true)
+    setCancellingMovement(true);
 
     try {
       const result = await window.api.cancelCashMovement({
         id: cancelMovementTarget.id,
         reason: cancelMovementReason.trim() || 'إلغاء حركة خزنة',
-        actor_id: currentUser?.id ?? null,
         admin_password: cancelMovementPassword,
-      })
+      });
 
       if (!result?.success) {
-        showMessage('error', result?.message || 'تعذر إلغاء حركة الخزنة')
-        return
+        showMessage(
+          'error',
+
+          result?.message || 'تعذر إلغاء حركة الخزنة. لم يتم تطبيق أي تغييرات.',
+
+          4500,
+        );
+        return;
       }
 
-      setCancelMovementTarget(null)
-      setCancelMovementReason('')
-      setCancelMovementPassword('')
+      setCancelMovementTarget(null);
+      setCancelMovementReason('');
+      setCancelMovementPassword('');
 
-      showMessage('success', 'تم إلغاء حركة الخزنة')
+      showMessage('success', 'تم إلغاء حركة الخزنة');
 
-      await loadData(movementsPage)
+      await loadData(movementsPage);
     } catch (error: any) {
-      showMessage('error', error?.message || 'حدث خطأ أثناء إلغاء حركة الخزنة')
+      showMessage(
+        'error',
+
+        error?.message ||
+          'حدث خطأ أثناء إلغاء حركة الخزنة. لم يتم تطبيق أي تغييرات.',
+
+        4500,
+      );
     } finally {
-      setCancellingMovement(false)
+      setCancellingMovement(false);
     }
   }
 
   function openEditCashMovement(item: CashMovement) {
-    setEditMovementTarget(item)
+    setEditMovementTarget(item);
 
-    setEditMovementAmount(String(Number(item.amount || 0)))
+    setEditMovementAmount(String(Number(item.amount || 0)));
 
-    setEditMovementNotes(item.notes || '')
+    setEditMovementNotes(item.notes || '');
 
-    setEditMovementPassword('')
+    setEditMovementPassword('');
 
     if (item.type === 'transfer') {
-      setEditTransferFrom(item.payment_method || 'store_cash')
+      setEditTransferFrom(item.payment_method || 'store_cash');
 
-      setEditTransferTo(item.transfer_to_account || 'owner_cash')
+      setEditTransferTo(item.transfer_to_account || 'owner_cash');
 
-      return
+      return;
     }
 
-    setEditMovementType(item.type === 'withdraw' ? 'withdraw' : 'deposit')
+    setEditMovementType(item.type === 'withdraw' ? 'withdraw' : 'deposit');
 
-    setEditMovementAccount(item.payment_method || 'store_cash')
+    setEditMovementAccount(item.payment_method || 'store_cash');
   }
 
   function closeEditCashMovement() {
-    if (updatingMovement) return
+    if (updatingMovement) return;
 
-    setEditMovementTarget(null)
-    setEditMovementAmount('')
-    setEditMovementNotes('')
-    setEditMovementPassword('')
+    setEditMovementTarget(null);
+    setEditMovementAmount('');
+    setEditMovementNotes('');
+    setEditMovementPassword('');
   }
 
   async function confirmUpdateCashMovement() {
     if (!editMovementTarget || updatingMovement) {
-      return
+      return;
     }
 
-    const amount = Number(editMovementAmount || 0)
+    const amount = Number(editMovementAmount || 0);
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      showMessage('error', 'اكتب مبلغ صحيح')
+      showMessage('error', 'اكتب مبلغ صحيح');
 
-      return
+      return;
     }
 
     if (!editMovementPassword.trim()) {
-      showMessage('error', 'اكتب كلمة مرور المدير')
+      showMessage('error', 'اكتب كلمة مرور المدير');
 
-      return
+      return;
     }
 
     const isTransfer =
       editMovementTarget.type === 'transfer' &&
-      editMovementTarget.reference_type === 'cash_transfer'
+      editMovementTarget.reference_type === 'cash_transfer';
 
     if (isTransfer && editTransferFrom === editTransferTo) {
-      showMessage('error', 'لا يمكن التحويل لنفس الحساب')
+      showMessage('error', 'لا يمكن التحويل لنفس الحساب');
 
-      return
+      return;
     }
 
-    setUpdatingMovement(true)
+    setUpdatingMovement(true);
 
     try {
       const result = await window.api.updateCashMovement({
@@ -488,127 +539,138 @@ export default function CashPage() {
             }),
 
         notes: editMovementNotes.trim() || null,
-
-        actor_id: currentUser?.id ?? null,
-
         admin_password: editMovementPassword,
-      })
+      });
 
       if (!result.success) {
-        showMessage('error', result.message || 'تعذر تعديل حركة الخزنة')
+        showMessage(
+          'error',
 
-        return
+          result.message || 'تعذر تعديل حركة الخزنة. لم يتم تطبيق أي تغييرات.',
+
+          4500,
+        );
+
+        return;
       }
 
-      closeEditCashMovement()
+      closeEditCashMovement();
 
       showMessage(
         'success',
         isTransfer ? 'تم تعديل التحويل' : 'تم تعديل حركة الخزنة',
-      )
+      );
 
-      await loadData(movementsPage)
+      await loadData(movementsPage);
     } catch (error) {
       showMessage(
         'error',
-        error instanceof Error ? error.message : 'تعذر تعديل حركة الخزنة',
-      )
+
+        error instanceof Error
+          ? error.message
+          : 'تعذر تعديل حركة الخزنة. لم يتم تطبيق أي تغييرات.',
+
+        4500,
+      );
     } finally {
-      setUpdatingMovement(false)
+      setUpdatingMovement(false);
     }
   }
 
-  // function openWithdrawSelectedAccountBalance() {
-  //   if (filterPaymentMethods.length === 0) {
-  //     showMessage('error', 'اختار حساب مالي واحد عشان تسحب رصيده')
-
-  //     return
-  //   }
-
-  //   if (filterPaymentMethods.length > 1) {
-  //     showMessage('error', 'اختار حساب مالي واحد فقط عشان تسحب رصيده')
-
-  //     return
-  //   }
-
-  //   const selectedPaymentMethod = filterPaymentMethods[0]
-
-  //   const selectedAccount = accountBalances.find(
-  //     (account) => account.value === selectedPaymentMethod,
-  //   )
-
-  //   const balance = Number(selectedAccount?.balance || 0)
-
-  //   if (balance <= 0) {
-  //     showMessage(
-  //       'error',
-  //       `لا يوجد رصيد متاح في ${
-  //         selectedAccount?.label || getPaymentMethodLabel(selectedPaymentMethod)
-  //       }`,
-  //     )
-
-  //     return
-  //   }
-
-  //   setMovementType('withdraw')
-  //   setPaymentMethod(selectedPaymentMethod)
-  //   setAmount(balance.toFixed(2))
-
-  //   setNotes(
-  //     `سحب رصيد ${
-  //       selectedAccount?.label || getPaymentMethodLabel(selectedPaymentMethod)
-  //     }`,
-  //   )
-
-  //   setManualModalOpen(true)
-  // }
-
   function handleCreateMovement() {
-    void saveCashMovement()
+    void saveCashMovement();
   }
 
   useEffect(() => {
-    void loadData(1)
-  }, [])
+    setMovementsPage(1);
+  }, [
+    dateFrom,
+    dateTo,
+    filterTypes,
+    filterDirections,
+    filterPaymentMethods,
+    search,
+    showCorrectedMovements,
+  ]);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      void loadData(movementsPage, showCorrectedMovements);
+    }, 200);
+
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [
+    movementsPage,
+    dateFrom,
+    dateTo,
+    filterTypes,
+    filterDirections,
+    filterPaymentMethods,
+    search,
+    showCorrectedMovements,
+  ]);
+
+  useEffect(() => {
+    function handleCashShiftChanged() {
+      void loadData(movementsPage, showCorrectedMovements);
+    }
+
+    window.addEventListener('cash-shift-changed', handleCashShiftChanged);
+
+    return () => {
+      window.removeEventListener('cash-shift-changed', handleCashShiftChanged);
+    };
+  }, [
+    movementsPage,
+    showCorrectedMovements,
+    dateFrom,
+    dateTo,
+    filterTypes,
+    filterDirections,
+    filterPaymentMethods,
+    search,
+  ]);
 
   function getTypeLabel(type: string) {
     switch (type) {
       case 'sale':
-        return 'بيع'
+        return 'بيع';
       case 'sale_return':
-        return 'مرتجع بيع'
+        return 'مرتجع بيع';
       case 'sale_exchange':
-        return 'استبدال بيع'
+        return 'استبدال بيع';
       case 'customer_payment':
-        return 'دفعة عميل'
+        return 'دفعة عميل';
       case 'supplier_payment':
-        return 'دفعة مورد'
+        return 'دفعة مورد';
       case 'expense':
-        return 'مصروف'
+        return 'مصروف';
       case 'withdraw':
-        return 'سحب'
+        return 'سحب';
       case 'deposit':
-        return 'إيداع'
+        return 'إيداع';
       case 'liability_payment':
-        return 'دفعة التزام'
+        return 'دفعة التزام';
       case 'transfer':
-        return 'تحويل داخلي'
+        return 'تحويل داخلي';
       case 'purchase_return':
-        return 'مرتجع شراء'
+        return 'مرتجع شراء';
       case 'shift_adjustment':
-        return 'تسوية شفت'
+        return 'تسوية شفت';
 
       default:
-        return type
+        return type;
     }
   }
 
   function formatDate(value?: string) {
-    if (!value) return '—'
+    if (!value) return '—';
 
     try {
-      const raw = String(value)
-      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z'
+      const raw = String(value);
+      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
 
       return new Date(normalized).toLocaleString('ar-EG', {
         year: 'numeric',
@@ -616,33 +678,33 @@ export default function CashPage() {
         day: '2-digit',
         hour: '2-digit',
         minute: '2-digit',
-      })
+      });
     } catch {
-      return value
+      return value;
     }
   }
 
   function money(value: unknown) {
-    return `${Number(value || 0).toFixed(2)} ج.م`
+    return formatMoney(value);
   }
 
   function getLocalDateKey(date: Date) {
-    const year = date.getFullYear()
+    const year = date.getFullYear();
 
-    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const month = String(date.getMonth() + 1).padStart(2, '0');
 
-    const day = String(date.getDate()).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0');
 
-    return `${year}-${month}-${day}`
+    return `${year}-${month}-${day}`;
   }
 
   async function getAllCashMovementsForPrint() {
-    const batchSize = 200
+    const batchSize = 200;
 
     const baseFilters = {
       date_from: dateFrom || undefined,
       date_to: dateTo || undefined,
-
+      include_corrected: showCorrectedMovements,
       types: filterTypes.length > 0 ? filterTypes : undefined,
 
       directions: filterDirections.length > 0 ? filterDirections : undefined,
@@ -651,51 +713,46 @@ export default function CashPage() {
         filterPaymentMethods.length > 0 ? filterPaymentMethods : undefined,
 
       search: search || undefined,
-    }
+    };
 
     const firstResult = await window.api.getCashMovements({
       ...baseFilters,
       limit: batchSize,
       offset: 0,
-    })
+    });
 
     const allMovements: CashMovement[] = Array.isArray(firstResult.rows)
       ? [...firstResult.rows]
-      : []
+      : [];
 
-    const total = Number(firstResult.total || 0)
+    const total = Number(firstResult.total || 0);
 
     for (let offset = batchSize; offset < total; offset += batchSize) {
       const result = await window.api.getCashMovements({
         ...baseFilters,
         limit: batchSize,
         offset,
-      })
+      });
 
       if (Array.isArray(result.rows)) {
-        allMovements.push(...result.rows)
+        allMovements.push(...result.rows);
       }
     }
 
-    return allMovements.filter((item) => !item.cancelled_at)
+    return showCorrectedMovements
+      ? allMovements
+      : allMovements.filter((item) => !item.cancelled_at);
   }
 
   async function printCashReport() {
-    let printMovements: CashMovement[] = []
+    let printMovements: CashMovement[] = [];
 
     try {
-      printMovements = await getAllCashMovementsForPrint()
+      printMovements = await getAllCashMovementsForPrint();
     } catch (error) {
-      console.error('Failed to load cash movements for print:', error)
-      showMessage('error', 'حدث خطأ أثناء تجهيز كشف الخزنة للطباعة')
-      return
-    }
-
-    const printWindow = window.open('', '_blank', 'width=1100,height=800')
-
-    if (!printWindow) {
-      showMessage('error', 'تعذر فتح نافذة الطباعة')
-      return
+      console.error('Failed to load cash movements for print:', error);
+      showMessage('error', 'حدث خطأ أثناء تجهيز كشف الخزنة للطباعة');
+      return;
     }
 
     const filtersText = [
@@ -719,7 +776,7 @@ export default function CashPage() {
             .join('، ')}`
         : null,
       search.trim() ? `بحث: ${search.trim()}` : null,
-    ].filter(Boolean)
+    ].filter(Boolean);
 
     const accountCardsHtml = accountBalances
       .map(
@@ -732,7 +789,7 @@ export default function CashPage() {
           </div>
         `,
       )
-      .join('')
+      .join('');
 
     const rowsHtml = printMovements
       .map(
@@ -746,13 +803,13 @@ export default function CashPage() {
               ${money(item.amount)}
             </td>
             <td>${getPaymentMethodLabel(item.payment_method)}</td>
-            <td>${escapeHtml(item.notes || '—')}</td>
+            <td>${escapeHtml(item.display_notes || item.notes || '—')}</td>
             <td>${escapeHtml(item.created_by_name || '—')}</td>
             <td>${formatDate(item.created_at)}</td>
           </tr>
         `,
       )
-      .join('')
+      .join('');
 
     const html = `
       <!doctype html>
@@ -912,8 +969,8 @@ export default function CashPage() {
 
           <div class="summary">
             <div class="card">
-              <div class="card-title">رأس المال الإجمالي</div>
-              <div class="card-value">${money(totalCapital)}</div>
+              <div class="card-title">إجمالي أرصدة الحسابات</div>
+              <div class="card-value">${money(totalAccountBalance)}</div>
             </div>
 
             ${accountCardsHtml}
@@ -974,23 +1031,38 @@ export default function CashPage() {
             <div>صفحة الخزنة</div>
           </div>
 
-          <script>
-            window.onload = function () {
-              window.focus();
-              window.print();
-            };
-          </script>
         </body>
       </html>
-    `
+    `;
 
-    printWindow.document.open()
-    printWindow.document.write(html)
-    printWindow.document.close()
+    try {
+      const result = await window.api.printHtmlWithDialog({
+        html,
+        previewWidth: 1100,
+        previewHeight: 800,
+      });
+
+      if (!result.ok && !result.canceled) {
+        showMessage('error', result.message || 'تعذر فتح نافذة الطباعة');
+      }
+    } catch (error) {
+      console.error('Failed to print cash report:', error);
+      showMessage('error', 'تعذر فتح نافذة الطباعة');
+    }
   }
+
+  const hasCashFilters =
+    Boolean(dateFrom) ||
+    Boolean(dateTo) ||
+    filterTypes.length > 0 ||
+    filterDirections.length > 0 ||
+    filterPaymentMethods.length > 0 ||
+    Boolean(search.trim()) ||
+    showCorrectedMovements;
 
   return (
     <div
+      className="cash-responsive-page"
       style={{
         display: 'grid',
         gap: '12px',
@@ -1011,6 +1083,13 @@ export default function CashPage() {
             width: 0;
             height: 0;
             display: none;
+          }
+
+          .cash-reversed-row td {
+            opacity: 0.62;
+            text-decoration-line: line-through;
+            text-decoration-thickness: 1px;
+            text-decoration-color: rgba(203, 213, 225, 0.55);
           }
         `}
       </style>
@@ -1040,6 +1119,7 @@ export default function CashPage() {
       )}
 
       <div
+        className="cash-account-balances"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
@@ -1048,8 +1128,8 @@ export default function CashPage() {
         }}
       >
         <SummaryCard
-          title="رأس المال الإجمالي"
-          value={money(totalCapital)}
+          title="إجمالي أرصدة الحسابات"
+          value={money(totalAccountBalance)}
           color="#facc15"
           border="rgba(250,204,21,0.35)"
         />
@@ -1070,6 +1150,7 @@ export default function CashPage() {
       </div>
 
       <div
+        className="cash-summary-toolbar"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -1079,6 +1160,7 @@ export default function CashPage() {
         }}
       >
         <div
+          className="cash-filter-summary"
           style={{
             display: 'flex',
             gap: '8px',
@@ -1111,6 +1193,7 @@ export default function CashPage() {
         </div>
 
         <div
+          className="cash-toolbar-actions"
           style={{
             display: 'flex',
             gap: '8px',
@@ -1154,7 +1237,7 @@ export default function CashPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card cash-filter-card"
         style={{
           padding: '8px 10px',
           borderRadius: '14px',
@@ -1214,7 +1297,7 @@ export default function CashPage() {
         <MultiSelectFilter
           label="الحساب"
           allLabel="كل الحسابات"
-          options={CASH_ACCOUNT_OPTIONS}
+          options={cashSummaryAccountOptions}
           selected={filterPaymentMethods}
           onChange={setFilterPaymentMethods}
           controlStyle={{
@@ -1232,38 +1315,68 @@ export default function CashPage() {
           />
         </Field>
 
-        <div style={{ display: 'flex', gap: '6px' }}>
-          <button
-            type="button"
-            onClick={() => {
-              setMovementsPage(1)
-              void loadData(1)
-            }}
-            style={{ ...primaryButtonStyle, height: '36px', padding: '0 12px' }}
-          >
-            فلتر
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setDateFrom('')
-              setDateTo('')
-              setFilterTypes([])
-              setFilterDirections([])
-              setFilterPaymentMethods([])
-              setSearch('')
-              setMovementsPage(1)
-              setTimeout(() => void loadData(1), 0)
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            height: '36px',
+            padding: '0 10px',
+            borderRadius: '10px',
+            border: '1px solid rgba(148,163,184,0.24)',
+            background: showCorrectedMovements
+              ? 'rgba(96,165,250,0.12)'
+              : 'rgba(255,255,255,0.03)',
+            color: '#cbd5e1',
+            fontSize: '12px',
+            fontWeight: 800,
+            cursor: 'pointer',
+            userSelect: 'none',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={showCorrectedMovements}
+            onChange={(e) => {
+              setShowCorrectedMovements(e.target.checked);
             }}
             style={{
-              ...secondaryButtonStyle,
-              height: '36px',
-              padding: '0 12px',
+              width: '16px',
+              height: '16px',
+              cursor: 'pointer',
             }}
-          >
-            مسح
-          </button>
+          />
+
+          <span>إظهار الحركات المصححة</span>
+        </label>
+
+        <div
+          className="cash-filter-actions"
+          style={{ display: 'flex', gap: '6px' }}
+        >
+          {hasCashFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setDateFrom('');
+                setDateTo('');
+                setFilterTypes([]);
+                setFilterDirections([]);
+                setFilterPaymentMethods([]);
+                setSearch('');
+                setShowCorrectedMovements(false);
+                setMovementsPage(1);
+              }}
+              style={{
+                ...secondaryButtonStyle,
+                height: '36px',
+                padding: '0 12px',
+              }}
+            >
+              مسح الفلتر
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void printCashReport()}
@@ -1285,7 +1398,7 @@ export default function CashPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card cash-movements-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
@@ -1293,7 +1406,7 @@ export default function CashPage() {
           minHeight: 0,
           overflow: 'hidden',
           display: 'grid',
-          gridTemplateRows: 'auto auto minmax(0, 1fr)',
+          gridTemplateRows: 'auto minmax(0, 1fr) auto',
         }}
       >
         <div style={{ marginBottom: '16px' }}>
@@ -1310,15 +1423,6 @@ export default function CashPage() {
           </p>
         </div>
 
-        <PaginationBar
-          page={movementsPage}
-          totalItems={movementsTotal}
-          loading={loading}
-          onPageChange={(page) => {
-            void loadData(page)
-          }}
-        />
-
         <div
           className="cash-body-scroll"
           style={{
@@ -1328,24 +1432,43 @@ export default function CashPage() {
           }}
         >
           <table
+            className="cash-responsive-table"
             style={{
               width: '100%',
-              minWidth: '1150px',
+              minWidth: 0,
               borderCollapse: 'collapse',
               direction: 'rtl',
             }}
           >
             <thead>
               <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                <th style={thStyle}>النوع</th>
-                <th style={thStyle}>الحركة</th>
-                <th style={thStyle}>المبلغ</th>
-                <th style={thStyle}>الحساب المالي</th>
-                <th style={thStyle}>ملاحظات</th>
-                <th style={thStyle}>المستخدم</th>
-                <th style={thStyle}>التاريخ</th>
-                <th style={thStyle}>الحالة</th>
-                <th style={thStyle}>إجراءات</th>
+                <th data-column="type" style={thStyle}>
+                  النوع
+                </th>
+                <th data-column="direction" style={thStyle}>
+                  الحركة
+                </th>
+                <th data-column="amount" style={thStyle}>
+                  المبلغ
+                </th>
+                <th data-column="account" style={thStyle}>
+                  الحساب المالي
+                </th>
+                <th data-column="notes" style={thStyle}>
+                  ملاحظات
+                </th>
+                <th data-column="user" style={thStyle}>
+                  المستخدم
+                </th>
+                <th data-column="date" style={thStyle}>
+                  التاريخ
+                </th>
+                <th data-column="status" style={thStyle}>
+                  الحالة
+                </th>
+                <th data-column="actions" style={thStyle}>
+                  إجراءات
+                </th>
               </tr>
             </thead>
 
@@ -1362,22 +1485,29 @@ export default function CashPage() {
                 movements.map((item) => (
                   <tr
                     key={item.id}
+                    className={
+                      Number(item.is_corrected_history || 0) === 1
+                        ? 'cash-reversed-row'
+                        : undefined
+                    }
                     style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                   >
                     <td
+                      data-column="type"
+                      data-label="النوع"
                       style={{
                         ...tdStyle,
                         fontWeight: 800,
-                        opacity: item.cancelled_at ? 0.55 : 1,
-                        textDecoration: item.cancelled_at
-                          ? 'line-through'
-                          : 'none',
                       }}
                     >
                       {getTypeLabel(item.type)}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="direction"
+                      data-label="الحركة"
+                      style={tdStyle}
+                    >
                       <span
                         style={{
                           display: 'inline-flex',
@@ -1403,6 +1533,8 @@ export default function CashPage() {
                     </td>
 
                     <td
+                      data-column="amount"
+                      data-label="المبلغ"
                       style={{
                         ...tdStyle,
                         fontWeight: 900,
@@ -1412,15 +1544,39 @@ export default function CashPage() {
                       {money(item.amount)}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="account"
+                      data-label="الحساب المالي"
+                      style={tdStyle}
+                    >
                       {getPaymentMethodLabel(item.payment_method)}
                     </td>
-                    <td style={tdStyle}>{item.notes || '—'}</td>
-                    <td style={tdStyle}>{item.created_by_name || '—'}</td>
-                    <td style={{ ...tdStyle, color: '#94a3b8' }}>
+                    <td
+                      data-column="notes"
+                      data-label="ملاحظات"
+                      style={tdStyle}
+                    >
+                      {item.display_notes || item.notes || '—'}
+                    </td>
+                    <td
+                      data-column="user"
+                      data-label="المستخدم"
+                      style={tdStyle}
+                    >
+                      {item.created_by_name || '—'}
+                    </td>
+                    <td
+                      data-column="date"
+                      data-label="التاريخ"
+                      style={{ ...tdStyle, color: '#94a3b8' }}
+                    >
                       {formatDate(item.created_at)}
                     </td>
-                    <td style={tdStyle}>
+                    <td
+                      data-column="status"
+                      data-label="الحالة"
+                      style={tdStyle}
+                    >
                       {item.cancelled_at ? (
                         <div style={{ display: 'grid', gap: '4px' }}>
                           <strong
@@ -1456,7 +1612,11 @@ export default function CashPage() {
                       )}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="actions"
+                      data-label="إجراءات"
+                      style={tdStyle}
+                    >
                       {isAdmin && canManageCashMovement(item) ? (
                         <div
                           style={{
@@ -1485,15 +1645,15 @@ export default function CashPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setCancelMovementTarget(item)
+                              setCancelMovementTarget(item);
 
                               setCancelMovementReason(
                                 item.type === 'transfer'
                                   ? 'إلغاء تحويل بين الحسابات'
                                   : `إلغاء ${getTypeLabel(item.type)}`,
-                              )
+                              );
 
-                              setCancelMovementPassword('')
+                              setCancelMovementPassword('');
                             }}
                             style={{
                               height: '32px',
@@ -1549,11 +1709,25 @@ export default function CashPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={movementsPage}
+          totalItems={movementsTotal}
+          loading={loading}
+          onPageChange={(page) => {
+            setMovementsPage(page);
+          }}
+        />
       </div>
 
       {manualModalOpen && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalCardStyle}>
+        <div
+          className="theme-modal-overlay cash-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card cash-responsive-dialog cash-entry-dialog"
+            style={modalCardStyle}
+          >
             <div style={modalHeaderStyle}>
               <h3 style={{ margin: 0 }}>إضافة حركة يدوية</h3>
               <button
@@ -1583,6 +1757,8 @@ export default function CashPage() {
                 <input
                   type="number"
                   min={0}
+                  step="0.01"
+                  inputMode="decimal"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="0.00"
@@ -1631,8 +1807,14 @@ export default function CashPage() {
       )}
 
       {transferModalOpen && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalCardStyle}>
+        <div
+          className="theme-modal-overlay cash-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card cash-responsive-dialog cash-entry-dialog"
+            style={modalCardStyle}
+          >
             <div style={modalHeaderStyle}>
               <h3 style={{ margin: 0 }}>نقل فلوس بين الحسابات</h3>
 
@@ -1657,13 +1839,13 @@ export default function CashPage() {
                       accountBalances.find(
                         (account) => account.value === option.value,
                       )?.balance || 0,
-                    )
+                    );
 
                     return (
                       <option key={option.value} value={option.value}>
                         {option.label} - الرصيد {money(balance)}
                       </option>
-                    )
+                    );
                   })}
                 </select>
               </Field>
@@ -1686,6 +1868,8 @@ export default function CashPage() {
                 <input
                   type="number"
                   min={0}
+                  step="0.01"
+                  inputMode="decimal"
                   value={transferAmount}
                   onChange={(e) => setTransferAmount(e.target.value)}
                   placeholder="0.00"
@@ -1737,13 +1921,16 @@ export default function CashPage() {
 
       {editMovementTarget && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay cash-dialog-overlay"
           style={{
             ...modalOverlayStyle,
             zIndex: 1000000,
           }}
         >
-          <div className="theme-modal-card" style={modalStyle}>
+          <div
+            className="theme-modal-card cash-responsive-dialog cash-edit-dialog"
+            style={modalStyle}
+          >
             <h3 style={{ margin: 0 }}>
               {editMovementTarget.type === 'transfer'
                 ? 'تعديل التحويل'
@@ -1819,6 +2006,8 @@ export default function CashPage() {
             <input
               type="number"
               min={0}
+              step="0.01"
+              inputMode="decimal"
               value={editMovementAmount}
               onChange={(e) => setEditMovementAmount(e.target.value)}
               style={inputStyle}
@@ -1895,16 +2084,16 @@ export default function CashPage() {
         onReasonChange={setCancelMovementReason}
         onPasswordChange={setCancelMovementPassword}
         onClose={() => {
-          if (cancellingMovement) return
+          if (cancellingMovement) return;
 
-          setCancelMovementTarget(null)
-          setCancelMovementReason('')
-          setCancelMovementPassword('')
+          setCancelMovementTarget(null);
+          setCancelMovementReason('');
+          setCancelMovementPassword('');
         }}
         onConfirm={() => void confirmCancelCashMovement()}
       />
     </div>
-  )
+  );
 }
 
 function escapeHtml(value: string) {
@@ -1913,7 +2102,7 @@ function escapeHtml(value: string) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
+    .replace(/'/g, '&#039;');
 }
 
 function SummaryCard({
@@ -1923,15 +2112,15 @@ function SummaryCard({
   border,
   compact = false,
 }: {
-  title: string
-  value: string
-  color: string
-  border: string
-  compact?: boolean
+  title: string;
+  value: string;
+  color: string;
+  border: string;
+  compact?: boolean;
 }) {
   return (
     <div
-      className="glass-card"
+      className="glass-card cash-summary-card"
       style={{
         width: compact ? '260px' : 'auto',
         minWidth: compact ? '220px' : undefined,
@@ -1966,15 +2155,15 @@ function SummaryCard({
         {value}
       </strong>
     </div>
-  )
+  );
 }
 
 function Field({
   label,
   children,
 }: {
-  label: string
-  children: React.ReactNode
+  label: string;
+  children: React.ReactNode;
 }) {
   return (
     <label style={{ display: 'grid', gap: '4px', minWidth: 0 }}>
@@ -1983,14 +2172,14 @@ function Field({
       </span>
       {children}
     </label>
-  )
+  );
 }
 
 const labelStyle: React.CSSProperties = {
   color: '#94a3b8',
   fontWeight: 800,
   fontSize: '11px',
-}
+};
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -2004,7 +2193,7 @@ const inputStyle: React.CSSProperties = {
   textAlign: 'right',
   direction: 'rtl',
   boxSizing: 'border-box',
-}
+};
 
 const primaryButtonStyle: React.CSSProperties = {
   border: 'none',
@@ -2015,7 +2204,7 @@ const primaryButtonStyle: React.CSSProperties = {
   fontWeight: 900,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const secondaryButtonStyle: React.CSSProperties = {
   border: '1px solid rgba(255,255,255,0.12)',
@@ -2026,7 +2215,7 @@ const secondaryButtonStyle: React.CSSProperties = {
   fontWeight: 900,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const dangerButtonStyle: React.CSSProperties = {
   border: '1px solid rgba(239,68,68,0.35)',
@@ -2037,7 +2226,7 @@ const dangerButtonStyle: React.CSSProperties = {
   fontWeight: 900,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const modalStyle: React.CSSProperties = {
   width: '480px',
@@ -2048,19 +2237,19 @@ const modalStyle: React.CSSProperties = {
   padding: '22px',
   direction: 'rtl',
   boxShadow: '0 24px 70px rgba(0,0,0,0.55)',
-}
+};
 
 const thStyle: React.CSSProperties = {
   padding: '12px',
   fontWeight: 800,
   whiteSpace: 'nowrap',
-}
+};
 
 const tdStyle: React.CSSProperties = {
   padding: '12px',
   color: '#e5e7eb',
   whiteSpace: 'nowrap',
-}
+};
 
 const modalOverlayStyle: React.CSSProperties = {
   position: 'fixed',
@@ -2073,7 +2262,7 @@ const modalOverlayStyle: React.CSSProperties = {
   padding: '20px',
   backdropFilter: 'blur(7px)',
   WebkitBackdropFilter: 'blur(7px)',
-}
+};
 
 const modalCardStyle: React.CSSProperties = {
   width: '520px',
@@ -2086,7 +2275,7 @@ const modalCardStyle: React.CSSProperties = {
   direction: 'rtl',
   color: 'var(--text)',
   overflow: 'hidden',
-}
+};
 
 const modalHeaderStyle: React.CSSProperties = {
   display: 'flex',
@@ -2094,7 +2283,7 @@ const modalHeaderStyle: React.CSSProperties = {
   justifyContent: 'space-between',
   gap: '12px',
   marginBottom: '16px',
-}
+};
 
 const miniCloseButtonStyle: React.CSSProperties = {
   width: '34px',
@@ -2105,4 +2294,4 @@ const miniCloseButtonStyle: React.CSSProperties = {
   color: 'var(--text)',
   fontSize: '18px',
   cursor: 'pointer',
-}
+};

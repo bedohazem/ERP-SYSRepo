@@ -1,0 +1,199 @@
+name: ERP CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: erp-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 22.22.0
+
+jobs:
+  quality:
+    name: Code Quality
+
+    runs-on: windows-latest
+
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+  tests:
+    name: Repository and IPC tests (${{ matrix.shard }}/3)
+
+    runs-on: windows-latest
+
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        shard:
+          - 1
+          - 2
+          - 3
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Prepare SQLite for Node tests
+        run: npm run test:prepare
+
+      - name: Run test shard
+        run: npm test -- --run --shard=${{ matrix.shard }}/3
+
+  electron-e2e:
+    name: Electron E2E
+
+    runs-on: windows-latest
+
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Build renderer
+        run: npm run build:renderer
+
+      - name: Build main process
+        run: npm run build:main
+
+      - name: Prepare SQLite for Electron
+        run: npm run electron:prepare
+
+      - name: Electron E2E smoke
+        run: npm run test:e2e
+
+  windows-installer:
+    name: Windows Installer Build
+
+    runs-on: windows-latest
+
+    timeout-minutes: 30
+
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Verify installer assets
+        shell: powershell
+        run: |
+          $requiredFiles = @(
+            'build/icon.ico',
+            'build/installer-sidebar.bmp',
+            'build/installer-header.bmp'
+          )
+
+          foreach ($file in $requiredFiles) {
+            if (-not (Test-Path $file)) {
+              Write-Error "Missing required installer asset: $file"
+              exit 1
+            }
+
+            Write-Host "Found: $file"
+          }
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Build Windows installer
+        run: npm run dist:win
+
+  verify:
+    name: Tests and Electron E2E
+
+    if: ${{ always() }}
+
+    needs:
+      - quality
+      - tests
+      - electron-e2e
+      - windows-installer
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 5
+
+    steps:
+      - name: Verify all CI jobs passed
+        shell: bash
+        run: |
+          echo "Quality: ${{ needs.quality.result }}"
+          echo "Tests: ${{ needs.tests.result }}"
+          echo "Electron E2E: ${{ needs.electron-e2e.result }}"
+          echo "Windows Installer: ${{ needs.windows-installer.result }}"
+
+          if [ "${{ needs.quality.result }}" != "success" ]; then
+            echo "Code quality failed."
+            exit 1
+          fi
+
+          if [ "${{ needs.tests.result }}" != "success" ]; then
+            echo "Repository or IPC tests failed."
+            exit 1
+          fi
+
+          if [ "${{ needs.electron-e2e.result }}" != "success" ]; then
+            echo "Electron E2E failed."
+            exit 1
+          fi
+
+          if [ "${{ needs.windows-installer.result }}" != "success" ]; then
+            echo "Windows installer build failed."
+            exit 1
+          fi
+
+          echo "All ERP CI checks and Windows installer build passed."

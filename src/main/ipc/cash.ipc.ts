@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain } from 'electron';
 
 import {
   createCashMovement,
@@ -8,7 +8,7 @@ import {
   updateCashMovement,
   getCashMovementMutationContext,
   listCashMovements,
-} from '../database/repositories/cash.repo'
+} from '../database/repositories/cash.repo';
 import {
   closeCashShift,
   getCashShiftExpectedBalance,
@@ -22,16 +22,192 @@ import {
   listCashShifts,
   getCashShiftDetails,
   resolveCashShiftVariance,
-} from '../database/repositories/cash-shifts.repo'
-import { requireAdmin, requireAdminPassword } from './permission-helper'
+  forceCloseCashShift,
+} from '../database/repositories/cash-shifts.repo';
+import {
+  requireAdminApprovalForActor,
+  requireAdminPassword,
+} from './permission-helper';
+import {
+  optionalEnumValue,
+  optionalBooleanValue,
+  optionalNonNegativeNumber,
+  optionalStringValue,
+  optionalTrimmedString,
+  requireEnumValue,
+  requireNonNegativeNumber,
+  requireObjectInput,
+  requirePositiveInteger,
+  requirePositiveNumber,
+  requireTrimmedString,
+  optionalNonNegativeMoney,
+  requireNonNegativeMoney,
+  requirePositiveFinancialMoney,
+  optionalDateOnly,
+  optionalNonNegativeInteger,
+  optionalPositiveInteger,
+  requireArrayInput,
+} from './input-validation';
 import {
   requireAuthenticatedAdmin,
   requireAuthenticatedUser,
-} from '../auth-session'
+  requirePermission,
+} from '../auth-session';
+import {
+  listUsers,
+  userHasPermission,
+} from '../database/repositories/user.repo';
+import { resolveFinancialBusinessDate } from '../database/financial-business-date';
+import { assertSystemClockStable } from '../database/system-clock-guard';
+import { protectSalesCostData } from './sales-cost-protection';
+
+const CASH_ACCOUNT_INPUT_VALUES = [
+  'store_cash',
+  'store_safe',
+  'owner_cash',
+  'owner_bank',
+  'owner_vodafone',
+  'fawry_machine',
+
+  /*
+   * Legacy aliases التي ما زال
+   * النظام يدعمها.
+   */
+  'cash',
+  'card',
+  'wallet',
+  'bank',
+  'bank_transfer',
+] as const;
+
+const CASH_MOVEMENT_TYPES = ['deposit', 'withdraw'] as const;
+
+const SHIFT_VARIANCE_RESOLUTION_TYPES = [
+  'approved',
+  'rejected',
+  'corrected',
+  'explained',
+  'other',
+] as const;
+
+const CASH_FILTER_TYPES = [
+  'all',
+
+  'sale',
+  'sale_return',
+  'sale_exchange',
+  'purchase_return',
+
+  'customer_payment',
+  'supplier_payment',
+  'liability_payment',
+
+  'expense',
+
+  'withdraw',
+  'deposit',
+  'transfer',
+
+  'shift_adjustment',
+] as const;
+
+const CASH_FILTER_DIRECTIONS = ['all', 'in', 'out'] as const;
+
+const CASH_FILTER_ACCOUNTS = ['all', ...CASH_ACCOUNT_INPUT_VALUES] as const;
+
+const CASH_SHIFT_STATUSES = ['all', 'open', 'closed'] as const;
+
+const CASH_SHIFT_VARIANCE_STATUSES = ['all', 'pending', 'resolved'] as const;
+
+function optionalEnumArray<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  label: string,
+): T[] | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  return requireArrayInput(value, label, 50).map((item) =>
+    requireEnumValue(item, allowed, label),
+  );
+}
+
+function normalizeCashFilterInput(input: unknown) {
+  const payload = requireObjectInput(input ?? {}, 'فلتر حركات الخزنة');
+
+  return {
+    date_from:
+      optionalDateOnly(payload.date_from, 'تاريخ البداية') ?? undefined,
+
+    date_to: optionalDateOnly(payload.date_to, 'تاريخ النهاية') ?? undefined,
+
+    type: optionalEnumValue(payload.type, CASH_FILTER_TYPES, 'نوع حركة الخزنة'),
+
+    types: optionalEnumArray(
+      payload.types,
+      CASH_FILTER_TYPES,
+      'أنواع حركات الخزنة',
+    ),
+
+    direction: optionalEnumValue(
+      payload.direction,
+      CASH_FILTER_DIRECTIONS,
+      'اتجاه حركة الخزنة',
+    ),
+
+    directions: optionalEnumArray(
+      payload.directions,
+      CASH_FILTER_DIRECTIONS,
+      'اتجاهات حركات الخزنة',
+    ),
+
+    payment_method: optionalEnumValue(
+      payload.payment_method,
+      CASH_FILTER_ACCOUNTS,
+      'حساب حركة الخزنة',
+    ),
+
+    payment_methods: optionalEnumArray(
+      payload.payment_methods,
+      CASH_FILTER_ACCOUNTS,
+      'حسابات حركات الخزنة',
+    ),
+
+    exclude_payment_methods: optionalEnumArray(
+      payload.exclude_payment_methods,
+      CASH_ACCOUNT_INPUT_VALUES,
+      'الحسابات المستبعدة',
+    ),
+
+    search:
+      optionalTrimmedString(payload.search, 'بحث حركات الخزنة', 500) ??
+      undefined,
+
+    include_corrected:
+      optionalBooleanValue(
+        payload.include_corrected,
+        'إظهار الحركات المصححة',
+      ) ?? false,
+
+    reference_type:
+      optionalTrimmedString(payload.reference_type, 'نوع المرجع', 200) ??
+      undefined,
+
+    created_by: optionalPositiveInteger(payload.created_by, 'رقم المستخدم'),
+
+    shift_id: optionalPositiveInteger(payload.shift_id, 'رقم الشفت'),
+
+    limit: optionalPositiveInteger(payload.limit, 'عدد النتائج') ?? undefined,
+
+    offset:
+      optionalNonNegativeInteger(payload.offset, 'بداية النتائج') ?? undefined,
+  };
+}
 
 function getCashierShiftView(shift: any) {
   if (!shift) {
-    return null
+    return null;
   }
 
   return {
@@ -46,101 +222,202 @@ function getCashierShiftView(shift: any) {
     opened_at: shift.opened_at,
 
     closed_at: shift.closed_at ?? null,
-  }
+  };
 }
 
 export function registerCashIpc(): void {
   ipcMain.handle('cash:summary', (event, input) => {
-    const user = requireAuthenticatedUser(event)
+    const user = requireAuthenticatedUser(event);
+
+    const filter = normalizeCashFilterInput(input);
+
+    const canManageCash =
+      user.role === 'admin' || userHasPermission(user.id, 'cash.manage');
 
     return getCashSummary({
-      ...(input || {}),
+      ...filter,
 
-      created_by: user.role === 'admin' ? input?.created_by : user.id,
-    })
-  })
+      exclude_payment_methods:
+        user.role === 'admin' ? filter.exclude_payment_methods : ['store_safe'],
+
+      created_by: canManageCash ? filter.created_by : user.id,
+    });
+  });
 
   ipcMain.handle('cash:transfer', (event, input) => {
-    const actorId = requireAuthenticatedAdmin(event)
+    const actorId = requirePermission(event, 'cash.manage').id;
+
+    const payload = requireObjectInput(input, 'بيانات التحويل');
+
+    const fromAccount = requireEnumValue(
+      payload.from_account,
+      CASH_ACCOUNT_INPUT_VALUES,
+      'حساب التحويل المصدر',
+    );
+
+    const toAccount = requireEnumValue(
+      payload.to_account,
+      CASH_ACCOUNT_INPUT_VALUES,
+      'حساب التحويل المستلم',
+    );
+
+    const amount = requirePositiveFinancialMoney(
+      payload.amount,
+      'مبلغ التحويل',
+    );
+
+    const notes = optionalTrimmedString(payload.notes, 'ملاحظات التحويل');
 
     const openShift = resolveFinancialOperationShift(
       actorId,
-      [input?.from_account, input?.to_account],
+      [fromAccount, toAccount],
       'لا يمكن تنفيذ تحويل يؤثر على درج المحل بدون شفت مفتوح',
-    )
+    );
+
+    const businessDate = resolveFinancialBusinessDate(openShift?.id ?? null);
 
     return createCashTransfer({
-      ...input,
+      from_account: fromAccount,
+      to_account: toAccount,
+      amount,
+      notes,
       created_by: actorId,
+      business_date: businessDate,
       shift_id: openShift?.id ?? null,
-    })
-  })
+    });
+  });
 
   ipcMain.handle('cash:list', (event, input) => {
-    requireAuthenticatedAdmin(event)
+    const actor = requirePermission(event, 'cash.manage');
 
-    return listCashMovements(input)
-  })
+    const filter = normalizeCashFilterInput(input);
+
+    return listCashMovements({
+      ...filter,
+
+      exclude_payment_methods:
+        actor.role === 'admin'
+          ? filter.exclude_payment_methods
+          : ['store_safe'],
+    });
+  });
   ipcMain.handle('cash:create-movement', (event, input) => {
-    const actorId = requireAuthenticatedAdmin(event)
+    const actorId = requirePermission(event, 'cash.manage').id;
 
-    const type =
-      input?.type === 'deposit'
-        ? 'deposit'
-        : input?.type === 'withdraw'
-          ? 'withdraw'
-          : null
+    const payload = requireObjectInput(input, 'بيانات حركة الخزنة');
 
-    if (!type) {
-      throw new Error('نوع حركة الخزنة اليدوية غير صحيح')
-    }
+    const type = requireEnumValue(
+      payload.type,
+      CASH_MOVEMENT_TYPES,
+      'نوع حركة الخزنة اليدوية',
+    );
 
-    const direction: 'in' | 'out' = type === 'deposit' ? 'in' : 'out'
+    const direction: 'in' | 'out' = type === 'deposit' ? 'in' : 'out';
 
-    const paymentMethod = input?.payment_method || 'store_cash'
+    const rawPaymentMethod =
+      payload.payment_method === undefined ||
+      payload.payment_method === null ||
+      payload.payment_method === ''
+        ? 'store_cash'
+        : payload.payment_method;
+
+    const paymentMethod = requireEnumValue(
+      rawPaymentMethod,
+      CASH_ACCOUNT_INPUT_VALUES,
+      'حساب حركة الخزنة',
+    );
+
+    const amount = requirePositiveFinancialMoney(
+      payload.amount,
+      'مبلغ حركة الخزنة',
+    );
+
+    const notes = optionalTrimmedString(payload.notes, 'ملاحظات حركة الخزنة');
 
     const openShift = resolveFinancialOperationShift(
       actorId,
       [paymentMethod],
       'لا يمكن تسجيل حركة على درج المحل بدون شفت مفتوح',
-    )
+    );
+
+    const businessDate = resolveFinancialBusinessDate(openShift?.id ?? null);
 
     return createCashMovement({
       type,
       direction,
-      amount: Number(input?.amount),
+      amount,
       payment_method: paymentMethod,
       reference_id: null,
       reference_type: 'manual',
-      notes: input?.notes,
+      notes,
       created_by: actorId,
+      business_date: businessDate,
       shift_id: openShift?.id ?? null,
-    })
-  })
+    });
+  });
 
   ipcMain.handle('cash:update-movement', (event, input) => {
     try {
-      const actorId = requireAuthenticatedUser(event).id
+      const actorId = requireAuthenticatedUser(event).id;
 
-      requireAdminPassword(actorId, input?.admin_password)
+      const payload = requireObjectInput(input, 'بيانات تعديل حركة الخزنة');
 
-      const movementId = Number(input?.id)
+      const adminPassword = optionalStringValue(
+        payload.admin_password,
+        'كلمة مرور المدير',
+        256,
+      );
 
-      const mutationContext = getCashMovementMutationContext(movementId)
+      const approval = requireAdminPassword(actorId, adminPassword);
 
-      const requestedAccounts: string[] = []
+      const movementId = requirePositiveInteger(payload.id, 'رقم حركة الخزنة');
+
+      const amount = requirePositiveFinancialMoney(
+        payload.amount,
+        'مبلغ حركة الخزنة',
+      );
+
+      const type = optionalEnumValue(
+        payload.type,
+        CASH_MOVEMENT_TYPES,
+        'نوع حركة الخزنة',
+      );
+
+      const paymentMethod = optionalEnumValue(
+        payload.payment_method,
+        CASH_ACCOUNT_INPUT_VALUES,
+        'حساب حركة الخزنة',
+      );
+
+      const fromAccount = optionalEnumValue(
+        payload.from_account,
+        CASH_ACCOUNT_INPUT_VALUES,
+        'حساب التحويل المصدر',
+      );
+
+      const toAccount = optionalEnumValue(
+        payload.to_account,
+        CASH_ACCOUNT_INPUT_VALUES,
+        'حساب التحويل المستلم',
+      );
+
+      const notes = optionalTrimmedString(payload.notes, 'ملاحظات حركة الخزنة');
+
+      const mutationContext = getCashMovementMutationContext(movementId);
+
+      const requestedAccounts: string[] = [];
 
       if (mutationContext.kind === 'manual') {
-        if (input?.payment_method) {
-          requestedAccounts.push(String(input.payment_method))
+        if (paymentMethod) {
+          requestedAccounts.push(paymentMethod);
         }
       } else {
-        if (input?.from_account) {
-          requestedAccounts.push(String(input.from_account))
+        if (fromAccount) {
+          requestedAccounts.push(fromAccount);
         }
 
-        if (input?.to_account) {
-          requestedAccounts.push(String(input.to_account))
+        if (toAccount) {
+          requestedAccounts.push(toAccount);
         }
       }
 
@@ -148,179 +425,299 @@ export function registerCashIpc(): void {
         actorId,
         [...mutationContext.accounts, ...requestedAccounts],
         'لا يمكن تعديل حركة تؤثر على درج المحل بدون شفت مفتوح',
-      )
+      );
 
+      const businessDate = resolveFinancialBusinessDate(openShift?.id ?? null);
       return updateCashMovement({
         id: movementId,
 
-        type: input?.type,
+        type,
 
-        amount: Number(input?.amount),
+        approved_by: approval.id,
 
-        payment_method: input?.payment_method,
+        amount,
 
-        from_account: input?.from_account,
+        payment_method: paymentMethod,
 
-        to_account: input?.to_account,
+        from_account: fromAccount,
 
-        notes: input?.notes,
+        to_account: toAccount,
+
+        notes,
 
         actor_id: actorId,
-
+        business_date: businessDate,
         shift_id: openShift?.id ?? null,
-      })
+      });
     } catch (error) {
       return {
         success: false,
 
         message:
           error instanceof Error ? error.message : 'تعذر تعديل حركة الخزنة',
-      }
+      };
     }
-  })
+  });
 
   ipcMain.handle('cash:cancel-movement', (event, input) => {
     try {
-      const actorId = requireAuthenticatedUser(event).id
+      const actorId = requireAuthenticatedUser(event).id;
 
-      requireAdminPassword(actorId, input?.admin_password)
+      const payload = requireObjectInput(input, 'بيانات إلغاء حركة الخزنة');
 
-      const movementId = Number(input?.id)
+      const adminPassword = optionalStringValue(
+        payload.admin_password,
+        'كلمة مرور المدير',
+        256,
+      );
 
-      const mutationContext = getCashMovementMutationContext(movementId)
+      const approval = requireAdminPassword(actorId, adminPassword);
+
+      const movementId = requirePositiveInteger(payload.id, 'رقم حركة الخزنة');
+
+      const reason = optionalTrimmedString(
+        payload.reason,
+        'سبب إلغاء حركة الخزنة',
+        500,
+      );
+
+      const mutationContext = getCashMovementMutationContext(movementId);
 
       const openShift = resolveFinancialOperationShift(
         actorId,
         mutationContext.accounts,
         'لا يمكن إلغاء حركة تؤثر على درج المحل بدون شفت مفتوح',
-      )
+      );
+
+      const businessDate = resolveFinancialBusinessDate(openShift?.id ?? null);
 
       return cancelCashMovement({
         id: movementId,
 
-        reason: input?.reason,
+        reason,
+
+        approved_by: approval.id,
 
         actor_id: actorId,
-
+        business_date: businessDate,
         shift_id: openShift?.id ?? null,
-      })
+      });
     } catch (error) {
       return {
         success: false,
 
         message:
           error instanceof Error ? error.message : 'تعذر إلغاء حركة الخزنة',
-      }
+      };
     }
-  })
+  });
 
   ipcMain.handle('cash-shifts:day-summary', (event, input) => {
-    requireAuthenticatedAdmin(event)
+    requirePermission(event, 'shifts.manage');
+
+    const payload = requireObjectInput(input, 'فلتر ملخص الشفتات');
+
+    const businessDate = optionalDateOnly(
+      payload.business_date,
+      'تاريخ ملخص الشفتات',
+    );
+
+    if (!businessDate) {
+      throw new Error('تاريخ ملخص الشفتات غير صحيح');
+    }
 
     return getCashShiftDaySummary({
-      business_date: String(input?.business_date || ''),
+      business_date: businessDate,
 
-      user_id: input?.user_id ?? null,
-    })
-  })
+      user_id: optionalPositiveInteger(payload.user_id, 'رقم المستخدم') ?? null,
+    });
+  });
 
   ipcMain.handle('cash-shifts:list', (event, input) => {
-    const actor = requireAuthenticatedUser(event)
+    requirePermission(event, 'shifts.manage');
 
-    requireAdmin(actor.id)
+    const payload = requireObjectInput(input ?? {}, 'فلتر الشفتات');
 
     return listCashShifts({
-      status: input?.status || 'all',
+      status:
+        optionalEnumValue(payload.status, CASH_SHIFT_STATUSES, 'حالة الشفت') ??
+        'all',
 
-      user_id: input?.user_id ?? null,
+      user_id: optionalPositiveInteger(payload.user_id, 'رقم المستخدم') ?? null,
 
-      date_from: input?.date_from,
+      date_from: optionalDateOnly(payload.date_from, 'تاريخ البداية') ?? null,
 
-      date_to: input?.date_to,
+      date_to: optionalDateOnly(payload.date_to, 'تاريخ النهاية') ?? null,
 
-      limit: Number(input?.limit || 50),
+      limit: optionalPositiveInteger(payload.limit, 'عدد النتائج') ?? 50,
 
-      offset: Number(input?.offset || 0),
-    })
-  })
+      offset: optionalNonNegativeInteger(payload.offset, 'بداية النتائج') ?? 0,
+    });
+  });
+
+  ipcMain.handle('cash-shifts:users', (event) => {
+    requirePermission(event, 'shifts.manage');
+
+    return listUsers('').map((user) => ({
+      id: Number(user.id),
+
+      name: String(user.name || ''),
+
+      role: String(user.role || ''),
+    }));
+  });
 
   ipcMain.handle('cash-shifts:details', (event, shiftId) => {
-    const actor = requireAuthenticatedUser(event)
+    const actor = requirePermission(event, 'shifts.manage');
 
-    requireAdmin(actor.id)
+    const result = getCashShiftDetails(
+      requirePositiveInteger(shiftId, 'رقم الشفت'),
+    );
 
-    return getCashShiftDetails(Number(shiftId))
-  })
+    return protectSalesCostData(actor, result);
+  });
 
   ipcMain.handle('cash-shifts:list-variances', (event, input) => {
-    const actor = requireAuthenticatedUser(event)
+    requirePermission(event, 'shifts.manage');
 
-    requireAdmin(actor.id)
+    const payload = requireObjectInput(input ?? {}, 'فلتر فروق الشفتات');
 
     return listCashShiftVariances({
-      status: input?.status || 'pending',
+      status:
+        optionalEnumValue(
+          payload.status,
+          CASH_SHIFT_VARIANCE_STATUSES,
+          'حالة فرق الشفت',
+        ) ?? 'pending',
 
-      user_id: input?.user_id ?? null,
+      user_id: optionalPositiveInteger(payload.user_id, 'رقم المستخدم') ?? null,
 
-      date_from: input?.date_from,
+      date_from: optionalDateOnly(payload.date_from, 'تاريخ البداية') ?? null,
 
-      date_to: input?.date_to,
+      date_to: optionalDateOnly(payload.date_to, 'تاريخ النهاية') ?? null,
 
-      limit: Number(input?.limit || 50),
+      limit: optionalPositiveInteger(payload.limit, 'عدد النتائج') ?? 50,
 
-      offset: Number(input?.offset || 0),
-    })
-  })
+      offset: optionalNonNegativeInteger(payload.offset, 'بداية النتائج') ?? 0,
+    });
+  });
 
   ipcMain.handle('cash-shifts:resolve-variance', (event, input) => {
     try {
-      const actor = requireAuthenticatedUser(event)
+      const actor = requireAuthenticatedUser(event);
 
-      requireAdminPassword(actor.id, input?.admin_password)
+      const payload = requireObjectInput(input, 'بيانات مراجعة فرق الشفت');
+
+      const adminPassword = optionalStringValue(
+        payload.admin_password,
+        'كلمة مرور المدير',
+        256,
+      );
+
+      const approval = requireAdminPassword(actor.id, adminPassword);
+
+      const varianceId = requirePositiveInteger(
+        payload.variance_id,
+        'رقم فرق الشفت',
+      );
+
+      const resolutionType = requireEnumValue(
+        payload.resolution_type,
+        SHIFT_VARIANCE_RESOLUTION_TYPES,
+        'نوع مراجعة فرق الشفت',
+      );
+
+      const resolutionNotes = requireTrimmedString(
+        payload.resolution_notes,
+        'ملاحظات مراجعة فرق الشفت',
+        1000,
+      );
+
+      const reversalAccount = optionalEnumValue(
+        payload.reversal_account,
+        CASH_ACCOUNT_INPUT_VALUES,
+        'حساب عكس فرق الشفت',
+      );
+
+      const correctedOpeningAmount = optionalNonNegativeMoney(
+        payload.corrected_opening_amount,
+        'الجرد الصحيح عند افتتاح الشفت',
+      );
 
       const variance = resolveCashShiftVariance({
-        variance_id: Number(input?.variance_id),
+        variance_id: varianceId,
 
-        resolution_type: input?.resolution_type,
+        resolution_type: resolutionType,
 
-        resolution_notes: String(input?.resolution_notes || ''),
+        approved_by: approval.id,
+
+        resolution_notes: resolutionNotes,
+
+        reversal_account: reversalAccount ?? null,
+
+        corrected_opening_amount: correctedOpeningAmount ?? null,
 
         resolved_by: actor.id,
-      })
+      });
 
       return {
         success: true,
         variance,
-      }
+      };
     } catch (error) {
       return {
         success: false,
 
         message:
           error instanceof Error ? error.message : 'تعذر مراجعة فرق الشفت',
-      }
+      };
     }
-  })
+  });
 
   ipcMain.handle('cash-shifts:get-open', (event) => {
-    const actor = requireAuthenticatedUser(event)
+    const actor = requirePermission(event, 'shifts.operate_own');
 
-    const shift = getOpenCashShift()
+    const shift = getOpenCashShift();
 
-    if (actor.role === 'admin') {
-      return shift
+    const canManageShifts =
+      actor.role === 'admin' || userHasPermission(actor.id, 'shifts.manage');
+
+    if (canManageShifts) {
+      return shift;
     }
 
-    return getCashierShiftView(shift)
-  })
+    return getCashierShiftView(shift);
+  });
+
+  ipcMain.handle(
+    'cash-shifts:clock-check',
+
+    (event) => {
+      requirePermission(event, 'shifts.operate_own');
+
+      assertSystemClockStable();
+
+      return {
+        ok: true,
+      };
+    },
+  );
 
   ipcMain.handle('cash-shifts:opening-preview', (event) => {
-    const actor = requireAuthenticatedUser(event)
+    const actor = requirePermission(event, 'shifts.operate_own');
 
-    const preview = getCashShiftOpeningPreview()
+    const preview = getCashShiftOpeningPreview();
 
-    if (actor.role === 'admin') {
-      return preview
+    const hasPreviousShift = preview.previous_shift_id !== null;
+
+    const canManageShifts =
+      actor.role === 'admin' || userHasPermission(actor.id, 'shifts.manage');
+
+    if (canManageShifts) {
+      return {
+        ...preview,
+        has_previous_shift: hasPreviousShift,
+      };
     }
 
     return {
@@ -330,79 +727,222 @@ export function registerCashIpc(): void {
 
       /*
        * Blind count:
-       * الكاشير لا يعرف تسليم
-       * الشفت السابق قبل العد.
+       * الكاشير لا يرى تسليم
+       * الشفت السابق.
        */
+      has_previous_shift: hasPreviousShift,
       previous_shift_id: null,
 
       expected_opening_amount: null,
 
       previous_closed_at: null,
-    }
-  })
+
+      /*
+       * بيانات التاريخ ليست
+       * بيانات مالية سرية.
+       *
+       * نحتاجها حتى يظهر تحذير
+       * تغيير التاريخ للكاشير.
+       */
+      previous_business_date: preview.previous_business_date,
+
+      suggested_business_date: preview.suggested_business_date,
+
+      business_date_gap_days: preview.business_date_gap_days,
+
+      clock_moved_backward: preview.clock_moved_backward,
+
+      requires_date_confirmation: preview.requires_date_confirmation,
+    };
+  });
 
   ipcMain.handle('cash-shifts:open', (event, input) => {
-    const actor = requireAuthenticatedUser(event)
+    const actor = requirePermission(event, 'shifts.operate_own');
+
+    const payload = requireObjectInput(input, 'بيانات فتح الشفت');
+
+    const openingCountedAmount = requireNonNegativeMoney(
+      payload.opening_counted_amount,
+      'رصيد افتتاح الشفت',
+    );
+
+    const preview = getCashShiftOpeningPreview();
+
+    if (preview.clock_moved_backward) {
+      throw new Error(
+        `تاريخ الجهاز أقدم من آخر شفت. اضبط تاريخ ووقت الجهاز الصحيحين أولًا.`,
+      );
+    }
+
+    const adminUsername = optionalStringValue(
+      payload.admin_username,
+      'اسم مستخدم المدير',
+      200,
+    );
+
+    const adminPassword = optionalStringValue(
+      payload.admin_password,
+      'كلمة مرور المدير',
+      256,
+    );
+
+    let approvedBy: number | null = null;
+
+    if (preview.requires_date_confirmation) {
+      const approval = requireAdminApprovalForActor(
+        actor,
+
+        adminUsername,
+
+        adminPassword,
+      );
+
+      approvedBy = approval.id;
+    }
 
     const shift = openCashShift({
-      opening_counted_amount: Number(input?.opening_counted_amount),
+      opening_counted_amount: openingCountedAmount,
 
       opened_by: actor.id,
-    })
 
-    if (actor.role === 'admin') {
-      return shift
+      business_date: preview.suggested_business_date,
+
+      approved_by: approvedBy,
+    });
+
+    const canManageShifts =
+      actor.role === 'admin' || userHasPermission(actor.id, 'shifts.manage');
+
+    if (canManageShifts) {
+      return shift;
     }
 
-    return getCashierShiftView(shift)
-  })
+    return getCashierShiftView(shift);
+  });
 
   ipcMain.handle('cash-shifts:preview', (event, shiftId) => {
-    requireAuthenticatedAdmin(event)
+    requirePermission(event, 'shifts.manage');
 
-    const shift = getCashShiftById(Number(shiftId))
+    const safeShiftId = requirePositiveInteger(shiftId, 'رقم الشفت');
+
+    const shift = getCashShiftById(safeShiftId);
 
     if (!shift) {
-      throw new Error('الشفت غير موجود')
+      throw new Error('الشفت غير موجود');
     }
 
-    return getCashShiftExpectedBalance(shift.id)
-  })
+    return getCashShiftExpectedBalance(shift.id);
+  });
 
   ipcMain.handle('cash-shifts:close', (event, input) => {
-    const actor = requireAuthenticatedUser(event)
+    const actor = requirePermission(event, 'shifts.operate_own');
 
-    const shiftId = Number(input?.shift_id)
+    const payload = requireObjectInput(input, 'بيانات إغلاق الشفت');
 
-    const shift = getCashShiftById(shiftId)
+    const shiftId = requirePositiveInteger(payload.shift_id, 'رقم الشفت');
+
+    const closingCountedAmount = requireNonNegativeMoney(
+      payload.closing_counted_amount,
+      'الجرد الفعلي عند إغلاق الشفت',
+    );
+
+    const leftForNextShift = requireNonNegativeMoney(
+      payload.left_for_next_shift,
+      'المبلغ المتروك للشفت التالي',
+    );
+
+    const closeReason = optionalTrimmedString(
+      payload.close_reason,
+      'سبب إغلاق الشفت',
+      500,
+    );
+
+    const adminPassword = optionalStringValue(
+      payload.admin_password,
+      'كلمة مرور المدير',
+      256,
+    );
+
+    const shift = getCashShiftById(shiftId);
 
     if (!shift) {
-      throw new Error('الشفت غير موجود')
+      throw new Error('الشفت غير موجود');
+    }
+
+    if (actor.role !== 'admin' && Number(shift.opened_by) !== actor.id) {
+      throw new Error('لا يمكنك إغلاق شفت مستخدم آخر');
     }
 
     const isAdminClosingOtherShift =
-      actor.role === 'admin' && Number(shift.opened_by) !== actor.id
+      actor.role === 'admin' && Number(shift.opened_by) !== actor.id;
+
+    let approvedBy: number | null = null;
 
     if (isAdminClosingOtherShift) {
-      requireAdminPassword(actor.id, input?.admin_password)
+      approvedBy = requireAdminPassword(actor.id, adminPassword).id;
     }
 
     const closedShift = closeCashShift({
       shift_id: shiftId,
 
-      closing_counted_amount: Number(input?.closing_counted_amount),
+      approved_by: approvedBy,
 
-      left_for_next_shift: Number(input?.left_for_next_shift),
+      closing_counted_amount: closingCountedAmount,
 
-      close_reason: input?.close_reason,
+      left_for_next_shift: leftForNextShift,
+
+      close_reason: closeReason,
 
       closed_by: actor.id,
-    })
+    });
 
-    if (actor.role === 'admin') {
-      return closedShift
+    const canManageShifts =
+      actor.role === 'admin' || userHasPermission(actor.id, 'shifts.manage');
+
+    if (canManageShifts) {
+      return closedShift;
     }
 
-    return getCashierShiftView(closedShift)
-  })
+    return {
+      ...getCashierShiftView(closedShift),
+
+      closing_counted_amount: closedShift.closing_counted_amount,
+
+      left_for_next_shift: closedShift.left_for_next_shift,
+
+      safe_transfer_amount: closedShift.safe_transfer_amount,
+    };
+  });
+
+  ipcMain.handle('cash-shifts:force-close', (event, input) => {
+    const actorId = requireAuthenticatedAdmin(event);
+
+    const payload = requireObjectInput(input, 'بيانات الإغلاق الطارئ للشفت');
+
+    const adminPassword = optionalStringValue(
+      payload.admin_password,
+      'كلمة مرور المدير',
+      256,
+    );
+
+    const approval = requireAdminPassword(actorId, adminPassword);
+
+    const shiftId = requirePositiveInteger(payload.shift_id, 'رقم الشفت');
+
+    const reason = requireTrimmedString(
+      payload.reason,
+      'سبب الإغلاق الطارئ',
+      500,
+    );
+
+    return forceCloseCashShift({
+      shift_id: shiftId,
+
+      closed_by: actorId,
+
+      approved_by: approval.id,
+
+      reason,
+    });
+  });
 }

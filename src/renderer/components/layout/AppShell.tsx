@@ -1,27 +1,38 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { useAuthStore } from '../../store/auth.store'
-import { useAppStore } from '../../store/app.store'
-import ShiftHeaderControl from '../shifts/ShiftHeaderControl'
+import { useEffect, useState, type ReactNode } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../../store/auth.store';
+import { useAppStore } from '../../store/app.store';
+import ShiftHeaderControl from '../shifts/ShiftHeaderControl';
+import type { PermissionKey } from '../../../shared/permissions';
+import {
+  isSessionIdleMinutes,
+  type SessionSettings,
+} from '../../../shared/session-settings';
+import { hasUserPermission } from '../../utils/permissions';
 
-type AppTheme = 'dark' | 'light'
+type AppTheme = 'dark' | 'light';
+
+const SESSION_TOUCH_INTERVAL_MS = 60 * 1000;
 
 function applyAppTheme(theme?: AppTheme) {
   document.documentElement.setAttribute(
     'data-theme',
     theme === 'light' ? 'light' : 'dark',
-  )
+  );
 }
 
-type Role = 'admin' | 'cashier'
+type Role = 'admin' | 'cashier';
 
 type MenuItem = {
-  to: string
-  label: string
-  icon: string
-  title: string
-  roles?: Role[]
-}
+  to: string;
+  label: string;
+  icon: string;
+  title: string;
+
+  roles?: Role[];
+
+  permission?: PermissionKey;
+};
 
 const menuItems: MenuItem[] = [
   {
@@ -29,78 +40,82 @@ const menuItems: MenuItem[] = [
     label: 'الرئيسية',
     icon: '🏠',
     title: 'الرئيسية',
-    roles: ['admin', 'cashier'],
+    permission: 'dashboard.view',
   },
   {
     to: '/sales',
     label: 'المبيعات',
     icon: '🧾',
     title: 'المبيعات',
-    roles: ['admin', 'cashier'],
+    permission: 'sales.use',
   },
   {
     to: '/invoices',
     label: 'سجل الفواتير',
     icon: '📄',
     title: 'سجل الفواتير',
-    roles: ['admin', 'cashier'],
+    permission: 'sales.history',
   },
   {
     to: '/products',
     label: 'المنتجات',
     icon: '👕',
     title: 'المنتجات',
-    roles: ['admin'],
+    permission: 'products.manage',
   },
   {
     to: '/promotions',
     label: 'العروض',
     icon: '🎁',
     title: 'العروض والخصومات',
-    roles: ['admin'],
+    permission: 'promotions.manage',
   },
   {
     to: '/inventory',
     label: 'المخزون',
     icon: '📦',
     title: 'المخزون',
-    roles: ['admin'],
+    permission: 'inventory.view',
   },
   {
     to: '/stock-count',
     label: 'الجرد',
     icon: '🧮',
     title: 'الجرد',
-    roles: ['admin', 'cashier'],
+    permission: 'stock_count.view',
   },
   {
     to: '/customers',
     label: 'العملاء',
     icon: '👤',
     title: 'العملاء',
-    roles: ['admin', 'cashier'],
+    permission: 'customers.view',
   },
   {
     to: '/suppliers',
     label: 'الموردين',
     icon: '🚚',
     title: 'الموردين',
-    roles: ['admin'],
+    permission: 'suppliers.manage',
   },
   {
     to: '/purchases',
     label: 'فواتير الشراء',
     icon: '🛒',
     title: 'فواتير الشراء',
-    roles: ['admin'],
+    permission: 'purchases.manage',
   },
   {
     to: '/purchase-history',
     label: 'سجل الشراء',
     icon: '📑',
     title: 'سجل الشراء',
-    roles: ['admin'],
+    permission: 'purchases.manage',
   },
+
+  /*
+   * Users تفضل True Admin Only.
+   */
   {
     to: '/users',
     label: 'المستخدمين',
@@ -108,48 +123,65 @@ const menuItems: MenuItem[] = [
     title: 'المستخدمين',
     roles: ['admin'],
   },
+
+  {
+    to: '/salespeople',
+
+    label: 'البائعين',
+
+    icon: '🎯',
+
+    title: 'البائعين والتارجت',
+
+    roles: ['admin'],
+  },
+
   {
     to: '/reports',
     label: 'التقارير',
     icon: '📊',
     title: 'التقارير',
-    roles: ['admin'],
+    permission: 'reports.view',
   },
   {
     to: '/liabilities',
     label: 'الالتزامات',
     icon: '📌',
     title: 'التزامات المحل',
-    roles: ['admin'],
+    permission: 'liabilities.manage',
   },
   {
     to: '/expenses',
     label: 'المصروفات',
     icon: '💳',
     title: 'المصروفات',
-    roles: ['admin', 'cashier'],
+    permission: 'expenses.view',
   },
   {
     to: '/cash',
     label: 'الخزنة',
     icon: '💵',
     title: 'الخزنة',
-    roles: ['admin'],
+    permission: 'cash.manage',
   },
   {
     to: '/shifts',
     label: 'إدارة الشفتات',
     icon: '🕒',
     title: 'إدارة الشفتات',
-    roles: ['admin'],
+    permission: 'shifts.manage',
   },
   {
     to: '/activity',
     label: 'سجل العمليات',
     icon: '🕘',
     title: 'سجل العمليات',
-    roles: ['admin'],
+    permission: 'activity.view',
   },
+
+  /*
+   * Settings True Admin Only.
+   */
   {
     to: '/settings',
     label: 'الإعدادات',
@@ -157,70 +189,71 @@ const menuItems: MenuItem[] = [
     title: 'الإعدادات',
     roles: ['admin'],
   },
+
   {
     to: '/about',
     label: 'الدعم',
     icon: 'ℹ️',
     title: 'عن البرنامج والدعم',
-    roles: ['admin', 'cashier'],
+    permission: 'about.view',
   },
-]
+];
 
 function normalizeEscapeLabel(value?: string | null) {
   return String(value || '')
     .replace(/\s+/g, ' ')
-    .trim()
+    .trim();
 }
 
 function isVisiblePopupElement(element: HTMLElement) {
-  const style = window.getComputedStyle(element)
+  const style = window.getComputedStyle(element);
 
   return (
     style.display !== 'none' &&
     style.visibility !== 'hidden' &&
     element.getClientRects().length > 0
-  )
+  );
 }
 
 function getTopVisiblePopup(selector: string) {
   const elements = Array.from(
     document.querySelectorAll<HTMLElement>(selector),
-  ).filter(isVisiblePopupElement)
+  ).filter(isVisiblePopupElement);
 
-  let selected: HTMLElement | null = null
-  let selectedZIndex = Number.NEGATIVE_INFINITY
+  let selected: HTMLElement | null = null;
+  let selectedZIndex = Number.NEGATIVE_INFINITY;
 
   elements.forEach((element) => {
     const rawZIndex = Number.parseInt(
       window.getComputedStyle(element).zIndex,
       10,
-    )
+    );
 
-    const zIndex = Number.isFinite(rawZIndex) ? rawZIndex : 0
+    const zIndex = Number.isFinite(rawZIndex) ? rawZIndex : 0;
 
     if (!selected || zIndex >= selectedZIndex) {
-      selected = element
-      selectedZIndex = zIndex
+      selected = element;
+      selectedZIndex = zIndex;
     }
-  })
+  });
 
-  return selected
+  return selected;
 }
 
 function findEscapeCloseButton(root: HTMLElement) {
   const buttons = Array.from(
     root.querySelectorAll<HTMLButtonElement>('button'),
-  ).filter((button) => !button.disabled)
+  ).filter((button) => !button.disabled);
 
   // الأولوية لزر إغلاق حقيقي أو X
   const closeButton = buttons.find((button) => {
     if (button.dataset.escapeClose === 'true') {
-      return true
+      return true;
     }
 
-    const text = normalizeEscapeLabel(button.textContent)
-    const ariaLabel = normalizeEscapeLabel(button.getAttribute('aria-label'))
-    const title = normalizeEscapeLabel(button.getAttribute('title'))
+    const text = normalizeEscapeLabel(button.textContent);
+    const ariaLabel = normalizeEscapeLabel(button.getAttribute('aria-label'));
+    const title = normalizeEscapeLabel(button.getAttribute('title'));
 
     return (
       text === '×' ||
@@ -232,17 +265,17 @@ function findEscapeCloseButton(root: HTMLElement) {
       /^(إغلاق|اغلاق)(?:\s|$)/.test(text) ||
       /(إغلاق|اغلاق|close)/i.test(ariaLabel) ||
       /(إغلاق|اغلاق|close)/i.test(title)
-    )
-  })
+    );
+  });
 
   if (closeButton) {
-    return closeButton
+    return closeButton;
   }
 
   // لو مفيش زر إغلاق، نستخدم زر الإلغاء
   return (
     buttons.find((button) => {
-      const text = normalizeEscapeLabel(button.textContent)
+      const text = normalizeEscapeLabel(button.textContent);
 
       return (
         text === 'إلغاء' ||
@@ -250,211 +283,394 @@ function findEscapeCloseButton(root: HTMLElement) {
         text === 'رجوع' ||
         text === 'عودة' ||
         text.toLowerCase() === 'cancel'
-      )
+      );
     }) || null
-  )
+  );
 }
 
 export default function AppShell({
   title,
   children,
 }: {
-  title: string
-  children: ReactNode
+  title: string;
+  children: ReactNode;
 }) {
-  const user = useAuthStore((s) => s.user)
-  const logout = useAuthStore((s) => s.logout)
-  const navigate = useNavigate()
-  const location = useLocation()
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+  const lockSession = useAuthStore((s) => s.lock);
+  const setPermissions = useAuthStore((s) => s.setPermissions);
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  const { sidebarOpen, toggleSidebar } = useAppStore()
+  const { sidebarOpen, toggleSidebar } = useAppStore();
 
   const [pageStickyEnabled, setPageStickyEnabled] = useState(() => {
     return (
       localStorage.getItem(`erp_page_sticky:${location.pathname}`) !== 'false'
-    )
-  })
+    );
+  });
 
   useEffect(() => {
     setPageStickyEnabled(
       localStorage.getItem(`erp_page_sticky:${location.pathname}`) !== 'false',
-    )
-  }, [location.pathname])
+    );
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    let idleTimer: number | undefined;
+    let lastServerTouchAt = Number.NEGATIVE_INFINITY;
+    let lastActivityAt = performance.now();
+
+    let idleEnabled = true;
+    let idleTimeoutMs = 15 * 60 * 1000;
+
+    let locking = false;
+    let disposed = false;
+
+    async function lockNow() {
+      if (locking || disposed) return;
+
+      locking = true;
+
+      try {
+        await lockSession();
+      } finally {
+        if (!disposed) {
+          navigate('/?locked=1', { replace: true });
+        }
+      }
+    }
+
+    function scheduleIdleLock() {
+      if (idleTimer !== undefined) {
+        window.clearTimeout(idleTimer);
+        idleTimer = undefined;
+      }
+
+      if (!idleEnabled || locking || disposed) return;
+
+      const elapsed = performance.now() - lastActivityAt;
+      const remaining = idleTimeoutMs - elapsed;
+
+      if (remaining <= 0) {
+        void lockNow();
+        return;
+      }
+
+      idleTimer = window.setTimeout(() => {
+        idleTimer = undefined;
+        scheduleIdleLock();
+      }, Math.ceil(remaining));
+    }
+
+    function applySessionPolicy(enabled: boolean, seconds: number) {
+      if (!Number.isFinite(seconds) || seconds < 60 || seconds > 24 * 60 * 60) {
+        return;
+      }
+
+      idleEnabled = enabled;
+      idleTimeoutMs = seconds * 1000;
+
+      scheduleIdleLock();
+    }
+
+    function touchServer() {
+      const now = performance.now();
+
+      if (now - lastServerTouchAt < SESSION_TOUCH_INTERVAL_MS) {
+        return;
+      }
+
+      lastServerTouchAt = now;
+
+      void window.api
+        .touchAuthSession()
+        .then((result) => {
+          if (disposed || locking) return;
+
+          if (!result.success) {
+            void lockNow();
+            return;
+          }
+
+          if (Array.isArray(result.permissions)) {
+            setPermissions(result.permissions);
+          }
+
+          if (
+            typeof result.idle_timeout_enabled === 'boolean' &&
+            typeof result.idle_timeout_seconds === 'number'
+          ) {
+            applySessionPolicy(
+              result.idle_timeout_enabled,
+              result.idle_timeout_seconds,
+            );
+          }
+        })
+        .catch(() => {
+          if (!disposed) {
+            void lockNow();
+          }
+        });
+    }
+
+    function handleActivity() {
+      if (locking || disposed) return;
+
+      const now = performance.now();
+
+      // لو الوقت انتهى أثناء سكون الجهاز، ما نسمحش
+      // لأول ضغطة بعد الرجوع إنها تجدد الجلسة.
+      if (idleEnabled && now - lastActivityAt >= idleTimeoutMs) {
+        void lockNow();
+        return;
+      }
+
+      lastActivityAt = now;
+
+      scheduleIdleLock();
+      touchServer();
+    }
+
+    function handleSessionSettingsChanged(event: Event) {
+      const settings = (event as CustomEvent<SessionSettings>).detail;
+
+      if (
+        !settings ||
+        typeof settings.auto_lock_enabled !== 'boolean' ||
+        !isSessionIdleMinutes(settings.idle_minutes)
+      ) {
+        return;
+      }
+
+      applySessionPolicy(
+        settings.auto_lock_enabled,
+        settings.idle_minutes * 60,
+      );
+    }
+
+    const events = ['pointerdown', 'keydown', 'touchstart', 'wheel'] as const;
+
+    events.forEach((eventName) => {
+      window.addEventListener(eventName, handleActivity);
+    });
+
+    window.addEventListener('focus', handleActivity);
+
+    window.addEventListener(
+      'erp:session-settings-changed',
+      handleSessionSettingsChanged,
+    );
+
+    scheduleIdleLock();
+    touchServer();
+
+    return () => {
+      disposed = true;
+
+      if (idleTimer !== undefined) {
+        window.clearTimeout(idleTimer);
+      }
+
+      events.forEach((eventName) => {
+        window.removeEventListener(eventName, handleActivity);
+      });
+
+      window.removeEventListener('focus', handleActivity);
+
+      window.removeEventListener(
+        'erp:session-settings-changed',
+        handleSessionSettingsChanged,
+      );
+    };
+  }, [user?.id, lockSession, navigate, setPermissions]);
 
   function togglePageSticky() {
     setPageStickyEnabled((current) => {
-      const next = !current
+      const next = !current;
 
-      localStorage.setItem(`erp_page_sticky:${location.pathname}`, String(next))
+      localStorage.setItem(
+        `erp_page_sticky:${location.pathname}`,
+        String(next),
+      );
 
-      return next
-    })
+      return next;
+    });
   }
 
-  const [isMobile, setIsMobile] = useState(false)
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [appLogoUrl, setAppLogoUrl] = useState('')
-  const [appName, setAppName] = useState('ERP Store')
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 1024);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [appLogoUrl, setAppLogoUrl] = useState('');
+  const [appName, setAppName] = useState('ERP Store');
 
   const [appTheme, setAppTheme] = useState<'dark' | 'light'>(
     document.documentElement.getAttribute('data-theme') === 'light'
       ? 'light'
       : 'dark',
-  )
+  );
 
   function applyTheme(theme: 'dark' | 'light') {
-    setAppTheme(theme)
-    document.documentElement.setAttribute('data-theme', theme)
+    setAppTheme(theme);
+    document.documentElement.setAttribute('data-theme', theme);
   }
 
   async function changeTheme(theme: 'dark' | 'light') {
-    applyTheme(theme)
+    applyTheme(theme);
 
     try {
-      const result = await window.api.saveAppTheme(theme, {
-        actor_id: user?.id,
-      })
+      const result = await window.api.saveAppTheme(theme);
 
       if (result?.success === false) {
-        return
+        return;
       }
 
       if (result?.status?.app_theme) {
-        applyTheme(result.status.app_theme === 'light' ? 'light' : 'dark')
+        applyTheme(result.status.app_theme === 'light' ? 'light' : 'dark');
 
         window.dispatchEvent(
           new CustomEvent('license-status-changed', {
             detail: result.status,
           }),
-        )
+        );
       }
     } catch (error) {
-      console.error('Failed to save app theme:', error)
+      console.error('Failed to save app theme:', error);
     }
   }
-  const isLight = appTheme === 'light'
+  const isLight = appTheme === 'light';
 
-  const userRole: Role = user?.role === 'admin' ? 'admin' : 'cashier'
+  const userRole: Role = user?.role === 'admin' ? 'admin' : 'cashier';
 
-  const visibleMenuItems = menuItems.filter((item) =>
-    item.roles ? item.roles.includes(userRole) : true,
-  )
+  const visibleMenuItems = menuItems.filter((item) => {
+    const roleAllowed = !item.roles || item.roles.includes(userRole);
 
-  const effectiveSidebarOpen = isMobile ? true : sidebarOpen
+    const permissionAllowed =
+      !item.permission || hasUserPermission(user, item.permission);
+
+    return roleAllowed && permissionAllowed;
+  });
+
+  const effectiveSidebarOpen = isMobile ? true : sidebarOpen;
 
   useEffect(() => {
     function handleResize() {
-      const nextIsMobile = window.innerWidth <= 900
-      setIsMobile(nextIsMobile)
+      const nextIsMobile = window.innerWidth <= 1024;
+      setIsMobile(nextIsMobile);
 
       if (!nextIsMobile) {
-        setMobileMenuOpen(false)
+        setMobileMenuOpen(false);
       }
     }
 
-    handleResize()
+    handleResize();
 
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [])
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   useEffect(() => {
     function handleGlobalEscape(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape') return;
 
       // لو الصفحة نفسها تعاملت بالفعل مع Esc
       // زي Payment Modal في المبيعات، منعملش حاجة تانية.
-      if (event.defaultPrevented) return
+      if (event.defaultPrevented) return;
 
-      const modalOverlay = getTopVisiblePopup('.theme-modal-overlay')
+      const modalOverlay = getTopVisiblePopup('.theme-modal-overlay');
 
       if (modalOverlay) {
-        const closeButton = findEscapeCloseButton(modalOverlay)
+        const closeButton = findEscapeCloseButton(modalOverlay);
 
         if (closeButton) {
-          event.preventDefault()
-          closeButton.click()
+          event.preventDefault();
+          closeButton.click();
         }
 
         // طالما فيه Modal مفتوح ممنوع نقفل حاجة تحته.
-        return
+        return;
       }
 
       // على الموبايل Esc يقفل القائمة الجانبية.
       if (isMobile && mobileMenuOpen) {
-        event.preventDefault()
-        setMobileMenuOpen(false)
+        event.preventDefault();
+        setMobileMenuOpen(false);
       }
     }
 
-    document.addEventListener('keydown', handleGlobalEscape)
+    document.addEventListener('keydown', handleGlobalEscape);
 
     return () => {
-      document.removeEventListener('keydown', handleGlobalEscape)
-    }
-  }, [isMobile, mobileMenuOpen])
+      document.removeEventListener('keydown', handleGlobalEscape);
+    };
+  }, [isMobile, mobileMenuOpen]);
 
   useEffect(() => {
     void window.api
       .getLicenseStatus()
       .then((status) => {
-        setAppLogoUrl(status.app_logo_url || '')
-        setAppName(status.app_name || 'ERP Store')
-        const nextTheme = status.app_theme === 'light' ? 'light' : 'dark'
-        applyTheme(nextTheme)
+        setAppLogoUrl(status.app_logo_url || '');
+        setAppName(status.app_name || 'ERP Store');
+        const nextTheme = status.app_theme === 'light' ? 'light' : 'dark';
+        applyTheme(nextTheme);
       })
       .catch(() => {
-        setAppLogoUrl('')
-        setAppName('ERP Store')
-      })
-  }, [])
+        setAppLogoUrl('');
+        setAppName('ERP Store');
+      });
+  }, []);
 
   async function handleLogout() {
     try {
-      await logout()
-      navigate('/')
+      await logout();
+      navigate('/');
     } catch (error) {
-      console.error('Logout error:', error)
-      window.alert('تعذر تسجيل الخروج، حاول مرة أخرى')
+      console.error('Logout error:', error);
+      window.alert('تعذر تسجيل الخروج، حاول مرة أخرى');
     }
   }
 
   useEffect(() => {
     function handleLicenseChanged(event: Event) {
-      const customEvent = event as CustomEvent<any>
+      const customEvent = event as CustomEvent<any>;
 
       if (customEvent.detail) {
-        setAppLogoUrl(customEvent.detail.app_logo_url || '')
-        setAppName(customEvent.detail.app_name || 'ERP Store')
+        setAppLogoUrl(customEvent.detail.app_logo_url || '');
+        setAppName(customEvent.detail.app_name || 'ERP Store');
         const nextTheme =
-          customEvent.detail.app_theme === 'light' ? 'light' : 'dark'
-        setAppTheme(nextTheme)
-        document.documentElement.setAttribute('data-theme', nextTheme)
-        applyAppTheme(customEvent.detail.app_theme)
+          customEvent.detail.app_theme === 'light' ? 'light' : 'dark';
+        setAppTheme(nextTheme);
+        document.documentElement.setAttribute('data-theme', nextTheme);
+        applyAppTheme(customEvent.detail.app_theme);
       }
     }
 
-    window.addEventListener('license-status-changed', handleLicenseChanged)
+    window.addEventListener('license-status-changed', handleLicenseChanged);
 
     return () => {
-      window.removeEventListener('license-status-changed', handleLicenseChanged)
-    }
-  }, [])
+      window.removeEventListener(
+        'license-status-changed',
+        handleLicenseChanged,
+      );
+    };
+  }, []);
 
   return (
     <div
+      className="app-shell"
       style={{
         display: 'grid',
         gridTemplateColumns: isMobile
-          ? '1fr'
+          ? 'minmax(0, 1fr)'
           : sidebarOpen
-            ? '280px 1fr'
-            : '92px 1fr',
+            ? 'var(--app-sidebar-width) minmax(0, 1fr)'
+            : '92px minmax(0, 1fr)',
         gridTemplateAreas: isMobile ? '"main"' : '"sidebar main"',
         minHeight: '100vh',
         height: '100vh',
-        gap: isMobile ? '10px' : '16px',
-        padding: isMobile ? '10px' : '16px',
+        gap: 'var(--app-layout-gap)',
+        padding: 'var(--app-shell-padding)',
         background: isLight ? '#eef2ff' : '#08152f',
         color: isLight ? '#111827' : '#fff',
         fontFamily: 'Segoe UI, Tahoma, sans-serif',
@@ -484,7 +700,7 @@ export default function AppShell({
           gridArea: 'main',
           display: 'grid',
           gridTemplateRows: 'auto minmax(0, 1fr)',
-          gap: isMobile ? '10px' : '16px',
+          gap: 'var(--app-layout-gap)',
           minWidth: 0,
           minHeight: 0,
           overflow: 'hidden',
@@ -499,7 +715,7 @@ export default function AppShell({
               ? '1px solid rgba(15,23,42,0.10)'
               : '1px solid rgba(255,255,255,0.08)',
             borderRadius: isMobile ? '18px' : '24px',
-            padding: isMobile ? '14px' : '20px 24px',
+            padding: 'var(--app-header-padding)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -507,42 +723,68 @@ export default function AppShell({
             flexWrap: 'wrap',
           }}
         >
-          <div style={{ minWidth: 0 }}>
-            <div
-              style={{
-                color: isLight ? '#64748b' : '#94a3b8',
-                fontSize: '13px',
-                marginBottom: '6px',
-              }}
-            >
-              أهلاً بك
-            </div>
-
-            <h1
-              style={{
-                margin: 0,
-                fontSize: isMobile ? '21px' : '28px',
-                lineHeight: 1.25,
-                color: isLight ? '#0f172a' : '#fff',
-                wordBreak: 'break-word',
-              }}
-            >
-              {title}
-            </h1>
-          </div>
-
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
+              gap: '12px',
+              minWidth: 0,
+            }}
+          >
+            {isMobile && (
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                style={mobileMenuButtonStyle}
+              >
+                ☰
+              </button>
+            )}
+
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  color: isLight ? '#64748b' : '#94a3b8',
+                  fontSize: '13px',
+                  marginBottom: '6px',
+                }}
+              >
+                أهلاً بك
+              </div>
+
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: 'var(--app-header-title-size)',
+                  lineHeight: 1.25,
+                  color: isLight ? '#0f172a' : '#fff',
+                  wordBreak: 'break-word',
+                }}
+              >
+                {title}
+              </h1>
+            </div>
+          </div>
+
+          <div
+            className="app-header-actions"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              minWidth: 0,
+              maxWidth: '100%',
               gap: '10px',
             }}
           >
-            <ShiftHeaderControl
-              user={user}
-              isLight={isLight}
-              isMobile={isMobile}
-            />
+            {(hasUserPermission(user, 'shifts.operate_own') ||
+              hasUserPermission(user, 'shifts.manage')) && (
+              <ShiftHeaderControl
+                user={user}
+                isLight={isLight}
+                isMobile={isMobile}
+              />
+            )}
             <button
               type="button"
               onClick={togglePageSticky}
@@ -575,16 +817,6 @@ export default function AppShell({
             >
               {pageStickyEnabled ? '📌 التثبيت مفعّل' : '📍 التثبيت ملغي'}
             </button>
-
-            {isMobile && (
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                style={mobileMenuButtonStyle}
-              >
-                ☰
-              </button>
-            )}
           </div>
         </header>
 
@@ -599,10 +831,10 @@ export default function AppShell({
               ? '1px solid rgba(15,23,42,0.10)'
               : '1px solid rgba(255,255,255,0.08)',
             borderRadius: isMobile ? '18px' : '24px',
-            padding: isMobile ? '12px' : '24px',
+            padding: 'var(--app-content-padding)',
             minHeight: 0,
             overflowY: 'auto',
-            overflowX: 'hidden',
+            overflowX: 'auto',
             boxSizing: 'border-box',
           }}
         >
@@ -614,14 +846,14 @@ export default function AppShell({
         className="app-sidebar-scroll"
         onMouseDown={(event) => {
           if (event.button === 1) {
-            event.preventDefault()
-            event.stopPropagation()
+            event.preventDefault();
+            event.stopPropagation();
           }
         }}
         onAuxClick={(event) => {
           if (event.button === 1) {
-            event.preventDefault()
-            event.stopPropagation()
+            event.preventDefault();
+            event.stopPropagation();
           }
         }}
         style={{
@@ -701,9 +933,9 @@ export default function AppShell({
             type="button"
             onClick={() => {
               if (isMobile) {
-                setMobileMenuOpen(false)
+                setMobileMenuOpen(false);
               } else {
-                toggleSidebar()
+                toggleSidebar();
               }
             }}
             title={
@@ -770,11 +1002,11 @@ export default function AppShell({
               title={item.title}
               onClick={() => {
                 if (item.to === '/sales') {
-                  window.dispatchEvent(new CustomEvent('sales-focus-barcode'))
+                  window.dispatchEvent(new CustomEvent('sales-focus-barcode'));
                 }
 
                 if (isMobile) {
-                  setMobileMenuOpen(false)
+                  setMobileMenuOpen(false);
                 }
               }}
               style={({ isActive }) => ({
@@ -886,7 +1118,7 @@ export default function AppShell({
         </div>
       </aside>
     </div>
-  )
+  );
 }
 
 function LogoBox({ appLogoUrl, size }: { appLogoUrl: string; size: number }) {
@@ -914,14 +1146,14 @@ function LogoBox({ appLogoUrl, size }: { appLogoUrl: string; size: number }) {
             objectFit: 'cover',
           }}
           onError={(e) => {
-            e.currentTarget.style.display = 'none'
+            e.currentTarget.style.display = 'none';
           }}
         />
       ) : (
         <span style={{ fontSize: '20px' }}>👕</span>
       )}
     </div>
-  )
+  );
 }
 
 const mobileMenuButtonStyle: React.CSSProperties = {
@@ -933,7 +1165,7 @@ const mobileMenuButtonStyle: React.CSSProperties = {
   color: '#fff',
   cursor: 'pointer',
   fontSize: '20px',
-}
+};
 
 function themeButtonStyle(
   active: boolean,
@@ -957,5 +1189,5 @@ function themeButtonStyle(
     cursor: 'pointer',
     padding: expanded ? '0 12px' : '0',
     width: '100%',
-  }
+  };
 }

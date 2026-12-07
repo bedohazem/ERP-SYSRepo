@@ -1,52 +1,68 @@
-import { BrowserWindow, ipcMain } from 'electron'
-import fs from 'node:fs/promises'
-import os from 'node:os'
-import path from 'node:path'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-import { getDb } from '../database/db'
-import { logAction } from './activity-helper'
+import { BrowserWindow, ipcMain } from 'electron';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { getDb } from '../database/db';
+import { listCashDrawerNoSaleEvents } from '../database/repositories/activity.repo';
+import { requireOperationalCashShift } from '../database/repositories/cash-shifts.repo';
+import { logAction } from './activity-helper';
 import {
   requireAuthenticatedAdmin,
   requireAuthenticatedUser,
-} from '../auth-session'
+  requirePermission,
+} from '../auth-session';
 
-const execFileAsync = promisify(execFile)
+import {
+  optionalDateOnly,
+  optionalEnumValue,
+  optionalNonNegativeInteger,
+  optionalPositiveInteger,
+  optionalBooleanValue,
+  optionalTrimmedString,
+  requireObjectInput,
+} from './input-validation';
+
+const execFileAsync = promisify(execFile);
 
 type CashDrawerSettings = {
-  printer_name: string
-  auto_open_cash_sale: boolean
-}
+  printer_name: string;
+  auto_open_cash_sale: boolean;
+};
 
 type SaveCashDrawerSettingsInput = {
-  printer_name?: string | null
-  auto_open_cash_sale?: boolean
-  actor_id?: number
-}
+  printer_name?: string | null;
+  auto_open_cash_sale?: boolean;
+};
 
 type OpenCashDrawerInput = {
-  actor_id?: number
-  reason?: 'manual' | 'sale' | 'test' | string
-  sale_id?: number | null
-}
+  actor_id?: number;
+  reason?: 'manual' | 'sale' | 'test' | string;
+  sale_id?: number | null;
+};
 
 const DEFAULT_SETTINGS: CashDrawerSettings = {
   printer_name: '',
   auto_open_cash_sale: true,
-}
+};
+
+const CASH_DRAWER_EVENT_STATUSES = ['all', 'success', 'failed'] as const;
+
+const CASH_DRAWER_REASONS = ['manual', 'sale', 'test'] as const;
 
 function getSetting(key: string, fallback: string) {
-  const db = getDb()
+  const db = getDb();
 
   const row = db
     .prepare(`SELECT value FROM app_settings WHERE key = ? LIMIT 1`)
-    .get(key) as { value: string } | undefined
+    .get(key) as { value: string } | undefined;
 
-  return row?.value ?? fallback
+  return row?.value ?? fallback;
 }
 
 function saveSetting(key: string, value: string) {
-  const db = getDb()
+  const db = getDb();
 
   db.prepare(
     `
@@ -54,7 +70,7 @@ function saveSetting(key: string, value: string) {
     VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
   `,
-  ).run(key, value)
+  ).run(key, value);
 }
 
 function getCashDrawerSettings(): CashDrawerSettings {
@@ -68,31 +84,31 @@ function getCashDrawerSettings(): CashDrawerSettings {
         'cash_drawer_auto_open_cash_sale',
         String(DEFAULT_SETTINGS.auto_open_cash_sale),
       ) === 'true',
-  }
+  };
 }
 
 function saveCashDrawerSettings(
   input: SaveCashDrawerSettingsInput,
 ): CashDrawerSettings {
-  const printerName = String(input.printer_name || '').trim()
-  const autoOpenCashSale = Boolean(input.auto_open_cash_sale)
+  const printerName = String(input.printer_name || '').trim();
+  const autoOpenCashSale = Boolean(input.auto_open_cash_sale);
 
-  saveSetting('cash_drawer_printer_name', printerName)
-  saveSetting('cash_drawer_auto_open_cash_sale', String(autoOpenCashSale))
+  saveSetting('cash_drawer_printer_name', printerName);
+  saveSetting('cash_drawer_auto_open_cash_sale', String(autoOpenCashSale));
 
-  return getCashDrawerSettings()
+  return getCashDrawerSettings();
 }
 
 function getCashDrawerPulseBytes() {
   // ESC/POS command:
   // ESC p m t1 t2
   // 27, 112, 0, 25, 250
-  return [27, 112, 0, 25, 250]
+  return [27, 112, 0, 25, 250];
 }
 
 function buildPowerShellScript(printerName: string) {
-  const printerNameBase64 = Buffer.from(printerName, 'utf8').toString('base64')
-  const pulseBytes = getCashDrawerPulseBytes().join(',')
+  const printerNameBase64 = Buffer.from(printerName, 'utf8').toString('base64');
+  const pulseBytes = getCashDrawerPulseBytes().join(',');
 
   return `
 $ErrorActionPreference = "Stop"
@@ -198,30 +214,30 @@ if (-not $ok) {
   $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
   throw "Failed to open cash drawer. Win32Error=$err"
 }
-`
+`;
 }
 
 async function sendCashDrawerPulse(printerName: string) {
   if (process.platform !== 'win32') {
-    throw new Error('فتح درج الكاشير مدعوم على ويندوز فقط')
+    throw new Error('فتح درج الكاشير مدعوم على ويندوز فقط');
   }
 
-  const cleanPrinterName = String(printerName || '').trim()
+  const cleanPrinterName = String(printerName || '').trim();
 
   if (!cleanPrinterName) {
-    throw new Error('اختار طابعة درج الكاشير من الإعدادات أولًا')
+    throw new Error('اختار طابعة درج الكاشير من الإعدادات أولًا');
   }
 
   const scriptPath = path.join(
     os.tmpdir(),
     `erp-cash-drawer-${Date.now()}-${Math.random().toString(16).slice(2)}.ps1`,
-  )
+  );
 
   await fs.writeFile(
     scriptPath,
     buildPowerShellScript(cleanPrinterName),
     'utf8',
-  )
+  );
 
   try {
     await execFileAsync(
@@ -231,52 +247,88 @@ async function sendCashDrawerPulse(printerName: string) {
         windowsHide: true,
         timeout: 8000,
       },
-    )
+    );
   } catch {
     throw new Error(
       'تعذر فتح درج الكاشير، تأكد من توصيل الدرج والطابعة أو اختيار الطابعة الصحيحة من الإعدادات',
-    )
+    );
   } finally {
-    await fs.unlink(scriptPath).catch(() => {})
+    await fs.unlink(scriptPath).catch(() => {});
   }
 }
 
 export function registerCashDrawerIpc(): void {
-  ipcMain.handle('cash-drawer:get-settings', () => {
-    return getCashDrawerSettings()
-  })
+  ipcMain.handle('cash-drawer:get-settings', (event) => {
+    const actor = requireAuthenticatedUser(event);
 
-  ipcMain.handle(
-    'cash-drawer:save-settings',
-    (event, input: SaveCashDrawerSettingsInput) => {
-      const actorId = requireAuthenticatedAdmin(event)
+    const settings = getCashDrawerSettings();
 
-      const settings = saveCashDrawerSettings(input)
-
-      logAction({
-        actor_id: actorId,
-        action: 'cash_drawer_settings_saved',
-        entity: 'settings',
-        entity_id: null,
-        details: settings,
-      })
-
-      return {
-        success: true,
-        settings,
-        message: 'تم حفظ إعدادات درج الكاشير',
-      }
-    },
-  )
-
-  ipcMain.handle('cash-drawer:list-printers', async (event) => {
-    const parentWindow = BrowserWindow.fromWebContents(event.sender)
-
-    if (!parentWindow) {
-      return []
+    if (actor.role === 'admin') {
+      return settings;
     }
 
-    const printers = await parentWindow.webContents.getPrintersAsync()
+    /*
+     * الكاشير يحتاج فقط معرفة
+     * هل الفتح التلقائي شغال.
+     *
+     * اسم الطابعة إعداد إداري.
+     */
+    return {
+      ...settings,
+      printer_name: '',
+    };
+  });
+
+  ipcMain.handle('cash-drawer:save-settings', (event, input: unknown) => {
+    const actorId = requireAuthenticatedAdmin(event);
+
+    const payload = requireObjectInput(input, 'إعدادات درج الكاشير');
+
+    const autoOpenCashSale = optionalBooleanValue(
+      payload.auto_open_cash_sale,
+      'حالة الفتح التلقائي لدرج الكاشير',
+    );
+
+    if (autoOpenCashSale === undefined) {
+      throw new Error('حالة الفتح التلقائي لدرج الكاشير مطلوبة');
+    }
+
+    const settings = saveCashDrawerSettings({
+      printer_name:
+        optionalTrimmedString(
+          payload.printer_name,
+          'اسم طابعة درج الكاشير',
+          500,
+        ) ?? '',
+
+      auto_open_cash_sale: autoOpenCashSale,
+    });
+
+    logAction({
+      actor_id: actorId,
+      action: 'cash_drawer_settings_saved',
+      entity: 'settings',
+      entity_id: null,
+      details: settings,
+    });
+
+    return {
+      success: true,
+      settings,
+      message: 'تم حفظ إعدادات درج الكاشير',
+    };
+  });
+
+  ipcMain.handle('cash-drawer:list-printers', async (event) => {
+    requireAuthenticatedAdmin(event);
+
+    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+
+    if (!parentWindow) {
+      return [];
+    }
+
+    const printers = await parentWindow.webContents.getPrintersAsync();
 
     return printers.map((printer: any) => ({
       name: printer.name,
@@ -284,54 +336,143 @@ export function registerCashDrawerIpc(): void {
       description: printer.description || '',
       status: printer.status,
       isDefault: Boolean(printer.isDefault),
-    }))
-  })
+    }));
+  });
 
-  ipcMain.handle(
-    'cash-drawer:open',
-    async (event, input?: OpenCashDrawerInput) => {
-      const actorId = requireAuthenticatedUser(event).id
-      const settings = getCashDrawerSettings()
+  ipcMain.handle('cash-drawer:list-no-sale-events', (event, input) => {
+    requirePermission(event, 'shifts.manage');
 
-      try {
-        await sendCashDrawerPulse(settings.printer_name)
+    const payload = requireObjectInput(input ?? {}, 'فلتر فتح درج الكاشير');
 
-        logAction({
-          actor_id: actorId,
-          action: 'cash_drawer_opened',
-          entity: input?.sale_id ? 'sales' : 'cash_drawer',
-          entity_id: input?.sale_id ?? null,
-          details: {
-            reason: input?.reason || 'manual',
-            printer_name: settings.printer_name,
-          },
-        })
+    return listCashDrawerNoSaleEvents({
+      shift_id: optionalPositiveInteger(payload.shift_id, 'رقم الشفت') ?? null,
 
-        return {
-          success: true,
-          message: 'تم إرسال أمر فتح درج الكاشير',
-        }
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : 'فشل فتح درج الكاشير'
+      user_id: optionalPositiveInteger(payload.user_id, 'رقم المستخدم') ?? null,
 
-        logAction({
-          actor_id: actorId,
-          action: 'cash_drawer_open_failed',
-          entity: input?.sale_id ? 'sales' : 'cash_drawer',
-          entity_id: input?.sale_id ?? null,
-          details: {
-            reason: input?.reason || 'manual',
-            printer_name: settings.printer_name,
-            error: message,
-          },
-        })
+      status:
+        optionalEnumValue(
+          payload.status,
+          CASH_DRAWER_EVENT_STATUSES,
+          'حالة فتح درج الكاشير',
+        ) ?? 'all',
 
-        return {
-          success: false,
-          message,
-        }
+      date_from: optionalDateOnly(payload.date_from, 'تاريخ البداية') ?? null,
+
+      date_to: optionalDateOnly(payload.date_to, 'تاريخ النهاية') ?? null,
+
+      limit: optionalPositiveInteger(payload.limit, 'عدد النتائج') ?? 50,
+
+      offset: optionalNonNegativeInteger(payload.offset, 'بداية النتائج') ?? 0,
+    });
+  });
+
+  ipcMain.handle('cash-drawer:open', async (event, input?: unknown) => {
+    const actor = requireAuthenticatedUser(event);
+
+    const actorId = actor.id;
+
+    const settings = getCashDrawerSettings();
+
+    const payload = requireObjectInput(input ?? {}, 'بيانات فتح درج الكاشير');
+
+    const saleId =
+      optionalPositiveInteger(payload.sale_id, 'رقم فاتورة البيع') ?? null;
+
+    const requestedReason =
+      optionalEnumValue(
+        payload.reason,
+        CASH_DRAWER_REASONS,
+        'سبب فتح درج الكاشير',
+      ) ?? 'manual';
+
+    const reason: 'manual' | 'sale' | 'test' = saleId
+      ? 'sale'
+      : requestedReason === 'test'
+        ? 'test'
+        : 'manual';
+
+    let shiftId: number | null = null;
+
+    try {
+      /*
+       * الفتح اليدوي للدرج
+       * حركة تشغيلية على درج المحل،
+       * لذلك لازم يكون مرتبط
+       * بشفت مفتوح.
+       */
+      if (reason === 'manual') {
+        const shift = requireOperationalCashShift(
+          actorId,
+          'لا يمكن فتح درج الكاشير بدون شفت مفتوح',
+        );
+
+        shiftId = Number(shift.id);
       }
-    },
-  )
+
+      /*
+       * اختبار الدرج من الإعدادات
+       * إجراء إداري وليس No-Sale
+       * تشغيلي، لذلك لا يدخل
+       * تقرير الشفتات.
+       */
+      if (reason === 'test' && actor.role !== 'admin') {
+        throw new Error('اختبار درج الكاشير متاح لمدير النظام فقط');
+      }
+
+      await sendCashDrawerPulse(settings.printer_name);
+
+      logAction({
+        actor_id: actorId,
+
+        action: 'cash_drawer_opened',
+
+        entity: saleId ? 'sales' : shiftId ? 'cash_shifts' : 'cash_drawer',
+
+        entity_id: saleId ?? shiftId ?? null,
+
+        details: {
+          reason,
+
+          shift_id: shiftId,
+
+          printer_name: settings.printer_name,
+        },
+      });
+
+      return {
+        success: true,
+
+        message: 'تم إرسال أمر فتح درج الكاشير',
+      };
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'فشل فتح درج الكاشير';
+
+      logAction({
+        actor_id: actorId,
+
+        action: 'cash_drawer_open_failed',
+
+        entity: saleId ? 'sales' : shiftId ? 'cash_shifts' : 'cash_drawer',
+
+        entity_id: saleId ?? shiftId ?? null,
+
+        details: {
+          reason,
+
+          shift_id: shiftId,
+
+          printer_name: settings.printer_name,
+
+          error: message,
+        },
+      });
+
+      return {
+        success: false,
+
+        message,
+      };
+    }
+  });
 }

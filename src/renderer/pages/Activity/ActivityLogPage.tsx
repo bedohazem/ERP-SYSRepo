@@ -1,54 +1,59 @@
-import { useEffect, useState } from 'react'
-import PaginationBar, { SYSTEM_PAGE_SIZE } from '../../components/PaginationBar'
+import { useEffect, useState } from 'react';
+import PaginationBar, {
+  SYSTEM_PAGE_SIZE,
+} from '../../components/PaginationBar';
 import {
   ACTIVITY_ACTION_OPTIONS,
   ACTIVITY_ENTITY_OPTIONS,
   formatActivityDetails as formatDetails,
   getActivityActionLabel as getActionLabel,
   getActivityEntityLabel as getEntityLabel,
-} from '../../utils/activity-log'
-import MultiSelectFilter from '../../components/MultiSelectFilter'
+  findActivityActionsByArabicName,
+} from '../../utils/activity-log';
+import MultiSelectFilter from '../../components/MultiSelectFilter';
+
 type ActivityFilters = {
-  date_from?: string
-  date_to?: string
-  action?: string
-  actions?: string[]
-  entity?: string
-  entities?: string[]
-  search?: string
-  limit?: number
-  offset?: number
-}
+  date_from?: string;
+  date_to?: string;
+  action?: string;
+  actions?: string[];
+  entity?: string;
+  entities?: string[];
+  search?: string;
+  limit?: number;
+  offset?: number;
+  search_actions?: string[];
+};
 
 export default function ActivityLogPage() {
-  const [logs, setLogs] = useState<ActivityLog[]>([])
-  const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
+  const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [expandedDetails, setExpandedDetails] = useState<
     Record<number, boolean>
-  >({})
-  const [loading, setLoading] = useState(false)
+  >({});
+  const [loading, setLoading] = useState(false);
   const [pageMessage, setPageMessage] = useState<{
-    type: 'success' | 'error'
-    text: string
-  } | null>(null)
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   function showMessage(type: 'success' | 'error', text: string) {
-    setPageMessage({ type, text })
+    setPageMessage({ type, text });
 
     setTimeout(() => {
-      setPageMessage(null)
-    }, 1800)
+      setPageMessage(null);
+    }, 1800);
   }
 
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [actions, setActions] = useState<string[]>([])
-  const [entities, setEntities] = useState<string[]>([])
-  const [search, setSearch] = useState('')
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [actions, setActions] = useState<string[]>([]);
+  const [entities, setEntities] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
 
   function getFilters(targetPage = page): ActivityFilters {
-    const safePage = Math.max(1, Number(targetPage || 1))
+    const safePage = Math.max(1, Number(targetPage || 1));
 
     return {
       date_from: dateFrom || undefined,
@@ -56,60 +61,56 @@ export default function ActivityLogPage() {
       actions: actions.length > 0 ? actions : undefined,
       entities: entities.length > 0 ? entities : undefined,
       search: search.trim() || undefined,
+      search_actions: search.trim()
+        ? findActivityActionsByArabicName(search.trim())
+        : undefined,
       limit: SYSTEM_PAGE_SIZE,
       offset: (safePage - 1) * SYSTEM_PAGE_SIZE,
-    }
+    };
   }
 
   function toggleDetails(id: number) {
     setExpandedDetails((prev) => ({
       ...prev,
       [id]: !prev[id],
-    }))
+    }));
   }
 
   async function loadLogs(targetPage = page, customFilters?: ActivityFilters) {
-    setLoading(true)
+    setLoading(true);
 
     try {
-      const safePage = Math.max(1, Number(targetPage || 1))
+      const safePage = Math.max(1, Number(targetPage || 1));
 
       const result = await window.api.getActivityLogs(
         customFilters ?? getFilters(safePage),
-      )
+      );
 
-      setLogs(Array.isArray(result.rows) ? result.rows : [])
-      setTotal(Number(result.total || 0))
-      setPage(safePage)
-      setExpandedDetails({})
+      setLogs(Array.isArray(result.rows) ? result.rows : []);
+      setTotal(Number(result.total || 0));
+      setPage(safePage);
+      setExpandedDetails({});
     } catch (error) {
-      console.error(error)
-      showMessage('error', 'حدث خطأ أثناء تحميل سجل العمليات')
-      setLogs([])
-      setTotal(0)
+      console.error(error);
+      showMessage('error', 'حدث خطأ أثناء تحميل سجل العمليات');
+      setLogs([]);
+      setTotal(0);
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
   function clearFilters() {
-    const emptyFilters: ActivityFilters = {
-      limit: SYSTEM_PAGE_SIZE,
-      offset: 0,
-    }
-
-    setDateFrom('')
-    setDateTo('')
-    setActions([])
-    setEntities([])
-    setSearch('')
-
-    setPage(1)
-    void loadLogs(1, emptyFilters)
+    setDateFrom('');
+    setDateTo('');
+    setActions([]);
+    setEntities([]);
+    setSearch('');
+    setPage(1);
   }
 
   async function getAllActivityLogsForPrint() {
-    const batchSize = 200
+    const batchSize = 200;
 
     const baseFilters = {
       date_from: dateFrom || undefined,
@@ -117,49 +118,47 @@ export default function ActivityLogPage() {
       actions: actions.length > 0 ? actions : undefined,
       entities: entities.length > 0 ? entities : undefined,
       search: search.trim() || undefined,
-    }
+      search_actions: search.trim()
+        ? findActivityActionsByArabicName(search.trim())
+        : undefined,
+    };
 
     const firstResult = await window.api.getActivityLogs({
       ...baseFilters,
       limit: batchSize,
       offset: 0,
-    })
+    });
 
-    const allLogs = Array.isArray(firstResult.rows) ? [...firstResult.rows] : []
+    const allLogs = Array.isArray(firstResult.rows)
+      ? [...firstResult.rows]
+      : [];
 
-    const total = Number(firstResult.total || 0)
+    const total = Number(firstResult.total || 0);
 
     for (let offset = batchSize; offset < total; offset += batchSize) {
       const result = await window.api.getActivityLogs({
         ...baseFilters,
         limit: batchSize,
         offset,
-      })
+      });
 
       if (Array.isArray(result.rows)) {
-        allLogs.push(...result.rows)
+        allLogs.push(...result.rows);
       }
     }
 
-    return allLogs
+    return allLogs;
   }
 
   async function printActivityReport() {
-    let printLogs: ActivityLog[] = []
+    let printLogs: ActivityLog[] = [];
 
     try {
-      printLogs = await getAllActivityLogsForPrint()
+      printLogs = await getAllActivityLogsForPrint();
     } catch (error) {
-      console.error('Failed to load activity logs for print:', error)
-      showMessage('error', 'حدث خطأ أثناء تجهيز سجل العمليات للطباعة')
-      return
-    }
-
-    const printWindow = window.open('', '_blank', 'width=1100,height=800')
-
-    if (!printWindow) {
-      showMessage('error', 'تعذر فتح نافذة الطباعة')
-      return
+      console.error('Failed to load activity logs for print:', error);
+      showMessage('error', 'حدث خطأ أثناء تجهيز سجل العمليات للطباعة');
+      return;
     }
 
     const filtersText = [
@@ -174,7 +173,7 @@ export default function ActivityLogPage() {
         ? `القسم: ${entities.map((item) => getEntityLabel(item)).join('، ')}`
         : null,
       search.trim() ? `بحث: ${search.trim()}` : null,
-    ].filter(Boolean)
+    ].filter(Boolean);
 
     const rowsHtml = printLogs
       .map(
@@ -184,13 +183,14 @@ export default function ActivityLogPage() {
             <td>${escapeHtml(getActionLabel(item.action))}</td>
             <td>${escapeHtml(getEntityLabel(item.entity))}</td>
             <td>${item.entity_id || '—'}</td>
-            <td>${escapeHtml(formatDetails(item.details))}</td>
+            <td>${escapeHtml(formatDetails(item.details, true))}</td>
             <td>${escapeHtml(formatLogUser(item))}</td>
+            <td>${escapeHtml(formatApprovalUser(item))}</td>
             <td>${escapeHtml(formatDate(item.created_at))}</td>
           </tr>
         `,
       )
-      .join('')
+      .join('');
 
     const html = `
       <!doctype html>
@@ -292,7 +292,8 @@ export default function ActivityLogPage() {
 
             td:nth-child(5) {
               max-width: 360px;
-              white-space: normal;
+              white-space: pre-wrap;
+              overflow-wrap: anywhere;
               line-height: 1.6;
             }
 
@@ -373,6 +374,7 @@ export default function ActivityLogPage() {
                       <th>رقم المرجع</th>
                       <th>التفاصيل</th>
                       <th>المستخدم</th>
+                      <th>الموافق</th>
                       <th>التاريخ</th>
                     </tr>
                   </thead>
@@ -389,30 +391,47 @@ export default function ActivityLogPage() {
             <div>صفحة سجل العمليات</div>
           </div>
 
-          <script>
-            window.onload = function () {
-              window.focus();
-              window.print();
-            };
-          </script>
         </body>
       </html>
-    `
+    `;
 
-    printWindow.document.open()
-    printWindow.document.write(html)
-    printWindow.document.close()
+    try {
+      const result = await window.api.printHtmlWithDialog({
+        html,
+        previewWidth: 1100,
+        previewHeight: 800,
+      });
+
+      if (!result.ok && !result.canceled) {
+        showMessage('error', result.message || 'تعذر فتح نافذة الطباعة');
+      }
+    } catch (error) {
+      console.error('Failed to print activity report:', error);
+      showMessage('error', 'تعذر فتح نافذة الطباعة');
+    }
   }
 
   useEffect(() => {
-    void loadLogs(1, {
-      limit: SYSTEM_PAGE_SIZE,
-      offset: 0,
-    })
-  }, [])
+    const handle = window.setTimeout(() => {
+      setPage(1);
+      void loadLogs(1);
+    }, 150);
+
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [dateFrom, dateTo, actions, entities, search]);
+
+  const hasActivityFilters =
+    Boolean(dateFrom) ||
+    Boolean(dateTo) ||
+    actions.length > 0 ||
+    entities.length > 0 ||
+    Boolean(search.trim());
 
   return (
     <div
+      className="activity-responsive-page"
       style={{
         display: 'grid',
         gap: '12px',
@@ -461,7 +480,7 @@ export default function ActivityLogPage() {
         </div>
       )}
       <div
-        className="glass-card"
+        className="glass-card activity-filter-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
@@ -505,6 +524,7 @@ export default function ActivityLogPage() {
         </div>
 
         <div
+          className="activity-filter-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
@@ -558,29 +578,20 @@ export default function ActivityLogPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="بحث في التفاصيل أو المستخدم"
+              placeholder="بحث باسم العملية أو التفاصيل أو المستخدم"
               style={inputStyle}
             />
           </Field>
 
-          <button
-            type="button"
-            onClick={() => {
-              setPage(1)
-              void loadLogs(1)
-            }}
-            style={primaryButtonStyle}
-          >
-            {loading ? 'جاري التحميل...' : 'تطبيق الفلتر'}
-          </button>
-
-          <button
-            type="button"
-            onClick={clearFilters}
-            style={secondaryButtonStyle}
-          >
-            مسح الفلتر
-          </button>
+          {hasActivityFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              style={secondaryButtonStyle}
+            >
+              مسح الفلتر
+            </button>
+          )}
 
           <button
             type="button"
@@ -598,7 +609,7 @@ export default function ActivityLogPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card activity-register-card"
         style={{
           padding: '14px',
           borderRadius: '16px',
@@ -609,19 +620,10 @@ export default function ActivityLogPage() {
           position: 'relative',
           zIndex: 1,
           display: 'grid',
-          gridTemplateRows: 'auto minmax(0, 1fr)',
+          gridTemplateRows: 'minmax(0, 1fr) auto',
           gap: '10px',
         }}
       >
-        <PaginationBar
-          page={page}
-          totalItems={total}
-          loading={loading}
-          onPageChange={(nextPage) => {
-            void loadLogs(nextPage)
-          }}
-        />
-
         <div
           className="activity-body-scroll"
           style={{
@@ -632,29 +634,47 @@ export default function ActivityLogPage() {
           }}
         >
           <table
+            className="activity-responsive-table"
             style={{
               width: '100%',
-              minWidth: '1000px',
+              minWidth: 0,
               borderCollapse: 'collapse',
               direction: 'rtl',
             }}
           >
             <thead>
               <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                <th style={thStyle}>#</th>
-                <th style={thStyle}>العملية</th>
-                <th style={thStyle}>القسم</th>
-                <th style={thStyle}>رقم المرجع</th>
-                <th style={thStyle}>التفاصيل</th>
-                <th style={thStyle}>المستخدم</th>
-                <th style={thStyle}>التاريخ</th>
+                <th data-column="id" style={thStyle}>
+                  #
+                </th>
+                <th data-column="action" style={thStyle}>
+                  العملية
+                </th>
+                <th data-column="entity" style={thStyle}>
+                  القسم
+                </th>
+                <th data-column="reference" style={thStyle}>
+                  رقم المرجع
+                </th>
+                <th data-column="details" style={thStyle}>
+                  التفاصيل
+                </th>
+                <th data-column="user" style={thStyle}>
+                  المستخدم
+                </th>
+                <th data-column="approval" style={thStyle}>
+                  الموافق
+                </th>
+                <th data-column="date" style={thStyle}>
+                  التاريخ
+                </th>
               </tr>
             </thead>
 
             <tbody>
               {loading && (
                 <tr>
-                  <td colSpan={7} style={{ ...tdStyle, textAlign: 'center' }}>
+                  <td colSpan={8} style={{ ...tdStyle, textAlign: 'center' }}>
                     جاري التحميل...
                   </td>
                 </tr>
@@ -662,29 +682,55 @@ export default function ActivityLogPage() {
 
               {!loading &&
                 logs.map((item) => {
-                  const detailsText = formatDetails(item.details)
-                  const isExpanded = Boolean(expandedDetails[item.id])
-                  const canExpand = detailsText.length > 90
+                  const detailsText = formatDetails(item.details);
+                  const fullDetailsText = formatDetails(item.details, true);
+                  const isExpanded = Boolean(expandedDetails[item.id]);
+                  const canExpand =
+                    detailsText.length > 90 || fullDetailsText !== detailsText;
 
                   return (
                     <tr
                       key={item.id}
                       style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                     >
-                      <td style={tdStyle}>{item.id}</td>
+                      <td data-column="id" data-label="#" style={tdStyle}>
+                        {item.id}
+                      </td>
 
-                      <td style={tdStyle}>
+                      <td
+                        data-column="action"
+                        data-label="العملية"
+                        style={tdStyle}
+                      >
                         <span style={getActionBadgeStyle(item.action)}>
                           {getActionLabel(item.action)}
                         </span>
                       </td>
 
-                      <td style={tdStyle}>{getEntityLabel(item.entity)}</td>
-                      <td style={tdStyle}>{item.entity_id || '—'}</td>
+                      <td
+                        data-column="entity"
+                        data-label="القسم"
+                        style={tdStyle}
+                      >
+                        {getEntityLabel(item.entity)}
+                      </td>
+                      <td
+                        data-column="reference"
+                        data-label="رقم المرجع"
+                        style={tdStyle}
+                      >
+                        {item.entity_id || '—'}
+                      </td>
 
-                      <td style={{ ...tdStyle, maxWidth: '420px' }}>
+                      <td
+                        data-column="details"
+                        data-label="التفاصيل"
+                        style={{ ...tdStyle, maxWidth: '420px' }}
+                      >
                         <div
-                          title={!isExpanded ? detailsText : undefined}
+                          className="activity-details-text"
+                          data-collapsed={canExpand && !isExpanded}
+                          data-expanded={isExpanded}
                           style={{
                             lineHeight: 1.7,
                             whiteSpace: isExpanded ? 'normal' : 'nowrap',
@@ -693,12 +739,14 @@ export default function ActivityLogPage() {
                             wordBreak: 'break-word',
                           }}
                         >
-                          {detailsText}
+                          {isExpanded ? fullDetailsText : detailsText}
                         </div>
 
                         {canExpand && (
                           <button
+                            className="activity-details-toggle"
                             type="button"
+                            aria-expanded={isExpanded}
                             onClick={() => toggleDetails(item.id)}
                             style={{
                               marginTop: '6px',
@@ -710,24 +758,45 @@ export default function ActivityLogPage() {
                               padding: 0,
                             }}
                           >
-                            {isExpanded ? 'عرض أقل' : 'عرض المزيد'}
+                            {isExpanded ? 'إخفاء التفاصيل' : 'عرض التفاصيل'}
                           </button>
                         )}
                       </td>
 
-                      <td style={tdStyle}>{formatLogUser(item)}</td>
+                      <td
+                        data-column="user"
+                        data-label="المستخدم"
+                        style={tdStyle}
+                      >
+                        {formatLogUser(item)}
+                      </td>
 
-                      <td style={{ ...tdStyle, color: '#94a3b8' }}>
+                      <td
+                        data-column="approval"
+                        data-label="الموافق"
+                        style={tdStyle}
+                      >
+                        {formatApprovalUser(item)}
+                      </td>
+
+                      <td
+                        data-column="date"
+                        data-label="التاريخ"
+                        style={{
+                          ...tdStyle,
+                          color: '#94a3b8',
+                        }}
+                      >
                         {formatDate(item.created_at)}
                       </td>
                     </tr>
-                  )
+                  );
                 })}
 
               {!loading && logs.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     style={{
                       ...tdStyle,
                       padding: '30px',
@@ -742,17 +811,33 @@ export default function ActivityLogPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={page}
+          totalItems={total}
+          loading={loading}
+          onPageChange={(nextPage) => {
+            void loadLogs(nextPage);
+          }}
+        />
       </div>
     </div>
-  )
+  );
 }
 
 function formatLogUser(item: ActivityLog) {
   if (item.user_name || item.username) {
-    return item.user_name || item.username
+    return item.user_name || item.username;
   }
 
-  return 'غير محدد'
+  return 'غير محدد';
+}
+
+function formatApprovalUser(item: ActivityLog) {
+  if (item.approved_by_name || item.approved_by_username) {
+    return item.approved_by_name || item.approved_by_username || '—';
+  }
+
+  return '—';
 }
 
 function escapeHtml(value: unknown) {
@@ -761,30 +846,30 @@ function escapeHtml(value: unknown) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
+    .replace(/'/g, '&#039;');
 }
 
 function Field({
   label,
   children,
 }: {
-  label: string
-  children: React.ReactNode
+  label: string;
+  children: React.ReactNode;
 }) {
   return (
     <label style={{ display: 'grid', gap: '8px' }}>
       <span style={{ color: '#cbd5e1', fontWeight: 800 }}>{label}</span>
       {children}
     </label>
-  )
+  );
 }
 
 function formatDate(value?: string) {
-  if (!value) return '—'
+  if (!value) return '—';
 
   try {
-    const raw = String(value)
-    const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`
+    const raw = String(value);
+    const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
 
     return new Date(normalized).toLocaleString('ar-EG', {
       year: 'numeric',
@@ -792,9 +877,9 @@ function formatDate(value?: string) {
       day: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
-    })
+    });
   } catch {
-    return value
+    return value;
   }
 }
 
@@ -806,7 +891,7 @@ function getActionBadgeStyle(action: string): React.CSSProperties {
     action.includes('restored') ||
     action.includes('return') ||
     action.includes('out') ||
-    action.includes('withdraw')
+    action.includes('withdraw');
 
   const isSuccess =
     action.includes('created') ||
@@ -814,14 +899,14 @@ function getActionBadgeStyle(action: string): React.CSSProperties {
     action.includes('activated') ||
     action.includes('deposit') ||
     action.includes('in') ||
-    action.includes('backup')
+    action.includes('backup');
 
   if (isDanger) {
     return {
       ...badgeStyle,
       background: 'rgba(239,68,68,0.16)',
       color: '#fca5a5',
-    }
+    };
   }
 
   if (isSuccess) {
@@ -829,10 +914,10 @@ function getActionBadgeStyle(action: string): React.CSSProperties {
       ...badgeStyle,
       background: 'rgba(16,185,129,0.16)',
       color: '#6ee7b7',
-    }
+    };
   }
 
-  return badgeStyle
+  return badgeStyle;
 }
 
 const inputStyle: React.CSSProperties = {
@@ -846,8 +931,8 @@ const inputStyle: React.CSSProperties = {
   textAlign: 'right',
   direction: 'rtl',
   boxSizing: 'border-box',
-  minWidth: '180px',
-}
+  minWidth: 0,
+};
 
 const primaryButtonStyle: React.CSSProperties = {
   border: 'none',
@@ -858,7 +943,7 @@ const primaryButtonStyle: React.CSSProperties = {
   fontWeight: 900,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const secondaryButtonStyle: React.CSSProperties = {
   border: '1px solid rgba(255,255,255,0.12)',
@@ -869,19 +954,19 @@ const secondaryButtonStyle: React.CSSProperties = {
   fontWeight: 900,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const thStyle: React.CSSProperties = {
   padding: '12px',
   fontWeight: 900,
   whiteSpace: 'nowrap',
-}
+};
 
 const tdStyle: React.CSSProperties = {
   padding: '12px',
   color: '#e5e7eb',
   whiteSpace: 'nowrap',
-}
+};
 
 const badgeStyle: React.CSSProperties = {
   padding: '5px 10px',
@@ -890,4 +975,4 @@ const badgeStyle: React.CSSProperties = {
   color: '#93c5fd',
   fontWeight: 900,
   whiteSpace: 'nowrap',
-}
+};

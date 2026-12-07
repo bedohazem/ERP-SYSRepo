@@ -8,7 +8,7 @@ import {
   saveAppName,
   saveAppTheme,
   saveBarcodePrintSettings,
-  saveLoyaltySettings
+  saveLoyaltySettings,
 } from '../../src/main/database/repositories/settings.repo';
 
 function getSettingValue(key: string) {
@@ -21,7 +21,7 @@ function getSettingValue(key: string) {
       FROM app_settings
       WHERE key = ?
       LIMIT 1
-      `
+      `,
     )
     .get(key) as { value: string } | undefined;
 
@@ -33,7 +33,7 @@ describe('settings repository', () => {
     closeDb();
     getDb();
     resetDatabaseData();
-  });
+  }, 30_000);
 
   it('returns default barcode print settings', () => {
     const settings = getBarcodePrintSettings();
@@ -42,6 +42,9 @@ describe('settings repository', () => {
     expect(settings.barcode_label_height_mm).toBe(25);
     expect(settings.barcode_copies).toBe(1);
     expect(settings.barcode_auto_print_after_save).toBe(false);
+    expect(settings.barcode_store_name_font_size).toBe(7);
+    expect(settings.barcode_store_name_position).toBe('top');
+    expect(settings.barcode_store_name_align).toBe('center');
     expect(settings.barcode_name_font_size).toBe(8);
     expect(settings.barcode_name_position).toBe('top');
     expect(settings.barcode_name_align).toBe('center');
@@ -62,19 +65,26 @@ describe('settings repository', () => {
       barcode_auto_print_after_save: true,
       barcode_content_offset_x_mm: 2,
       barcode_content_offset_y_mm: 4,
+      barcode_store_name_font_size: 11,
+      barcode_store_name_position: 'top-right',
+      barcode_store_name_align: 'right',
       barcode_name_font_size: 10,
       barcode_name_position: 'bottom',
       barcode_name_align: 'left',
       barcode_price_font_size: 9,
       barcode_price_position: 'top',
       barcode_price_align: 'right',
-      barcode_svg_height: 30
+      barcode_svg_height: 30,
     });
 
     expect(result.success).toBe(true);
 
     const saved = getBarcodePrintSettings();
 
+    expect(saved.barcode_store_name_font_size).toBe(11);
+    expect(saved.barcode_store_name_position).toBe('top-right');
+    expect(saved.barcode_store_name_align).toBe('right');
+    expect(getSettingValue('barcode_store_name_font_size')).toBe('11');
     expect(saved.barcode_label_width_mm).toBe(50);
     expect(saved.barcode_label_height_mm).toBe(30);
     expect(saved.barcode_copies).toBe(3);
@@ -109,7 +119,7 @@ describe('settings repository', () => {
       loyalty_earn_amount: 200,
       loyalty_earn_points: 5,
       loyalty_point_value: 2,
-      loyalty_min_redeem_points: 10
+      loyalty_min_redeem_points: 10,
     });
 
     expect(saved.loyalty_enabled).toBe(false);
@@ -128,13 +138,39 @@ describe('settings repository', () => {
     expect(getSettingValue('loyalty_min_redeem_points')).toBe('10');
   });
 
+  it('stores loyalty money as whole pounds', () => {
+    const saved = saveLoyaltySettings({
+      loyalty_enabled: true,
+
+      loyalty_earn_amount: 100.5,
+
+      loyalty_earn_points: 5,
+
+      loyalty_point_value: 2.5,
+
+      loyalty_min_redeem_points: 10,
+    });
+
+    expect(saved.loyalty_earn_amount).toBe(101);
+
+    expect(saved.loyalty_point_value).toBe(3);
+
+    expect(saved.loyalty_earn_points).toBe(5);
+
+    expect(saved.loyalty_min_redeem_points).toBe(10);
+
+    expect(getSettingValue('loyalty_earn_amount')).toBe('101');
+
+    expect(getSettingValue('loyalty_point_value')).toBe('3');
+  });
+
   it('falls back loyalty values when zero values are saved', () => {
     const saved = saveLoyaltySettings({
       loyalty_enabled: true,
       loyalty_earn_amount: 0,
       loyalty_earn_points: 0,
       loyalty_point_value: 0,
-      loyalty_min_redeem_points: 0
+      loyalty_min_redeem_points: 0,
     });
 
     expect(saved.loyalty_enabled).toBe(true);
@@ -159,7 +195,9 @@ describe('settings repository', () => {
 
     expect(result.success).toBe(true);
     expect(result.status.app_logo_url).toBe('https://example.com/logo.png');
-    expect(getSettingValue('app_logo_url')).toBe('https://example.com/logo.png');
+    expect(getSettingValue('app_logo_url')).toBe(
+      'https://example.com/logo.png',
+    );
   });
 
   it('saves app name and falls back to default when empty', () => {
@@ -196,22 +234,22 @@ describe('settings repository', () => {
     expect(() =>
       saveBarcodePrintSettings({
         ...current,
-        barcode_label_width_mm: 0
-      })
+        barcode_label_width_mm: 0,
+      }),
     ).toThrow();
 
     expect(() =>
       saveBarcodePrintSettings({
         ...current,
-        barcode_label_height_mm: -10
-      })
+        barcode_label_height_mm: -10,
+      }),
     ).toThrow();
 
     expect(() =>
       saveBarcodePrintSettings({
         ...current,
-        barcode_copies: 0
-      })
+        barcode_copies: 0,
+      }),
     ).toThrow();
   });
 
@@ -221,22 +259,30 @@ describe('settings repository', () => {
     expect(() =>
       saveBarcodePrintSettings({
         ...current,
-        barcode_name_font_size: 0
-      })
+
+        barcode_store_name_font_size: 0,
+      }),
     ).toThrow();
 
     expect(() =>
       saveBarcodePrintSettings({
         ...current,
-        barcode_price_font_size: -1
-      })
+        barcode_name_font_size: 0,
+      }),
     ).toThrow();
 
     expect(() =>
       saveBarcodePrintSettings({
         ...current,
-        barcode_svg_height: 0
-      })
+        barcode_price_font_size: -1,
+      }),
+    ).toThrow();
+
+    expect(() =>
+      saveBarcodePrintSettings({
+        ...current,
+        barcode_svg_height: 0,
+      }),
     ).toThrow();
   });
 
@@ -247,8 +293,8 @@ describe('settings repository', () => {
         loyalty_earn_amount: -100,
         loyalty_earn_points: 1,
         loyalty_point_value: 1,
-        loyalty_min_redeem_points: 1
-      })
+        loyalty_min_redeem_points: 1,
+      }),
     ).toThrow();
 
     expect(() =>
@@ -257,8 +303,8 @@ describe('settings repository', () => {
         loyalty_earn_amount: 100,
         loyalty_earn_points: -1,
         loyalty_point_value: 1,
-        loyalty_min_redeem_points: 1
-      })
+        loyalty_min_redeem_points: 1,
+      }),
     ).toThrow();
 
     expect(() =>
@@ -267,8 +313,8 @@ describe('settings repository', () => {
         loyalty_earn_amount: 100,
         loyalty_earn_points: 1,
         loyalty_point_value: -1,
-        loyalty_min_redeem_points: 1
-      })
+        loyalty_min_redeem_points: 1,
+      }),
     ).toThrow();
 
     expect(() =>
@@ -277,8 +323,42 @@ describe('settings repository', () => {
         loyalty_earn_amount: 100,
         loyalty_earn_points: 1,
         loyalty_point_value: 1,
-        loyalty_min_redeem_points: -5
-      })
+        loyalty_min_redeem_points: -5,
+      }),
     ).toThrow();
+  });
+
+  it('sanitizes invalid legacy barcode enum settings on read', () => {
+    const db = getDb();
+
+    const write = db.prepare(`
+    INSERT INTO app_settings (
+      key,
+      value
+    )
+
+    VALUES (?, ?)
+
+    ON CONFLICT(key)
+    DO UPDATE SET
+      value = excluded.value
+  `);
+
+    write.run('barcode_name_position', 'sideways');
+    write.run('barcode_name_align', 'middle');
+    write.run('barcode_price_position', 'invalid-position');
+    write.run('barcode_price_align', 'stretch');
+    write.run('barcode_store_name_position', 'invalid-store-position');
+    write.run('barcode_store_name_align', 'invalid-store-align');
+
+    const settings = getBarcodePrintSettings();
+
+    expect(settings.barcode_store_name_position).toBe('top');
+    expect(settings.barcode_store_name_align).toBe('center');
+    expect(settings.barcode_name_position).toBe('top');
+    expect(settings.barcode_name_align).toBe('center');
+
+    expect(settings.barcode_price_position).toBe('bottom');
+    expect(settings.barcode_price_align).toBe('center');
   });
 });

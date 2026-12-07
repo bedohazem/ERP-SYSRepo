@@ -1,63 +1,100 @@
-import { useEffect, useState } from 'react'
-import { getPaymentMethodLabel } from '../../utils/payment-method'
+import { useEffect, useState } from 'react';
+import { useCatalogVersion } from '../../utils/use-catalog-version';
+
+import { getPaymentMethodLabel } from '../../utils/payment-method';
+import { buildReportsCsv, buildReportsPdfHtml } from './report-export';
+import {
+  formatPreciseMoney,
+  formatSignedPreciseMoney,
+} from '../../../shared/money';
+
+import PaginationBar from '../../components/PaginationBar';
 
 type ReportsData = {
   summary: {
-    sales_count: number
-    returns_count: number
-    gross_sales: number
-    total_returns: number
-    loyalty_discounts: number
-    net_sales: number
-    gross_profit_before_discounts: number
-    net_profit_after_discounts: number
-    total_expenses: number
-    total_liability_payments: number
-    total_purchase_invoices: number
-    total_manual_deposits: number
-    total_manual_withdrawals: number
-    final_net_profit: number
-    normal_discounts: number
-    promotion_discounts: number
-    total_discounts: number
-    exchange_count: number
-    exchange_adjustment: number
-    exchange_cash_collection: number
-    exchange_cash_refund: number
-    exchange_debt_reduction: number
-    exchange_discount_adjustment: number
-  }
+    sales_count: number;
+    returns_count: number;
+    gross_sales: number;
+    total_returns: number;
+    loyalty_discounts: number;
+    exchange_discounts: number;
+    net_sales: number;
+    gross_profit_before_discounts: number;
+    net_profit_after_discounts: number;
+    total_expenses: number;
+    total_liability_payments: number;
+    total_purchase_invoices: number;
+    total_purchase_exact_amount: number;
+    purchase_rounding_increase: number;
+    purchase_rounding_decrease: number;
+    purchase_rounding_net: number;
+    purchase_return_cost_adjustment: number;
+    inventory_reversal_cost_adjustment: number;
+    total_manual_deposits: number;
+    total_manual_withdrawals: number;
+    final_net_profit: number;
+    normal_discounts: number;
+    promotion_discounts: number;
+    total_discounts: number;
+    exchange_count: number;
+    exchange_adjustment: number;
+    exchange_cash_collection: number;
+    exchange_cash_refund: number;
+    exchange_debt_reduction: number;
+    exchange_discount_adjustment: number;
+    approved_closing_surplus: number;
+    approved_closing_shortage: number;
+    approved_opening_surplus: number;
+    approved_opening_shortage: number;
+    product_discounts: number;
+  };
   cashAccounts: Array<{
-    payment_method: string
-    label: string
-    total_in: number
-    total_out: number
-    balance: number
-  }>
-  cashTotalCapital: number
-  topProducts: any[]
-  dailySales: any[]
-  paymentMethods: any[]
+    payment_method: string;
+    label: string;
+    total_in: number;
+    total_out: number;
+    balance: number;
+  }>;
+  cashAccountsTotalBalance: number;
+  topProducts: any[];
+  dailySales: any[];
+  paymentMethods: any[];
   cashierSales: Array<{
-    user_id: number | null
+    user_id: number | null;
 
-    cashier_name: string
+    cashier_name: string;
 
-    sales_count: number
-    sales_total: number
+    sales_count: number;
+    sales_total: number;
 
-    returns_count: number
-    returns_total: number
+    returns_count: number;
+    returns_total: number;
 
-    exchange_count: number
+    exchange_count: number;
 
-    exchange_adjustment: number
+    exchange_adjustment: number;
 
-    net_sales: number
-  }>
-  lowStock: any[]
-  topCustomers: any[]
-}
+    net_sales: number;
+  }>;
+  salespersonSales: Array<{
+    salesperson_id: number | null;
+
+    salesperson_name: string;
+
+    sales_count: number;
+    sales_total: number;
+
+    returns_count: number;
+    returns_total: number;
+
+    exchange_count: number;
+    exchange_adjustment: number;
+
+    net_sales: number;
+  }>;
+  lowStock: any[];
+  topCustomers: any[];
+};
 
 const emptyReports: ReportsData = {
   summary: {
@@ -66,12 +103,19 @@ const emptyReports: ReportsData = {
     gross_sales: 0,
     total_returns: 0,
     loyalty_discounts: 0,
+    exchange_discounts: 0,
     net_sales: 0,
     gross_profit_before_discounts: 0,
     net_profit_after_discounts: 0,
     total_expenses: 0,
     total_liability_payments: 0,
     total_purchase_invoices: 0,
+    total_purchase_exact_amount: 0,
+    purchase_rounding_increase: 0,
+    purchase_rounding_decrease: 0,
+    purchase_rounding_net: 0,
+    purchase_return_cost_adjustment: 0,
+    inventory_reversal_cost_adjustment: 0,
     total_manual_deposits: 0,
     total_manual_withdrawals: 0,
     final_net_profit: 0,
@@ -84,89 +128,256 @@ const emptyReports: ReportsData = {
     exchange_cash_refund: 0,
     exchange_debt_reduction: 0,
     exchange_discount_adjustment: 0,
+    approved_closing_surplus: 0,
+    approved_closing_shortage: 0,
+    approved_opening_surplus: 0,
+    approved_opening_shortage: 0,
+    product_discounts: 0,
   },
   cashAccounts: [],
-  cashTotalCapital: 0,
+  cashAccountsTotalBalance: 0,
   topProducts: [],
   dailySales: [],
   paymentMethods: [],
   cashierSales: [],
+  salespersonSales: [],
   lowStock: [],
   topCustomers: [],
-}
+};
 
 function getMonthRange(value: string) {
-  const match = /^(\d{4})-(\d{2})$/.exec(value)
+  const match = /^(\d{4})-(\d{2})$/.exec(value);
 
   if (!match) {
-    return null
+    return null;
   }
 
-  const year = Number(match[1])
+  const year = Number(match[1]);
 
-  const month = Number(match[2])
+  const month = Number(match[2]);
 
   if (!Number.isInteger(year) || month < 1 || month > 12) {
-    return null
+    return null;
   }
 
-  const lastDay = new Date(year, month, 0).getDate()
+  const lastDay = new Date(year, month, 0).getDate();
 
   return {
     from: `${value}-01`,
 
     to: `${value}-${String(lastDay).padStart(2, '0')}`,
-  }
+  };
 }
 
 function formatMonthLabel(value: string) {
-  const range = getMonthRange(value)
+  const range = getMonthRange(value);
 
   if (!range) {
-    return ''
+    return '';
   }
 
-  const [year, month] = value.split('-').map(Number)
+  const [year, month] = value.split('-').map(Number);
 
   return new Intl.DateTimeFormat('ar-EG', {
     month: 'long',
     year: 'numeric',
-  }).format(new Date(year, month - 1, 1))
+  }).format(new Date(year, month - 1, 1));
 }
 
 export default function ReportsPage() {
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [monthFilter, setMonthFilter] = useState('')
-  const [data, setData] = useState<ReportsData>(emptyReports)
-  const [loading, setLoading] = useState(false)
-  const [message, setMessage] = useState('')
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [monthFilter, setMonthFilter] = useState('');
+  const [data, setData] = useState<ReportsData>(emptyReports);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [exporting, setExporting] = useState<'pdf' | 'csv' | null>(null);
+
+  const [messageType, setMessageType] = useState<'success' | 'error'>('error');
+
+  function showMessage(
+    type: 'success' | 'error',
+
+    text: string,
+
+    duration = 3200,
+  ) {
+    setMessageType(type);
+
+    setMessage(text);
+
+    window.setTimeout(
+      () => {
+        setMessage('');
+      },
+
+      duration,
+    );
+  }
+
+  function getPeriodLabel() {
+    if (monthFilter) {
+      return formatMonthLabel(monthFilter);
+    }
+
+    if (dateFrom && dateTo) {
+      return `${dateFrom} إلى ${dateTo}`;
+    }
+
+    if (dateFrom) {
+      return `من ${dateFrom}`;
+    }
+
+    if (dateTo) {
+      return `حتى ${dateTo}`;
+    }
+
+    return 'كل الفترات';
+  }
+
+  function getExportFileSuffix() {
+    if (monthFilter) {
+      return monthFilter;
+    }
+
+    if (dateFrom || dateTo) {
+      return `${dateFrom || 'start'}_${dateTo || 'end'}`;
+    }
+
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  async function exportPdf() {
+    if (exporting) {
+      return;
+    }
+
+    setExporting('pdf');
+
+    try {
+      const html = buildReportsPdfHtml(
+        data,
+
+        getPeriodLabel(),
+      );
+
+      const result = await window.api.saveReportPdfFromHtml({
+        html,
+
+        defaultFileName: `erp-report-${getExportFileSuffix()}.pdf`,
+
+        landscape: true,
+      });
+
+      if (result?.canceled) {
+        return;
+      }
+
+      showMessage(
+        'success',
+
+        'تم حفظ تقرير PDF بنجاح',
+      );
+    } catch (error) {
+      console.error('Failed to export report PDF:', error);
+
+      showMessage(
+        'error',
+
+        error instanceof Error && error.message
+          ? error.message
+          : 'تعذر تصدير تقرير PDF',
+
+        4500,
+      );
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  async function exportCsv() {
+    if (exporting) {
+      return;
+    }
+
+    setExporting('csv');
+
+    try {
+      const text = buildReportsCsv(
+        data,
+
+        getPeriodLabel(),
+      );
+
+      const result = await window.api.saveReportCsvText({
+        text,
+
+        defaultFileName: `erp-report-${getExportFileSuffix()}.csv`,
+      });
+
+      if (result?.canceled) {
+        return;
+      }
+
+      showMessage(
+        'success',
+
+        'تم حفظ تقرير CSV بنجاح',
+      );
+    } catch (error) {
+      console.error('Failed to export report CSV:', error);
+
+      showMessage(
+        'error',
+
+        error instanceof Error && error.message
+          ? error.message
+          : 'تعذر تصدير تقرير CSV',
+
+        4500,
+      );
+    } finally {
+      setExporting(null);
+    }
+  }
 
   async function loadReports() {
-    setLoading(true)
+    setLoading(true);
 
     try {
       const result = await window.api.getReportsSummary({
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
-      })
+      });
 
-      setData(result)
+      setData(result);
     } catch (error) {
-      console.error('Failed to load reports:', error)
-      setMessage('حدث خطأ أثناء تحميل التقارير')
-      setData(emptyReports)
+      console.error('Failed to load reports:', error);
+      showMessage(
+        'error',
+
+        'حدث خطأ أثناء تحميل التقارير',
+
+        4500,
+      );
+      setData(emptyReports);
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
+  const catalogVersion = useCatalogVersion();
+
   useEffect(() => {
-    void loadReports()
-  }, [dateFrom, dateTo])
+    void loadReports();
+  }, [dateFrom, dateTo, catalogVersion]);
+
+  const hasReportFilters =
+    Boolean(monthFilter) || Boolean(dateFrom) || Boolean(dateTo);
 
   return (
     <div
+      className="reports-responsive-page"
       style={{
         display: 'grid',
         gap: '12px',
@@ -198,10 +409,13 @@ export default function ReportsPage() {
             top: '24px',
             left: '50%',
             transform: 'translateX(-50%)',
-            zIndex: 99999,
+            zIndex: 2147483647,
             padding: '12px 18px',
             borderRadius: '14px',
-            background: 'rgba(239,68,68,0.95)',
+            background:
+              messageType === 'success'
+                ? 'rgba(16,185,129,0.96)'
+                : 'rgba(239,68,68,0.95)',
             color: '#fff',
             fontWeight: 800,
             boxShadow: '0 18px 40px rgba(0,0,0,0.35)',
@@ -212,7 +426,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <div className="glass-card" style={cardStyle}>
+      <div className="glass-card reports-header-card" style={cardStyle}>
         <div
           style={{
             display: 'flex',
@@ -230,41 +444,96 @@ export default function ReportsPage() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div
+            className="reports-filter-actions"
+            style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}
+          >
             <input
               type="month"
               value={monthFilter}
               onChange={(e) => {
-                const value = e.target.value
+                const value = e.target.value;
 
-                setMonthFilter(value)
+                setMonthFilter(value);
 
                 if (!value) {
-                  setDateFrom('')
-                  setDateTo('')
-                  return
+                  setDateFrom('');
+                  setDateTo('');
+                  return;
                 }
 
-                const range = getMonthRange(value)
+                const range = getMonthRange(value);
 
                 if (!range) {
-                  return
+                  return;
                 }
 
-                setDateFrom(range.from)
-                setDateTo(range.to)
+                setDateFrom(range.from);
+                setDateTo(range.to);
               }}
               title="اختيار شهر كامل"
               style={inputStyle}
             />
 
+            <button
+              type="button"
+              onClick={() => void exportPdf()}
+              disabled={loading || exporting !== null}
+              style={{
+                border: 'none',
+
+                borderRadius: '10px',
+
+                padding: '9px 14px',
+
+                background: 'linear-gradient(135deg, #dc2626, #b91c1c)',
+
+                color: '#fff',
+
+                fontWeight: 900,
+
+                cursor:
+                  loading || exporting !== null ? 'not-allowed' : 'pointer',
+
+                opacity: loading || exporting !== null ? 0.55 : 1,
+              }}
+            >
+              {exporting === 'pdf' ? 'جاري إنشاء PDF...' : 'تصدير PDF'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void exportCsv()}
+              disabled={loading || exporting !== null}
+              style={{
+                border: 'none',
+
+                borderRadius: '10px',
+
+                padding: '9px 14px',
+
+                background: 'linear-gradient(135deg, #059669, #047857)',
+
+                color: '#fff',
+
+                fontWeight: 900,
+
+                cursor:
+                  loading || exporting !== null ? 'not-allowed' : 'pointer',
+
+                opacity: loading || exporting !== null ? 0.55 : 1,
+              }}
+            >
+              {exporting === 'csv' ? 'جاري إنشاء CSV...' : 'تصدير CSV'}
+            </button>
+
             <input
               type="date"
               value={dateFrom}
               onChange={(e) => {
-                setMonthFilter('')
+                setMonthFilter('');
 
-                setDateFrom(e.target.value)
+                setDateFrom(e.target.value);
               }}
               style={inputStyle}
             />
@@ -273,17 +542,39 @@ export default function ReportsPage() {
               type="date"
               value={dateTo}
               onChange={(e) => {
-                setMonthFilter('')
+                setMonthFilter('');
 
-                setDateTo(e.target.value)
+                setDateTo(e.target.value);
               }}
               style={inputStyle}
             />
+            {hasReportFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMonthFilter('');
+                  setDateFrom('');
+                  setDateTo('');
+                }}
+                style={{
+                  border: '1px solid rgba(148,163,184,0.25)',
+                  borderRadius: '10px',
+                  padding: '9px 14px',
+                  background: 'rgba(148,163,184,0.12)',
+                  color: '#cbd5e1',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                مسح الفلتر
+              </button>
+            )}
           </div>
         </div>
       </div>
 
       <div
+        className="reports-stat-grid"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
@@ -292,8 +583,8 @@ export default function ReportsPage() {
         }}
       >
         <StatCard
-          title="رأس المال الحالي"
-          value={money(data.cashTotalCapital)}
+          title="إجمالي أرصدة الحسابات المالية"
+          value={money(data.cashAccountsTotalBalance)}
           highlight
         />
 
@@ -312,6 +603,30 @@ export default function ReportsPage() {
         <StatCard
           title="المصروفات"
           value={money(data.summary.total_expenses)}
+          danger
+        />
+
+        <StatCard
+          title="زيادة إغلاق معتمدة"
+          value={money(data.summary.approved_closing_surplus)}
+          success
+        />
+
+        <StatCard
+          title="عجز إغلاق معتمد"
+          value={money(data.summary.approved_closing_shortage)}
+          danger
+        />
+
+        <StatCard
+          title="زيادة افتتاح معتمدة"
+          value={money(data.summary.approved_opening_surplus)}
+          success
+        />
+
+        <StatCard
+          title="عجز افتتاح معتمد"
+          value={money(data.summary.approved_opening_shortage)}
           danger
         />
 
@@ -350,6 +665,10 @@ export default function ReportsPage() {
           value={money(data.summary.loyalty_discounts)}
         />
         <StatCard
+          title="خصومات المنتجات"
+          value={money(data.summary.product_discounts)}
+        />
+        <StatCard
           title="خصومات عادية"
           value={money(data.summary.normal_discounts)}
         />
@@ -357,13 +676,61 @@ export default function ReportsPage() {
           title="خصومات العروض"
           value={money(data.summary.promotion_discounts)}
         />
+        {Number(data.summary.exchange_discounts || 0) !== 0 && (
+          <StatCard
+            title="خصومات الاستبدال"
+            value={money(data.summary.exchange_discounts)}
+          />
+        )}
         <StatCard
           title="إجمالي الخصومات"
           value={money(data.summary.total_discounts)}
         />
         <StatCard
-          title="إجمالي فواتير الشراء"
+          title="إجمالي فواتير الشراء (قبل المرتجعات)"
           value={money(data.summary.total_purchase_invoices)}
+        />
+
+        <StatCard
+          title="تكلفة المشتريات الدقيقة (قبل المرتجعات)"
+          value={money(data.summary.total_purchase_exact_amount)}
+        />
+
+        <StatCard
+          title="زيادة تكلفة تسويات الموردين"
+          value={money(data.summary.purchase_rounding_increase)}
+          danger={Number(data.summary.purchase_rounding_increase) > 0}
+        />
+
+        <StatCard
+          title="وفر تسويات الموردين"
+          value={money(data.summary.purchase_rounding_decrease)}
+          success={Number(data.summary.purchase_rounding_decrease) > 0}
+        />
+
+        <StatCard
+          title="صافي فرق تسويات الموردين"
+          value={formatSignedPreciseMoney(data.summary.purchase_rounding_net)}
+          danger={Number(data.summary.purchase_rounding_net) > 0}
+          success={Number(data.summary.purchase_rounding_net) < 0}
+        />
+
+        <StatCard
+          title="صافي فرق تكلفة مرتجعات الشراء"
+          value={formatSignedPreciseMoney(
+            data.summary.purchase_return_cost_adjustment,
+          )}
+          danger={data.summary.purchase_return_cost_adjustment < 0}
+          success={data.summary.purchase_return_cost_adjustment > 0}
+        />
+
+        <StatCard
+          title="صافي فروق عكس تكلفة المخزون"
+          value={formatSignedPreciseMoney(
+            data.summary.inventory_reversal_cost_adjustment,
+          )}
+          danger={data.summary.inventory_reversal_cost_adjustment < 0}
+          success={data.summary.inventory_reversal_cost_adjustment > 0}
         />
 
         <StatCard
@@ -392,6 +759,7 @@ export default function ReportsPage() {
         }}
       >
         <div
+          className="reports-content-grid reports-primary-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'minmax(320px, 1.3fr) minmax(300px, 1fr)',
@@ -401,20 +769,20 @@ export default function ReportsPage() {
           <ReportTable
             title={
               monthFilter
-                ? `مبيعات الكاشير — ${formatMonthLabel(monthFilter)}`
-                : 'مبيعات الكاشير حسب الفترة المحددة'
+                ? `مبيعات الكاشير / البائع — ${formatMonthLabel(monthFilter)}`
+                : 'مبيعات الكاشير / البائع حسب الفترة المحددة'
             }
-            emptyText="لا توجد مبيعات للكاشير في الفترة المحددة"
+            emptyText="لا توجد مبيعات للكاشير / البائع في الفترة المحددة"
             columns={[
-              'الكاشير',
+              'الكاشير / البائع',
               'عدد الفواتير',
               'مبيعات الفواتير',
               'المرتجعات',
               'فروق الاستبدال',
               'صافي المبيعات',
             ]}
-            rows={data.cashierSales.map((x) => [
-              x.cashier_name,
+            rows={data.salespersonSales.map((x) => [
+              x.salesperson_name,
 
               x.sales_count,
 
@@ -458,12 +826,12 @@ export default function ReportsPage() {
           />
 
           <ReportTable
-            title="صافي المبيعات حسب طريقة دفع الفاتورة"
+            title="صافي التحصيل الفعلي حسب طريقة الدفع"
             emptyText="لا توجد بيانات"
             columns={[
               'طريقة الدفع',
-              'عدد فواتير البيع الأصلية',
-              'صافي المبيعات',
+              'عدد الحركات المالية',
+              'صافي التحصيل الفعلي',
             ]}
             rows={data.paymentMethods.map((x) => [
               getPaymentMethodLabel(x.payment_method),
@@ -474,6 +842,7 @@ export default function ReportsPage() {
         </div>
 
         <div
+          className="reports-content-grid reports-secondary-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'minmax(320px, 1fr) minmax(320px, 1fr)',
@@ -521,7 +890,7 @@ export default function ReportsPage() {
         />
       </div>
     </div>
-  )
+  );
 }
 
 function StatCard({
@@ -531,11 +900,11 @@ function StatCard({
   success,
   danger,
 }: {
-  title: string
-  value: string
-  highlight?: boolean
-  success?: boolean
-  danger?: boolean
+  title: string;
+  value: string;
+  highlight?: boolean;
+  success?: boolean;
+  danger?: boolean;
 }) {
   const color = danger
     ? '#fca5a5'
@@ -543,21 +912,21 @@ function StatCard({
       ? '#6ee7b7'
       : highlight
         ? '#bfdbfe'
-        : '#e5e7eb'
+        : '#e5e7eb';
 
   return (
-    <div className="glass-card" style={statCardStyle}>
+    <div className="glass-card reports-stat-card" style={statCardStyle}>
       <div style={{ color: '#94a3b8', fontWeight: 800 }}>{title}</div>
       <strong style={{ color, fontSize: '24px' }}>{value}</strong>
     </div>
-  )
+  );
 }
 
 function DailySalesBars({ rows }: { rows: any[] }) {
-  const maxValue = Math.max(...rows.map((row) => Number(row.total || 0)), 0)
+  const maxValue = Math.max(...rows.map((row) => Number(row.total || 0)), 0);
 
   return (
-    <div className="glass-card" style={cardStyle}>
+    <div className="glass-card reports-daily-card" style={cardStyle}>
       <div
         style={{
           display: 'flex',
@@ -610,6 +979,7 @@ function DailySalesBars({ rows }: { rows: any[] }) {
         </div>
       ) : (
         <div
+          className="reports-daily-list"
           style={{
             display: 'grid',
             gap: '12px',
@@ -619,13 +989,14 @@ function DailySalesBars({ rows }: { rows: any[] }) {
           }}
         >
           {rows.map((row) => {
-            const total = Number(row.total || 0)
+            const total = Number(row.total || 0);
 
             const width =
-              maxValue > 0 ? Math.max((total / maxValue) * 100, 4) : 4
+              maxValue > 0 ? Math.max((total / maxValue) * 100, 4) : 4;
 
             return (
               <div
+                className="reports-daily-row"
                 key={row.day}
                 style={{
                   display: 'grid',
@@ -666,12 +1037,12 @@ function DailySalesBars({ rows }: { rows: any[] }) {
                   />
                 </div>
               </div>
-            )
+            );
           })}
         </div>
       )}
     </div>
-  )
+  );
 }
 
 function ReportTable({
@@ -681,30 +1052,33 @@ function ReportTable({
   emptyText,
   pageSize = 10,
 }: {
-  title: string
-  columns: string[]
-  rows: any[][]
-  emptyText: string
-  pageSize?: number
+  title: string;
+  columns: string[];
+  rows: any[][];
+  emptyText: string;
+  pageSize?: number;
 }) {
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useState(1);
 
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
 
-  const safePage = Math.min(Math.max(page, 1), totalPages)
+  const safePage = Math.min(Math.max(page, 1), totalPages);
 
-  const visibleRows = rows.slice((safePage - 1) * pageSize, safePage * pageSize)
+  const visibleRows = rows.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
+  );
 
   useEffect(() => {
-    setPage(1)
-  }, [rows])
+    setPage(1);
+  }, [rows]);
 
-  const startItem = rows.length > 0 ? (safePage - 1) * pageSize + 1 : 0
+  const startItem = rows.length > 0 ? (safePage - 1) * pageSize + 1 : 0;
 
-  const endItem = Math.min(safePage * pageSize, rows.length)
+  const endItem = Math.min(safePage * pageSize, rows.length);
 
   return (
-    <div className="glass-card" style={cardStyle}>
+    <div className="glass-card reports-table-card" style={cardStyle}>
       <div
         style={{
           display: 'flex',
@@ -731,8 +1105,10 @@ function ReportTable({
         )}
       </div>
 
-      <div style={{ overflowX: 'auto' }}>
+      <div className="reports-table-wrap">
         <table
+          className="reports-responsive-table"
+          data-columns={columns.length}
           style={{
             width: '100%',
             borderCollapse: 'collapse',
@@ -779,7 +1155,11 @@ function ReportTable({
                 }}
               >
                 {row.map((cell, cellIndex) => (
-                  <td key={cellIndex} style={tdStyle}>
+                  <td
+                    key={cellIndex}
+                    data-label={columns[cellIndex]}
+                    style={tdStyle}
+                  >
                     {cell}
                   </td>
                 ))}
@@ -790,81 +1170,35 @@ function ReportTable({
       </div>
 
       {totalPages > 1 && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: '8px',
-            marginTop: '14px',
-            paddingTop: '12px',
-            borderTop: '1px solid rgba(255,255,255,0.08)',
-            direction: 'rtl',
-          }}
-        >
-          <button
-            type="button"
-            disabled={safePage <= 1}
-            onClick={() => setPage((current) => Math.max(1, current - 1))}
-            style={{
-              ...primaryButtonStyle,
-              height: '36px',
-              padding: '0 12px',
-              opacity: safePage <= 1 ? 0.45 : 1,
-            }}
-          >
-            السابق
-          </button>
-
-          <strong
-            style={{
-              color: '#fff',
-              minWidth: '110px',
-              textAlign: 'center',
-            }}
-          >
-            صفحة {safePage} من {totalPages}
-          </strong>
-
-          <button
-            type="button"
-            disabled={safePage >= totalPages}
-            onClick={() =>
-              setPage((current) => Math.min(totalPages, current + 1))
-            }
-            style={{
-              ...primaryButtonStyle,
-              height: '36px',
-              padding: '0 12px',
-              opacity: safePage >= totalPages ? 0.45 : 1,
-            }}
-          >
-            التالي
-          </button>
-        </div>
+        <PaginationBar
+          page={safePage}
+          totalItems={rows.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       )}
     </div>
-  )
+  );
 }
 
 function money(value: unknown) {
-  return `${Number(value || 0).toFixed(2)} ج.م`
+  return formatPreciseMoney(value);
 }
 
 function formatDateOnly(value?: string) {
-  if (!value) return '—'
+  if (!value) return '—';
 
   try {
-    const raw = String(value)
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z'
+    const raw = String(value);
+    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
 
     return new Date(normalized).toLocaleDateString('ar-EG', {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    })
+    });
   } catch {
-    return value
+    return value;
   }
 }
 
@@ -873,14 +1207,14 @@ const cardStyle: React.CSSProperties = {
   borderRadius: '16px',
   display: 'grid',
   gap: '10px',
-}
+};
 
 const statCardStyle: React.CSSProperties = {
   padding: '14px',
   borderRadius: '16px',
   display: 'grid',
   gap: '8px',
-}
+};
 
 const inputStyle: React.CSSProperties = {
   height: '44px',
@@ -893,7 +1227,7 @@ const inputStyle: React.CSSProperties = {
   textAlign: 'right',
   direction: 'rtl',
   boxSizing: 'border-box',
-}
+};
 
 const primaryButtonStyle: React.CSSProperties = {
   border: 'none',
@@ -904,16 +1238,16 @@ const primaryButtonStyle: React.CSSProperties = {
   fontWeight: 800,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const thStyle: React.CSSProperties = {
   padding: '12px',
   fontWeight: 800,
   whiteSpace: 'nowrap',
-}
+};
 
 const tdStyle: React.CSSProperties = {
   padding: '12px',
   color: '#e5e7eb',
   whiteSpace: 'nowrap',
-}
+};

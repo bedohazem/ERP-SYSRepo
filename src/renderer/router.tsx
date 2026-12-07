@@ -1,41 +1,98 @@
-import React from 'react'
-import RouterGuard from './router-guard'
-import { createHashRouter } from 'react-router-dom'
-import AppShell from './components/layout/AppShell'
-import LoginPage from './pages/Auth/LoginPage'
-import DashboardPage from './pages/Dashboard/DashboardPage'
-import ProductsPage from './pages/Products/ProductsPage'
-import PromotionsPage from './pages/Promotions/PromotionsPage'
-import SettingsPage from './pages/Settings/SettingsPage'
-import SalesPage from './pages/Sales/SalesPage'
-import CustomersPage from './pages/Customers/CustomersPage'
-import InvoicesPage from './pages/Invoices/InvoicesPage'
-import ReportsPage from './pages/Reports/ReportsPage'
-import InventoryPage from './pages/Inventory/InventoryPage'
-import SuppliersPage from './pages/Suppliers/SuppliersPage'
-import PurchasesPage from './pages/Purchases/PurchasesPage'
-import PurchaseHistoryPage from './pages/Purchases/PurchaseHistoryPage'
-import CashPage from './pages/Cash/CashPage'
-import ShiftManagementPage from './pages/Shifts/ShiftManagementPage'
-import ExpensesPage from './pages/Expenses/ExpensesPage'
-import UsersPage from './pages/Users/UsersPage'
-import ActivityLogPage from './pages/Activity/ActivityLogPage'
-import StockCountPage from './pages/StockCount/StockCountPage'
-import LiabilitiesPage from './pages/Liabilities/LiabilitiesPage'
-import AboutPage from './pages/About/AboutPage'
+import React, { lazy, Suspense } from 'react';
+import RouterGuard from './router-guard';
+import { createHashRouter } from 'react-router-dom';
+import AppShell from './components/layout/AppShell';
+import LoginPage from './pages/Auth/LoginPage';
+import type { PermissionKey } from '../shared/permissions';
 
-type Role = 'admin' | 'cashier'
+const DashboardPage = lazy(() => import('./pages/Dashboard/DashboardPage'));
+
+const ProductsPage = lazy(() => import('./pages/Products/ProductsPage'));
+
+const PromotionsPage = lazy(() => import('./pages/Promotions/PromotionsPage'));
+
+const SettingsPage = lazy(() => import('./pages/Settings/SettingsPage'));
+
+const SalesPage = lazy(() => import('./pages/Sales/SalesPage'));
+
+const CustomersPage = lazy(() => import('./pages/Customers/CustomersPage'));
+
+const InvoicesPage = lazy(() => import('./pages/Invoices/InvoicesPage'));
+
+const ReportsPage = lazy(() => import('./pages/Reports/ReportsPage'));
+
+const InventoryPage = lazy(() => import('./pages/Inventory/InventoryPage'));
+
+const SuppliersPage = lazy(() => import('./pages/Suppliers/SuppliersPage'));
+
+const PurchasesPage = lazy(() => import('./pages/Purchases/PurchasesPage'));
+
+const PurchaseHistoryPage = lazy(
+  () => import('./pages/Purchases/PurchaseHistoryPage'),
+);
+
+const CashPage = lazy(() => import('./pages/Cash/CashPage'));
+
+const ShiftManagementPage = lazy(
+  () => import('./pages/Shifts/ShiftManagementPage'),
+);
+
+const ExpensesPage = lazy(() => import('./pages/Expenses/ExpensesPage'));
+
+const UsersPage = lazy(() => import('./pages/Users/UsersPage'));
+const SalespeoplePage = lazy(
+  () => import('./pages/Salespeople/SalespeoplePage'),
+);
+const ActivityLogPage = lazy(() => import('./pages/Activity/ActivityLogPage'));
+
+const StockCountPage = lazy(() => import('./pages/StockCount/StockCountPage'));
+
+const LiabilitiesPage = lazy(
+  () => import('./pages/Liabilities/LiabilitiesPage'),
+);
+
+const AboutPage = lazy(() => import('./pages/About/AboutPage'));
+
+type Role = 'admin' | 'cashier';
+
+function RouteLoading() {
+  return (
+    <div
+      style={{
+        minHeight: '240px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontWeight: 800,
+        color: '#94a3b8',
+      }}
+    >
+      جاري تحميل الشاشة...
+    </div>
+  );
+}
 
 function withShell(
   title: string,
+
   element: React.ReactNode,
-  allowedRoles?: Role[],
+
+  options?: {
+    allowedRoles?: Role[];
+
+    permission?: PermissionKey;
+  },
 ) {
   return (
-    <RouterGuard allowedRoles={allowedRoles}>
-      <AppShell title={title}>{element}</AppShell>
+    <RouterGuard
+      allowedRoles={options?.allowedRoles}
+      requiredPermission={options?.permission}
+    >
+      <AppShell title={title}>
+        <Suspense fallback={<RouteLoading />}>{element}</Suspense>
+      </AppShell>
     </RouterGuard>
-  )
+  );
 }
 
 export const router = createHashRouter([
@@ -45,86 +102,135 @@ export const router = createHashRouter([
   },
   {
     path: '/dashboard',
-    element: withShell('الرئيسية', <DashboardPage />, ['admin', 'cashier']),
+    element: withShell('الرئيسية', <DashboardPage />, {
+      permission: 'dashboard.view',
+    }),
   },
   {
     path: '/products',
-    element: withShell('المنتجات', <ProductsPage />, ['admin']),
+    element: withShell('المنتجات', <ProductsPage />, {
+      permission: 'products.manage',
+    }),
   },
   {
     path: '/promotions',
-
-    element: withShell('العروض', <PromotionsPage />, ['admin']),
+    element: withShell('العروض', <PromotionsPage />, {
+      permission: 'promotions.manage',
+    }),
   },
   {
     path: '/inventory',
-    element: withShell('المخزون', <InventoryPage />, ['admin']),
+    element: withShell('المخزون', <InventoryPage />, {
+      permission: 'inventory.view',
+    }),
   },
   {
     path: '/stock-count',
-    element: withShell('الجرد', <StockCountPage />, ['admin', 'cashier']),
+    element: withShell('الجرد', <StockCountPage />, {
+      permission: 'stock_count.view',
+    }),
   },
   {
     path: '/sales',
-    element: withShell('المبيعات', <SalesPage />, ['admin', 'cashier']),
+    element: withShell('المبيعات', <SalesPage />, {
+      permission: 'sales.use',
+    }),
   },
   {
     path: '/invoices',
-    element: withShell('سجل الفواتير', <InvoicesPage />, ['admin', 'cashier']),
+    element: withShell('سجل الفواتير', <InvoicesPage />, {
+      permission: 'sales.history',
+    }),
   },
   {
     path: '/customers',
-    element: withShell('العملاء', <CustomersPage />, ['admin', 'cashier']),
+    element: withShell('العملاء', <CustomersPage />, {
+      permission: 'customers.view',
+    }),
   },
   {
     path: '/suppliers',
-    element: withShell('الموردين', <SuppliersPage />, ['admin']),
+    element: withShell('الموردين', <SuppliersPage />, {
+      permission: 'suppliers.manage',
+    }),
   },
   {
     path: '/purchases',
-    element: withShell('فواتير الشراء', <PurchasesPage />, ['admin']),
+    element: withShell('فواتير الشراء', <PurchasesPage />, {
+      permission: 'purchases.manage',
+    }),
   },
   {
     path: '/purchase-history',
-    element: withShell('سجل الشراء', <PurchaseHistoryPage />, ['admin']),
+    element: withShell('سجل الشراء', <PurchaseHistoryPage />, {
+      permission: 'purchases.manage',
+    }),
   },
   {
     path: '/reports',
-    element: withShell('التقارير', <ReportsPage />, ['admin']),
-  },
-  {
-    path: '/settings',
-    element: withShell('الإعدادات', <SettingsPage />, ['admin']),
+    element: withShell('التقارير', <ReportsPage />, {
+      permission: 'reports.view',
+    }),
   },
   {
     path: '/cash',
-    element: withShell('الخزنة', <CashPage />, ['admin']),
+    element: withShell('الخزنة', <CashPage />, {
+      permission: 'cash.manage',
+    }),
   },
   {
     path: '/shifts',
-    element: withShell('إدارة الشفتات', <ShiftManagementPage />, ['admin']),
+    element: withShell('إدارة الشفتات', <ShiftManagementPage />, {
+      permission: 'shifts.manage',
+    }),
   },
   {
     path: '/expenses',
-    element: withShell('المصروفات', <ExpensesPage />, ['admin', 'cashier']),
+    element: withShell('المصروفات', <ExpensesPage />, {
+      permission: 'expenses.view',
+    }),
   },
   {
     path: '/users',
-    element: withShell('المستخدمين', <UsersPage />, ['admin']),
+    element: withShell('المستخدمين', <UsersPage />, {
+      allowedRoles: ['admin'],
+    }),
+  },
+  {
+    path: '/salespeople',
+
+    element: withShell(
+      'البائعين',
+
+      <SalespeoplePage />,
+
+      {
+        allowedRoles: ['admin'],
+      },
+    ),
   },
   {
     path: '/activity',
-    element: withShell('سجل العمليات', <ActivityLogPage />, ['admin']),
+    element: withShell('سجل العمليات', <ActivityLogPage />, {
+      permission: 'activity.view',
+    }),
   },
   {
     path: '/liabilities',
-    element: withShell('التزامات المحل', <LiabilitiesPage />, ['admin']),
+    element: withShell('التزامات المحل', <LiabilitiesPage />, {
+      permission: 'liabilities.manage',
+    }),
+  },
+  {
+    path: '/settings',
+    element: withShell('الإعدادات', <SettingsPage />, {
+      allowedRoles: ['admin'],
+    }),
   },
   {
     path: '/about',
-    element: withShell('عن البرنامج والدعم', <AboutPage />, [
-      'admin',
-      'cashier',
-    ]),
+    element: withShell('عن البرنامج والدعم', <AboutPage />, {
+      permission: 'about.view',
+    }),
   },
-])
+]);

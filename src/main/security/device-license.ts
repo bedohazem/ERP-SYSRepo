@@ -4,11 +4,21 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { app } from 'electron';
 import { machineIdSync } from 'node-machine-id';
+import { validateAppActivationForDevice } from './app-activation-token';
 
 const TRIAL_DAYS = 7;
 
-// غير السر ده قبل التسليم وخليه طويل وعشوائي جدًا
-const LICENSE_SECRET = 'CHANGE_THIS_TO_A_LONG_RANDOM_SECRET_ERP_STORE_2026';
+/*
+ * Local store consistency key only.
+ *
+ * This is NOT an activation credential
+ * and is NOT an authorization boundary.
+ *
+ * Paid activation is verified exclusively
+ * through Ed25519 signed activation tokens.
+ */
+const LOCAL_STORE_INTEGRITY_KEY =
+  '85de4ead5e11b4e8be99e0c140a164ba88f785ebb756552d529f65c4ef3e72d8';
 
 const REG_PATH = 'HKCU\\Software\\ERPStore';
 const REG_VALUE = 'LicenseData';
@@ -23,6 +33,7 @@ type LicenseRecord = {
   license_state_changed_at: string;
   activated: boolean;
   activated_at?: string | null;
+  activation_token?: string | null;
   invalidated?: boolean;
   signature: string;
 };
@@ -64,7 +75,9 @@ function makeFileWritableIfWindows(filePath: string) {
 
   try {
     if (fs.existsSync(filePath)) {
-      execFileSync('attrib', ['-h', '-r', '-s', filePath], { windowsHide: true });
+      execFileSync('attrib', ['-h', '-r', '-s', filePath], {
+        windowsHide: true,
+      });
     }
   } catch {
     // تجاهل
@@ -88,7 +101,7 @@ function deleteRegistryStore() {
 
   try {
     execFileSync('reg', ['delete', REG_PATH, '/v', REG_VALUE, '/f'], {
-      windowsHide: true
+      windowsHide: true,
     });
   } catch {
     // تجاهل
@@ -116,24 +129,26 @@ function getProgramDataLicensePath() {
 }
 
 function getSecondUserLicensePath() {
-  return path.join(app.getPath('appData'), 'Microsoft', 'ERP Store', 'system.dat');
+  return path.join(
+    app.getPath('appData'),
+    'Microsoft',
+    'ERP Store',
+    'system.dat',
+  );
 }
 
 function getLicensePaths() {
   return [
     getUserLicensePath(),
     getProgramDataLicensePath(),
-    getSecondUserLicensePath()
+    getSecondUserLicensePath(),
   ];
 }
 
 function getMachineHash() {
   const machineId = machineIdSync(false);
 
-  return crypto
-    .createHash('sha256')
-    .update(String(machineId))
-    .digest('hex');
+  return crypto.createHash('sha256').update(String(machineId)).digest('hex');
 }
 
 function getDeviceCodeFromHash(machineHash: string) {
@@ -142,56 +157,38 @@ function getDeviceCodeFromHash(machineHash: string) {
   return raw.match(/.{1,4}/g)?.join('-') || raw;
 }
 
+export function getSupportDeviceCode(): string {
+  return getDeviceCodeFromHash(getMachineHash());
+}
+
 function addDays(date: Date, days: number) {
   const next = new Date(date);
   next.setDate(next.getDate() + days);
   return next;
 }
 
-function normalizeCode(value: string) {
-  return String(value || '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
-}
-
-function formatCode(value: string) {
-  return value.match(/.{1,4}/g)?.join('-') || value;
-}
-
-function generateActivationCodeForDevice(deviceCode: string) {
-  const cleanDeviceCode = normalizeCode(deviceCode);
-
-  const hash = crypto
-    .createHmac('sha256', LICENSE_SECRET)
-    .update(cleanDeviceCode)
-    .digest('hex')
-    .toUpperCase();
-
-  const codeBody = hash.slice(0, 16);
-
-  return `ERPS-${formatCode(codeBody)}`;
-}
-
-function signLicense(data: Omit<LicenseRecord, 'signature'>) {
+function signLocalStoreRecord(data: Omit<LicenseRecord, 'signature'>) {
   return crypto
-    .createHmac('sha256', LICENSE_SECRET)
+    .createHmac('sha256', LOCAL_STORE_INTEGRITY_KEY)
     .update(JSON.stringify(data))
     .digest('hex');
 }
 
-function buildRecord(data: Omit<LicenseRecord, 'signature'> | LicenseRecord): LicenseRecord {
+function buildRecord(
+  data: Omit<LicenseRecord, 'signature'> | LicenseRecord,
+): LicenseRecord {
   const { signature: _ignoredSignature, ...payload } = data as LicenseRecord;
 
   return {
     ...payload,
-    signature: signLicense(payload)
+    signature: signLocalStoreRecord(payload),
   };
 }
 
-function isValidSignature(record: LicenseRecord) {
+function isValidLocalStoreSignature(record: LicenseRecord) {
   const { signature, ...payload } = record;
 
-  return signature === signLicense(payload);
+  return signature === signLocalStoreRecord(payload);
 }
 
 function parseRecord(raw: string): LicenseRecord | null {
@@ -199,7 +196,9 @@ function parseRecord(raw: string): LicenseRecord | null {
     const record = JSON.parse(raw) as LicenseRecord;
 
     if (!record || !record.signature) return null;
-    if (!isValidSignature(record)) return null;
+    if (!isValidLocalStoreSignature(record)) {
+      return null;
+    }
     if (record.machine_id_hash !== getMachineHash()) return null;
 
     return record;
@@ -216,7 +215,7 @@ function readFileStore(filePath: string): LicenseStoreReadResult {
       return {
         record: null,
         tampered: false,
-        fileExists: false
+        fileExists: false,
       };
     }
 
@@ -229,20 +228,20 @@ function readFileStore(filePath: string): LicenseStoreReadResult {
       return {
         record: null,
         tampered: true,
-        fileExists: true
+        fileExists: true,
       };
     }
 
     return {
       record,
       tampered: false,
-      fileExists: true
+      fileExists: true,
     };
   } catch {
     return {
       record: null,
       tampered: true,
-      fileExists: true
+      fileExists: true,
     };
   }
 }
@@ -273,14 +272,14 @@ function readRegistryStore(): LicenseStoreReadResult {
     return {
       record: null,
       tampered: false,
-      fileExists: false
+      fileExists: false,
     };
   }
 
   try {
     const output = execFileSync('reg', ['query', REG_PATH, '/v', REG_VALUE], {
       encoding: 'utf8',
-      windowsHide: true
+      windowsHide: true,
     });
 
     const line = output
@@ -291,7 +290,7 @@ function readRegistryStore(): LicenseStoreReadResult {
       return {
         record: null,
         tampered: false,
-        fileExists: false
+        fileExists: false,
       };
     }
 
@@ -301,7 +300,7 @@ function readRegistryStore(): LicenseStoreReadResult {
       return {
         record: null,
         tampered: true,
-        fileExists: true
+        fileExists: true,
       };
     }
 
@@ -312,20 +311,20 @@ function readRegistryStore(): LicenseStoreReadResult {
       return {
         record: null,
         tampered: true,
-        fileExists: true
+        fileExists: true,
       };
     }
 
     return {
       record,
       tampered: false,
-      fileExists: true
+      fileExists: true,
     };
   } catch {
     return {
       record: null,
       tampered: false,
-      fileExists: false
+      fileExists: false,
     };
   }
 }
@@ -340,7 +339,7 @@ function writeRegistryStore(record: LicenseRecord) {
     execFileSync(
       'reg',
       ['add', REG_PATH, '/v', REG_VALUE, '/t', 'REG_SZ', '/d', encoded, '/f'],
-      { windowsHide: true }
+      { windowsHide: true },
     );
 
     return true;
@@ -352,12 +351,12 @@ function writeRegistryStore(record: LicenseRecord) {
 function readAllStores() {
   const fileResults = getLicensePaths().map((filePath) => ({
     name: filePath,
-    ...readFileStore(filePath)
+    ...readFileStore(filePath),
   }));
 
   const registryResult = {
     name: 'registry',
-    ...readRegistryStore()
+    ...readRegistryStore(),
   };
 
   const results = [...fileResults, registryResult];
@@ -392,7 +391,7 @@ function createTrialRecord() {
   const expiresAt = addDays(now, TRIAL_DAYS);
 
   const record = buildRecord({
-    schema_version: 1,
+    schema_version: 2,
     machine_id_hash: machineHash,
     device_code: deviceCode,
     trial_started_at: now.toISOString(),
@@ -401,7 +400,8 @@ function createTrialRecord() {
     license_state_changed_at: now.toISOString(),
     activated: false,
     activated_at: null,
-    invalidated: false
+    activation_token: null,
+    invalidated: false,
   });
 
   writeAllStores(record);
@@ -432,40 +432,76 @@ function getLicenseStateTime(record: LicenseRecord) {
 
 function mergeRecords(records: LicenseRecord[]) {
   const machineHash = getMachineHash();
+
   const deviceCode = getDeviceCodeFromHash(machineHash);
 
-  const trialStartedAt = minDateIso(records.map((x) => x.trial_started_at));
-  const trialExpiresAt = minDateIso(records.map((x) => x.trial_expires_at));
-  const lastSeenAt = maxDateIso(records.map((x) => x.last_seen_at));
+  const trialStartedAt = minDateIso(
+    records.map((record) => record.trial_started_at),
+  );
 
-  const newestStateRecord = [...records].sort((a, b) => {
-    return (
+  const trialExpiresAt = minDateIso(
+    records.map((record) => record.trial_expires_at),
+  );
+
+  const lastSeenAt = maxDateIso(records.map((record) => record.last_seen_at));
+
+  const newestStateRecord = [...records].sort(
+    (a, b) =>
       new Date(getLicenseStateTime(b)).getTime() -
-      new Date(getLicenseStateTime(a)).getTime()
-    );
-  })[0];
+      new Date(getLicenseStateTime(a)).getTime(),
+  )[0];
 
   const stateChangedAt = getLicenseStateTime(newestStateRecord);
 
-  const activated = Boolean(newestStateRecord?.activated);
+  const activationToken =
+    String(newestStateRecord?.activation_token || '').trim() || null;
+
+  let activationPayload: ReturnType<
+    typeof validateAppActivationForDevice
+  > | null = null;
+
+  if (activationToken) {
+    try {
+      activationPayload = validateAppActivationForDevice(
+        activationToken,
+        deviceCode,
+      );
+    } catch {
+      activationPayload = null;
+    }
+  }
+
+  const activated = Boolean(activationPayload);
 
   const activatedAt = activated
-    ? newestStateRecord?.activated_at || stateChangedAt
+    ? newestStateRecord?.activated_at ||
+      new Date(Number(activationPayload?.issued_at || 0) * 1000).toISOString()
     : null;
 
-  const invalidated = records.some((x) => x.invalidated);
+  const invalidated = records.some((record) => record.invalidated);
 
   return buildRecord({
-    schema_version: 1,
+    schema_version: 2,
+
     machine_id_hash: machineHash,
+
     device_code: deviceCode,
+
     trial_started_at: trialStartedAt,
+
     trial_expires_at: trialExpiresAt,
+
     last_seen_at: lastSeenAt,
+
     license_state_changed_at: stateChangedAt,
+
     activated,
+
     activated_at: activatedAt,
-    invalidated
+
+    activation_token: activated ? activationToken : null,
+
+    invalidated,
   });
 }
 
@@ -482,7 +518,7 @@ function blockedStatus(message: string): LicenseStatus {
     expired: true,
     blocked: true,
     message,
-    device_code: deviceCode
+    device_code: deviceCode,
   };
 }
 
@@ -502,24 +538,67 @@ export function getDeviceLicenseStatus(): LicenseStatus {
   }
 
   // لو فيه نسخة صحيحة، نصلّح باقي الأماكن بدل ما نقفل
-  let record = validRecords.length ? mergeRecords(validRecords) : createTrialRecord();
+  let record = validRecords.length
+    ? mergeRecords(validRecords)
+    : createTrialRecord();
+
+  let activationPayload: ReturnType<
+    typeof validateAppActivationForDevice
+  > | null = null;
+
+  const storedActivationToken = String(record.activation_token || '').trim();
+
+  if (storedActivationToken) {
+    try {
+      activationPayload = validateAppActivationForDevice(
+        storedActivationToken,
+        record.device_code,
+      );
+    } catch {
+      /*
+       * Signed token موجود
+       * لكنه غير صالح = تلاعب.
+       */
+      return blockedStatus('تم اكتشاف كود تفعيل غير صالح');
+    }
+  }
+
+  const activated = Boolean(activationPayload);
 
   if (tampered && validRecords.length > 0) {
     writeAllStores(record);
   }
 
-  if (record.invalidated) {
+  /*
+   * invalidated تخص حماية التجربة.
+   *
+   * لو عندنا Paid Activation
+   * صالح وموقع للجهاز، لا نلغي
+   * التفعيل بسبب مشكلة ساعة.
+   */
+  if (record.invalidated && !activated) {
     return blockedStatus('تم إلغاء صلاحية التجربة على هذا الجهاز');
   }
 
   const lastSeen = new Date(record.last_seen_at);
   const clockRollbackDetected = now.getTime() + 60_000 < lastSeen.getTime();
 
-  if (clockRollbackDetected) {
+  /*
+   * رجوع الساعة يمنع التحايل
+   * على فترة التجربة فقط.
+   *
+   * البرنامج المدفوع يظل مفعّلًا،
+   * وClock Guard المالي هو المسؤول
+   * عن منع العمليات المالية حتى
+   * يتم تصحيح الوقت.
+   */
+  if (clockRollbackDetected && !activated) {
     const invalidRecord = buildRecord({
       ...record,
+
       invalidated: true,
-      last_seen_at: record.last_seen_at
+
+      last_seen_at: record.last_seen_at,
     });
 
     writeAllStores(invalidRecord);
@@ -528,28 +607,45 @@ export function getDeviceLicenseStatus(): LicenseStatus {
   }
 
   const expiresAt = new Date(record.trial_expires_at);
-  const expired = !record.activated && now.getTime() > expiresAt.getTime();
+  const expired = !activated && now.getTime() > expiresAt.getTime();
 
-  const daysLeft = record.activated
+  const daysLeft = activated
     ? TRIAL_DAYS
     : Math.max(
         0,
-        Math.ceil((expiresAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+        Math.ceil(
+          (expiresAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
+        ),
       );
 
   record = buildRecord({
     ...record,
+    activated,
+
+    activated_at: activated
+      ? record.activated_at ||
+        new Date(Number(activationPayload?.issued_at || 0) * 1000).toISOString()
+      : null,
+
+    activation_token: activated ? storedActivationToken : null,
     license_state_changed_at:
       record.license_state_changed_at ||
       record.activated_at ||
       record.trial_started_at,
-    last_seen_at: now.toISOString()
+
+    /*
+     * لو النسخة مدفوعة وصحيحة
+     * نشيل أي invalidated قديم
+     * نتج عن Clock Rollback سابق.
+     */
+    invalidated: activated ? false : record.invalidated,
+    last_seen_at: now.toISOString(),
   });
 
   writeAllStores(record);
 
   return {
-    activated: record.activated,
+    activated,
     trial_started_at: record.trial_started_at,
     trial_days: TRIAL_DAYS,
     trial_expires_at: record.trial_expires_at,
@@ -557,63 +653,85 @@ export function getDeviceLicenseStatus(): LicenseStatus {
     expired,
     blocked: false,
     message: '',
-    device_code: record.device_code
+    device_code: record.device_code,
   };
 }
 
-export function activateDevice(code: string) {
+export function activateDevice(
+  code: string,
+  options?: {
+    publicKeyPem?: string;
+  },
+) {
   const machineHash = getMachineHash();
-  const deviceCode = getDeviceCodeFromHash(machineHash);
-  const expectedCode = generateActivationCodeForDevice(deviceCode);
 
-  if (normalizeCode(code) !== normalizeCode(expectedCode)) {
+  const deviceCode = getDeviceCodeFromHash(machineHash);
+
+  let activation;
+
+  try {
+    activation = validateAppActivationForDevice(code, deviceCode, {
+      publicKeyPem: options?.publicKeyPem,
+    });
+  } catch (error) {
     return {
       success: false,
-      message: 'كود التفعيل غير صحيح'
+
+      message: error instanceof Error ? error.message : 'كود التفعيل غير صحيح',
     };
   }
 
   const now = new Date();
+
   const stateChangedAt = now.toISOString();
 
   const results = readAllStores();
+
   const validRecords = results
-    .map((x) => x.record)
+    .map((result) => result.record)
     .filter(Boolean) as LicenseRecord[];
 
   const merged = validRecords.length ? mergeRecords(validRecords) : null;
 
   const trialStartedAt = merged?.trial_started_at || now.toISOString();
+
   const trialExpiresAt =
     merged?.trial_expires_at || addDays(now, TRIAL_DAYS).toISOString();
 
   const record = buildRecord({
-    schema_version: 1,
+    schema_version: 2,
+
     machine_id_hash: machineHash,
+
     device_code: deviceCode,
+
     trial_started_at: trialStartedAt,
+
     trial_expires_at: trialExpiresAt,
+
     last_seen_at: stateChangedAt,
+
     license_state_changed_at: stateChangedAt,
+
     activated: true,
-    activated_at: stateChangedAt,
-    invalidated: false
+
+    activated_at: new Date(activation.issued_at * 1000).toISOString(),
+
+    activation_token: String(code).trim(),
+
+    invalidated: false,
   });
 
-  
   deleteAllLicenseStores();
 
-  
   writeAllStores(record);
-
-  const status = getDeviceLicenseStatus();
-
-  
 
   return {
     success: true,
+
     message: 'تم تفعيل البرنامج بنجاح',
-    status
+
+    status: getDeviceLicenseStatus(),
   };
 }
 
@@ -635,7 +753,7 @@ export function deactivateDevice() {
     merged?.trial_expires_at || addDays(now, TRIAL_DAYS).toISOString();
 
   const record = buildRecord({
-    schema_version: 1,
+    schema_version: 2,
     machine_id_hash: machineHash,
     device_code: deviceCode,
     trial_started_at: trialStartedAt,
@@ -644,7 +762,8 @@ export function deactivateDevice() {
     license_state_changed_at: stateChangedAt,
     activated: false,
     activated_at: null,
-    invalidated: false
+    activation_token: null,
+    invalidated: false,
   });
 
   deleteAllLicenseStores();
@@ -654,6 +773,6 @@ export function deactivateDevice() {
   return {
     success: true,
     message: 'تم إلغاء تفعيل البرنامج',
-    status: getDeviceLicenseStatus()
+    status: getDeviceLicenseStatus(),
   };
 }

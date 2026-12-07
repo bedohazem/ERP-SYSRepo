@@ -1,5 +1,21 @@
-import { useEffect, useState } from 'react'
-import { useAuthStore } from '../../store/auth.store'
+import { useEffect, useState } from 'react';
+import ReceiptPrintPreview from '../../components/ReceiptPrintPreview';
+import { updateReceiptPrintField } from '../../utils/receipt-print-preview';
+
+import { useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../../store/auth.store';
+import { clearAllErpDrafts } from '../../utils/draft-storage';
+import {
+  SELECTIVE_BACKUP_SECTIONS,
+  SELECTIVE_BACKUP_SECTION_LABELS,
+  type SelectiveBackupSection,
+} from '../../../shared/selective-backup';
+import {
+  DEFAULT_SESSION_SETTINGS,
+  SESSION_IDLE_MINUTES_OPTIONS,
+  isSessionIdleMinutes,
+  type SessionSettings,
+} from '../../../shared/session-settings';
 
 type BarcodeItemPosition =
   | 'top'
@@ -10,65 +26,67 @@ type BarcodeItemPosition =
   | 'bottom'
   | 'bottom-left'
   | 'bottom-right'
-  | 'hidden'
+  | 'hidden';
 
-type BarcodeItemAlign = 'left' | 'center' | 'right'
+type BarcodeItemAlign = 'left' | 'center' | 'right';
 
 type BarcodePrintSettings = {
-  barcode_label_width_mm: number
-  barcode_label_height_mm: number
-  barcode_copies: number
-  barcode_auto_print_after_save: boolean
+  barcode_label_width_mm: number;
+  barcode_label_height_mm: number;
+  barcode_copies: number;
+  barcode_auto_print_after_save: boolean;
 
-  barcode_content_offset_x_mm: number
-  barcode_content_offset_y_mm: number
+  barcode_content_offset_x_mm: number;
+  barcode_content_offset_y_mm: number;
+  barcode_store_name_font_size: number;
+  barcode_store_name_position: BarcodeItemPosition;
+  barcode_store_name_align: BarcodeItemAlign;
+  barcode_name_font_size: number;
+  barcode_name_position: BarcodeItemPosition;
+  barcode_name_align: BarcodeItemAlign;
 
-  barcode_name_font_size: number
-  barcode_name_position: BarcodeItemPosition
-  barcode_name_align: BarcodeItemAlign
+  barcode_price_font_size: number;
+  barcode_price_position: BarcodeItemPosition;
+  barcode_price_align: BarcodeItemAlign;
 
-  barcode_price_font_size: number
-  barcode_price_position: BarcodeItemPosition
-  barcode_price_align: BarcodeItemAlign
+  barcode_size_font_size: number;
+  barcode_size_position: BarcodeItemPosition;
+  barcode_size_align: BarcodeItemAlign;
 
-  barcode_size_font_size: number
-  barcode_size_position: BarcodeItemPosition
-  barcode_size_align: BarcodeItemAlign
+  barcode_color_font_size: number;
+  barcode_color_position: BarcodeItemPosition;
+  barcode_color_align: BarcodeItemAlign;
 
-  barcode_color_font_size: number
-  barcode_color_position: BarcodeItemPosition
-  barcode_color_align: BarcodeItemAlign
+  barcode_value_font_size: number;
+  barcode_value_position: BarcodeItemPosition;
+  barcode_value_align: BarcodeItemAlign;
 
-  barcode_value_font_size: number
-  barcode_value_position: BarcodeItemPosition
-  barcode_value_align: BarcodeItemAlign
+  barcode_svg_height: number;
+};
 
-  barcode_svg_height: number
-}
-
-type ReceiptPaperSize = '80mm' | '58mm' | 'custom'
+type ReceiptPaperSize = '80mm' | '58mm' | 'custom';
 
 type ReceiptPrintSettings = {
-  receipt_silent_print: boolean
-  receipt_paper_size: ReceiptPaperSize
-  receipt_width_px: number
-  receipt_padding_top_px: number
-  receipt_padding_right_px: number
-  receipt_padding_bottom_px: number
-  receipt_padding_left_px: number
-  receipt_font_size_px: number
-}
+  receipt_silent_print: boolean;
+  receipt_paper_size: ReceiptPaperSize;
+  receipt_width_px: number;
+  receipt_padding_top_px: number;
+  receipt_padding_right_px: number;
+  receipt_padding_bottom_px: number;
+  receipt_padding_left_px: number;
+  receipt_font_size_px: number;
+};
 
 const defaultReceiptPrintSettings: ReceiptPrintSettings = {
   receipt_silent_print: false,
   receipt_paper_size: '80mm',
   receipt_width_px: 245,
   receipt_padding_top_px: 10,
-  receipt_padding_right_px: 4,
+  receipt_padding_right_px: 11,
   receipt_padding_bottom_px: 10,
-  receipt_padding_left_px: 18,
+  receipt_padding_left_px: 11,
   receipt_font_size_px: 12,
-}
+};
 
 const defaultSettings: BarcodePrintSettings = {
   barcode_label_width_mm: 35,
@@ -78,7 +96,9 @@ const defaultSettings: BarcodePrintSettings = {
 
   barcode_content_offset_x_mm: 0,
   barcode_content_offset_y_mm: 0,
-
+  barcode_store_name_font_size: 7,
+  barcode_store_name_position: 'top',
+  barcode_store_name_align: 'center',
   barcode_name_font_size: 8,
   barcode_name_position: 'top',
   barcode_name_align: 'center',
@@ -100,40 +120,40 @@ const defaultSettings: BarcodePrintSettings = {
   barcode_value_align: 'center',
 
   barcode_svg_height: 22,
-}
+};
 
 type AppLicenseStatus = {
-  activated: boolean
-  trial_started_at: string
-  trial_days: number
-  trial_expires_at: string
-  days_left: number
-  expired: boolean
-  blocked?: boolean
-  message?: string
-  device_code?: string
-  app_logo_url: string
-  app_name?: string
-  store_phone?: string
-  store_address?: string
-  store_qr_enabled?: boolean
-  store_qr_title?: string
-  store_qr_primary_url?: string
-  app_theme?: 'dark' | 'light'
-}
+  activated: boolean;
+  trial_started_at: string;
+  trial_days: number;
+  trial_expires_at: string;
+  days_left: number;
+  expired: boolean;
+  blocked?: boolean;
+  message?: string;
+  device_code?: string;
+  app_logo_url: string;
+  app_name?: string;
+  store_phone?: string;
+  store_address?: string;
+  store_qr_enabled?: boolean;
+  store_qr_title?: string;
+  store_qr_primary_url?: string;
+  app_theme?: 'dark' | 'light';
+};
 
 type CashDrawerPrinter = {
-  name: string
-  displayName: string
-  description?: string
-  status?: number
-  isDefault: boolean
-}
+  name: string;
+  displayName: string;
+  description?: string;
+  status?: number;
+  isDefault: boolean;
+};
 
 type CashDrawerSettings = {
-  printer_name: string
-  auto_open_cash_sale: boolean
-}
+  printer_name: string;
+  auto_open_cash_sale: boolean;
+};
 
 type SettingsTab =
   | 'store'
@@ -142,324 +162,477 @@ type SettingsTab =
   | 'barcode'
   | 'receiptPrint'
   | 'cashDrawer'
+  | 'session';
+
+function toggleSelectiveSection(
+  current: SelectiveBackupSection[],
+
+  section: SelectiveBackupSection,
+) {
+  const next = new Set(current);
+
+  if (next.has(section)) {
+    next.delete(section);
+
+    if (section === 'catalog_stock') {
+      next.delete('promotions');
+
+      next.delete('open_purchase_orders');
+    }
+
+    if (section === 'customers') {
+      next.delete('customer_open_debts');
+    }
+
+    if (section === 'suppliers') {
+      next.delete('supplier_open_dues');
+
+      next.delete('open_purchase_orders');
+    }
+  } else {
+    next.add(section);
+
+    if (section === 'promotions') {
+      next.add('catalog_stock');
+    }
+
+    if (section === 'customer_open_debts') {
+      next.add('customers');
+    }
+
+    if (section === 'supplier_open_dues') {
+      next.add('suppliers');
+    }
+
+    if (section === 'open_purchase_orders') {
+      next.add('catalog_stock');
+
+      next.add('suppliers');
+    }
+  }
+
+  return SELECTIVE_BACKUP_SECTIONS.filter((item) => next.has(item));
+}
 
 export default function SettingsPage() {
   const [settings, setSettings] =
-    useState<BarcodePrintSettings>(defaultSettings)
+    useState<BarcodePrintSettings>(defaultSettings);
 
   const [receiptPrintSettings, setReceiptPrintSettings] =
-    useState<ReceiptPrintSettings>(defaultReceiptPrintSettings)
+    useState<ReceiptPrintSettings>(defaultReceiptPrintSettings);
 
-  const [savingReceiptPrint, setSavingReceiptPrint] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [backupLoading, setBackupLoading] = useState(false)
-  const [restoreLoading, setRestoreLoading] = useState(false)
-  const [resetLoading, setResetLoading] = useState(false)
-  const [showDeactivateModal, setShowDeactivateModal] = useState(false)
+  const [savingReceiptPrint, setSavingReceiptPrint] = useState(false);
+  const [sessionSettings, setSessionSettings] = useState<SessionSettings>(
+    DEFAULT_SESSION_SETTINGS,
+  );
+
+  const [savingSessionSettings, setSavingSessionSettings] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [restoreLoading, setRestoreLoading] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+  const [selectiveSections, setSelectiveSections] = useState<
+    SelectiveBackupSection[]
+  >(['catalog_stock']);
+
+  const [selectiveBackupLoading, setSelectiveBackupLoading] = useState(false);
+  const [selectiveResetLoading, setSelectiveResetLoading] = useState(false);
+  const [selectiveChooseLoading, setSelectiveChooseLoading] = useState(false);
+
+  const [selectiveRestoreLoading, setSelectiveRestoreLoading] = useState(false);
+
+  const [selectiveRestoreSections, setSelectiveRestoreSections] = useState<
+    SelectiveBackupSection[]
+  >([]);
+
+  const [selectiveRestorePreview, setSelectiveRestorePreview] = useState<{
+    file_name: string;
+
+    manifest: {
+      created_at: string;
+
+      app_version: string;
+
+      sections: SelectiveBackupSection[];
+
+      counts: Partial<Record<SelectiveBackupSection, number>>;
+    };
+  } | null>(null);
+  const [showDeactivateModal, setShowDeactivateModal] = useState(false);
 
   const [licenseStatus, setLicenseStatus] = useState<AppLicenseStatus | null>(
     null,
-  )
-  const [activationCode, setActivationCode] = useState('')
-  const [appLogoUrl, setAppLogoUrl] = useState('')
-  const [savingActivation, setSavingActivation] = useState(false)
-  const [savingLogo, setSavingLogo] = useState(false)
+  );
+  const [activationCode, setActivationCode] = useState('');
+  const [appLogoUrl, setAppLogoUrl] = useState('');
+  const [savingActivation, setSavingActivation] = useState(false);
+  const [savingLogo, setSavingLogo] = useState(false);
 
-  const [deactivatingApp, setDeactivatingApp] = useState(false)
-  const [confirmDeactivateApp, setConfirmDeactivateApp] = useState(false)
+  const [deactivatingApp, setDeactivatingApp] = useState(false);
+  const [confirmDeactivateApp, setConfirmDeactivateApp] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>('store')
+  const [activeTab, setActiveTab] = useState<SettingsTab>('store');
 
-  const [appName, setAppName] = useState('')
-  const [savingAppName, setSavingAppName] = useState(false)
-  const [storePhone, setStorePhone] = useState('')
-  const [storeAddress, setStoreAddress] = useState('')
+  const [appName, setAppName] = useState('ERP Store');
+  const [savingAppName, setSavingAppName] = useState(false);
+  const [storePhone, setStorePhone] = useState('');
+  const [storeAddress, setStoreAddress] = useState('');
 
-  const [storeQrEnabled, setStoreQrEnabled] = useState(false)
-  const [storeQrTitle, setStoreQrTitle] = useState('امسح الكود للتواصل معنا')
-  const [storeQrPrimaryUrl, setStoreQrPrimaryUrl] = useState('')
-  const [savingStoreQr, setSavingStoreQr] = useState(false)
-  const [savingStoreContact, setSavingStoreContact] = useState(false)
-  const currentUser = useAuthStore((s) => s.user)
+  const [storeQrEnabled, setStoreQrEnabled] = useState(false);
+  const [storeQrTitle, setStoreQrTitle] = useState('امسح الكود للتواصل معنا');
+  const [storeQrPrimaryUrl, setStoreQrPrimaryUrl] = useState('');
+  const [savingStoreQr, setSavingStoreQr] = useState(false);
+  const [savingStoreContact, setSavingStoreContact] = useState(false);
+
+  const clearLocalSession = useAuthStore((s) => s.clearLocalSession);
+
+  const navigate = useNavigate();
 
   const [autoBackupInfo, setAutoBackupInfo] = useState<{
-    dir: string
-    maxBackups: number
-    files: Array<{
-      file: string
-      fullPath: string
-      size: number
-      createdAt: string
-    }>
-  } | null>(null)
+    dir: string;
 
-  const [choosingBackupDir, setChoosingBackupDir] = useState(false)
-  const [runningAutoBackup, setRunningAutoBackup] = useState(false)
+    maxBackups: number;
+
+    retention: {
+      recent: number;
+      daily: number;
+      weekly: number;
+      manual: number;
+    };
+
+    files: Array<{
+      file: string;
+      fullPath: string;
+      size: number;
+      createdAt: string;
+
+      reason: 'startup' | 'hourly' | 'shutdown' | 'manual' | 'unknown';
+    }>;
+  } | null>(null);
+
+  const [choosingBackupDir, setChoosingBackupDir] = useState(false);
+  const [runningAutoBackup, setRunningAutoBackup] = useState(false);
 
   const [cashDrawerSettings, setCashDrawerSettings] =
     useState<CashDrawerSettings>({
       printer_name: '',
       auto_open_cash_sale: true,
-    })
+    });
 
   const [cashDrawerPrinters, setCashDrawerPrinters] = useState<
     CashDrawerPrinter[]
-  >([])
-  const [savingCashDrawer, setSavingCashDrawer] = useState(false)
-  const [testingCashDrawer, setTestingCashDrawer] = useState(false)
+  >([]);
+  const [savingCashDrawer, setSavingCashDrawer] = useState(false);
+  const [testingCashDrawer, setTestingCashDrawer] = useState(false);
   const [loadingCashDrawerPrinters, setLoadingCashDrawerPrinters] =
-    useState(false)
+    useState(false);
 
   useEffect(() => {
-    void loadSettings()
-  }, [])
+    void loadSettings();
+  }, []);
 
-  function showMessage(type: 'success' | 'error', text: string) {
-    setPageMessage({ type, text })
+  function showMessage(
+    type: 'success' | 'error',
+
+    text: string,
+
+    duration = type === 'error' ? 4500 : 1800,
+  ) {
+    setPageMessage({
+      type,
+      text,
+    });
 
     setTimeout(() => {
-      setPageMessage(null)
-    }, 1800)
+      setPageMessage(null);
+    }, duration);
   }
 
   async function loadSettings() {
+    void window.api
+      .getAutoBackupInfo()
+      .then((data) => {
+        setAutoBackupInfo(data);
+      })
+      .catch((error) => {
+        console.error('Failed to load auto backup info:', error);
+      });
+
+    void window.api
+      .getCashDrawerPrinters()
+      .then((printers) => {
+        setCashDrawerPrinters(Array.isArray(printers) ? printers : []);
+      })
+      .catch((error) => {
+        console.error('Failed to load cash drawer printers:', error);
+        setCashDrawerPrinters([]);
+      });
     try {
+      const cachedLicenseStatus = window.__APP_LICENSE_STATUS__;
+
+      const licenseStatusPromise = cachedLicenseStatus
+        ? Promise.resolve(cachedLicenseStatus)
+        : window.api.getLicenseStatus();
+
       const [
         barcodeData,
         receiptPrintData,
         loyaltyData,
         licenseData,
-        autoBackupData,
         cashDrawerData,
-        cashDrawerPrintersData,
+        sessionData,
       ] = await Promise.all([
         window.api.getBarcodePrintSettings(),
         window.api.getReceiptPrintSettings(),
         window.api.getLoyaltySettings(),
-        window.api.getLicenseStatus(),
-        window.api.getAutoBackupInfo(),
+        licenseStatusPromise,
         window.api.getCashDrawerSettings(),
-        window.api.getCashDrawerPrinters().catch(() => []),
-      ])
-      setSettings(barcodeData)
-      setReceiptPrintSettings(receiptPrintData)
-      setLoyaltySettings(loyaltyData)
-      setLicenseStatus(licenseData)
-      setAppLogoUrl(licenseData.app_logo_url || '')
-      setAppName(licenseData.app_name || 'ERP Store')
-      setStorePhone(licenseData.store_phone || '')
-      setStoreAddress(licenseData.store_address || '')
-      setStoreQrEnabled(Boolean(licenseData.store_qr_enabled))
-      setStoreQrTitle(licenseData.store_qr_title || 'امسح الكود للتواصل معنا')
-      setStoreQrPrimaryUrl(licenseData.store_qr_primary_url || '')
-      setAutoBackupInfo(autoBackupData)
-      setCashDrawerSettings(cashDrawerData)
-      setCashDrawerPrinters(cashDrawerPrintersData)
-      const loadedTheme = licenseData.app_theme === 'light' ? 'light' : 'dark'
-      document.documentElement.setAttribute('data-theme', loadedTheme)
+        window.api.getSessionSettings(),
+      ]);
+
+      setSettings(barcodeData);
+      setReceiptPrintSettings(receiptPrintData);
+      setLoyaltySettings(loyaltyData);
+      setLicenseStatus(licenseData);
+
+      setAppLogoUrl(licenseData.app_logo_url || '');
+      setAppName(licenseData.app_name || 'ERP Store');
+      setStorePhone(licenseData.store_phone || '');
+      setStoreAddress(licenseData.store_address || '');
+      setStoreQrEnabled(Boolean(licenseData.store_qr_enabled));
+      setStoreQrTitle(licenseData.store_qr_title || 'امسح الكود للتواصل معنا');
+      setStoreQrPrimaryUrl(licenseData.store_qr_primary_url || '');
+
+      setCashDrawerSettings(cashDrawerData);
+      setSessionSettings(sessionData);
+      const loadedTheme = licenseData.app_theme === 'light' ? 'light' : 'dark';
+
+      document.documentElement.setAttribute('data-theme', loadedTheme);
     } catch (error) {
-      console.error('Failed to load settings:', error)
-      showMessage('error', 'حدث خطأ أثناء تحميل الإعدادات')
-    } finally {
-      setLoading(false)
+      console.error('Failed to load settings:', error);
+      showMessage('error', 'حدث خطأ أثناء تحميل الإعدادات');
     }
   }
-
   async function handleSaveStoreQrSettings() {
-    if (savingStoreQr) return
+    if (savingStoreQr) return;
 
-    setSavingStoreQr(true)
+    setSavingStoreQr(true);
 
     try {
       const result = await window.api.saveStoreQrSettings({
         store_qr_enabled: storeQrEnabled,
         store_qr_title: storeQrTitle,
         store_qr_primary_url: storeQrPrimaryUrl,
-        actor_id: currentUser?.id,
-      })
+      });
 
       if (!result?.success) {
-        showMessage('error', result?.message || 'فشل حفظ إعدادات QR')
-        return
+        showMessage('error', result?.message || 'فشل حفظ إعدادات QR');
+        return;
       }
 
-      const nextStatus = result.status
+      const nextStatus = result.status;
 
       if (!nextStatus) {
-        showMessage('error', 'تم الحفظ لكن لم يتم تحديث بيانات QR')
-        return
+        showMessage('error', 'تم الحفظ لكن لم يتم تحديث بيانات QR');
+        return;
       }
 
-      setLicenseStatus(nextStatus)
+      setLicenseStatus(nextStatus);
 
       window.dispatchEvent(
         new CustomEvent('license-status-changed', {
           detail: nextStatus,
         }),
-      )
+      );
 
-      showMessage('success', 'تم حفظ إعدادات QR الفاتورة')
+      showMessage('success', 'تم حفظ إعدادات QR الفاتورة');
     } catch (error) {
-      console.error('FAILED SAVE STORE QR SETTINGS:', error)
-      showMessage('error', 'حدث خطأ أثناء حفظ إعدادات QR')
+      console.error('FAILED SAVE STORE QR SETTINGS:', error);
+      showMessage('error', 'حدث خطأ أثناء حفظ إعدادات QR');
     } finally {
-      setSavingStoreQr(false)
+      setSavingStoreQr(false);
     }
   }
 
   async function chooseAutoBackupDir() {
-    if (choosingBackupDir) return
+    if (choosingBackupDir) return;
 
-    setChoosingBackupDir(true)
+    setChoosingBackupDir(true);
 
     try {
-      const result = await window.api.chooseAutoBackupDir({
-        actor_id: currentUser?.id,
-      })
+      const result = await window.api.chooseAutoBackupDir();
 
-      if (result.canceled) return
+      if (result.canceled) return;
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل اختيار مكان النسخ التلقائي')
-        return
+        showMessage(
+          'error',
+          result.message || 'فشل اختيار مكان النسخ التلقائي',
+        );
+        return;
       }
 
       if (result.info) {
-        setAutoBackupInfo(result.info)
+        setAutoBackupInfo(result.info);
       } else {
-        setAutoBackupInfo(await window.api.getAutoBackupInfo())
+        setAutoBackupInfo(await window.api.getAutoBackupInfo());
       }
 
-      showMessage('success', 'تم اختيار مكان النسخ التلقائي')
+      showMessage('success', 'تم اختيار مكان النسخ التلقائي');
     } catch (error) {
-      console.error('Failed to choose auto backup dir:', error)
-      showMessage('error', 'حدث خطأ أثناء اختيار مكان النسخ التلقائي')
+      console.error('Failed to choose auto backup dir:', error);
+      showMessage('error', 'حدث خطأ أثناء اختيار مكان النسخ التلقائي');
     } finally {
-      setChoosingBackupDir(false)
+      setChoosingBackupDir(false);
     }
   }
 
   async function runAutoBackupNow() {
-    if (runningAutoBackup) return
+    if (runningAutoBackup) return;
 
-    setRunningAutoBackup(true)
+    setRunningAutoBackup(true);
 
     try {
-      const result = await window.api.runAutoBackupNow({
-        actor_id: currentUser?.id,
-      })
+      const result = await window.api.runAutoBackupNow();
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل إنشاء النسخة التلقائية')
-        return
+        showMessage('error', result.message || 'فشل إنشاء النسخة التلقائية');
+        return;
       }
 
       if (result.info) {
-        setAutoBackupInfo(result.info)
+        setAutoBackupInfo(result.info);
       } else {
-        setAutoBackupInfo(await window.api.getAutoBackupInfo())
+        setAutoBackupInfo(await window.api.getAutoBackupInfo());
       }
 
-      showMessage('success', 'تم إنشاء نسخة تلقائية الآن')
+      showMessage('success', 'تم إنشاء نسخة تلقائية الآن');
     } catch (error) {
-      console.error('Failed to run auto backup:', error)
-      showMessage('error', 'حدث خطأ أثناء إنشاء النسخة التلقائية')
+      console.error('Failed to run auto backup:', error);
+      showMessage('error', 'حدث خطأ أثناء إنشاء النسخة التلقائية');
     } finally {
-      setRunningAutoBackup(false)
+      setRunningAutoBackup(false);
     }
   }
 
   async function reloadCashDrawerPrinters() {
-    if (loadingCashDrawerPrinters) return
+    if (loadingCashDrawerPrinters) return;
 
-    setLoadingCashDrawerPrinters(true)
+    setLoadingCashDrawerPrinters(true);
 
     try {
-      const printers = await window.api.getCashDrawerPrinters()
-      setCashDrawerPrinters(printers)
-      showMessage('success', 'تم تحديث قائمة الطابعات')
+      const printers = await window.api.getCashDrawerPrinters();
+      setCashDrawerPrinters(printers);
+      showMessage('success', 'تم تحديث قائمة الطابعات');
     } catch (error) {
-      console.error('Failed to load cash drawer printers:', error)
-      showMessage('error', 'فشل تحميل الطابعات')
+      console.error('Failed to load cash drawer printers:', error);
+      showMessage('error', 'فشل تحميل الطابعات');
     } finally {
-      setLoadingCashDrawerPrinters(false)
+      setLoadingCashDrawerPrinters(false);
     }
   }
 
   async function saveCashDrawerSettings() {
-    if (savingCashDrawer) return
+    if (savingCashDrawer) return;
 
     if (!cashDrawerSettings.printer_name.trim()) {
-      showMessage('error', 'اختار طابعة درج الكاشير أولًا')
-      return
+      showMessage('error', 'اختار طابعة درج الكاشير أولًا');
+      return;
     }
 
-    setSavingCashDrawer(true)
+    setSavingCashDrawer(true);
 
     try {
       const result = await window.api.saveCashDrawerSettings({
         printer_name: cashDrawerSettings.printer_name,
         auto_open_cash_sale: cashDrawerSettings.auto_open_cash_sale,
-        actor_id: currentUser?.id,
-      })
+      });
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل حفظ إعدادات درج الكاشير')
-        return
+        showMessage('error', result.message || 'فشل حفظ إعدادات درج الكاشير');
+        return;
       }
 
-      setCashDrawerSettings(result.settings)
-      showMessage('success', 'تم حفظ إعدادات درج الكاشير')
+      setCashDrawerSettings(result.settings);
+      showMessage('success', 'تم حفظ إعدادات درج الكاشير');
     } catch (error) {
-      console.error('Failed to save cash drawer settings:', error)
-      showMessage('error', 'حدث خطأ أثناء حفظ إعدادات درج الكاشير')
+      console.error('Failed to save cash drawer settings:', error);
+      showMessage('error', 'حدث خطأ أثناء حفظ إعدادات درج الكاشير');
     } finally {
-      setSavingCashDrawer(false)
+      setSavingCashDrawer(false);
     }
   }
 
   async function testOpenCashDrawer() {
-    if (testingCashDrawer) return
+    if (testingCashDrawer) return;
 
     if (!cashDrawerSettings.printer_name.trim()) {
-      showMessage('error', 'اختار طابعة درج الكاشير أولًا')
-      return
+      showMessage('error', 'اختار طابعة درج الكاشير أولًا');
+      return;
     }
 
-    setTestingCashDrawer(true)
+    setTestingCashDrawer(true);
 
     try {
       const result = await window.api.openCashDrawer({
-        actor_id: currentUser?.id,
         reason: 'test',
-      })
+      });
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل فتح درج الكاشير')
-        return
+        showMessage('error', result.message || 'فشل فتح درج الكاشير');
+        return;
       }
 
-      showMessage('success', 'تم إرسال أمر فتح درج الكاشير')
+      showMessage('success', 'تم إرسال أمر فتح درج الكاشير');
     } catch (error) {
-      console.error('Failed to open cash drawer:', error)
-      showMessage('error', 'حدث خطأ أثناء فتح درج الكاشير')
+      console.error('Failed to open cash drawer:', error);
+      showMessage('error', 'حدث خطأ أثناء فتح درج الكاشير');
     } finally {
-      setTestingCashDrawer(false)
+      setTestingCashDrawer(false);
+    }
+  }
+
+  async function handleSaveSessionSettings() {
+    if (savingSessionSettings) return;
+
+    setSavingSessionSettings(true);
+
+    try {
+      const saved = await window.api.saveSessionSettings(sessionSettings);
+
+      setSessionSettings(saved);
+
+      // تطبيق التغيير فور الحفظ بدون إعادة تشغيل البرنامج.
+      window.dispatchEvent(
+        new CustomEvent<SessionSettings>('erp:session-settings-changed', {
+          detail: saved,
+        }),
+      );
+
+      showMessage('success', 'تم حفظ إعدادات أمان الجلسة');
+    } catch (error) {
+      console.error('Failed to save session settings:', error);
+
+      showMessage(
+        'error',
+        error instanceof Error ? error.message : 'تعذر حفظ إعدادات أمان الجلسة',
+      );
+    } finally {
+      setSavingSessionSettings(false);
     }
   }
 
   async function saveSettings() {
-    setSaving(true)
+    setSaving(true);
 
     try {
-      await window.api.saveBarcodePrintSettings(settings)
-      showMessage('success', 'تم حفظ إعدادات الطباعة بنجاح')
+      await window.api.saveBarcodePrintSettings(settings);
+      showMessage('success', 'تم حفظ إعدادات الطباعة بنجاح');
     } catch (error) {
-      console.error('Failed to save barcode print settings:', error)
-      showMessage('error', 'حدث خطأ أثناء حفظ إعدادات الطباعة')
+      console.error('Failed to save barcode print settings:', error);
+      showMessage('error', 'حدث خطأ أثناء حفظ إعدادات الطباعة');
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
   }
 
@@ -470,25 +643,16 @@ export default function SettingsPage() {
     setSettings((prev) => ({
       ...prev,
       [key]: value,
-    }))
+    }));
   }
 
   function setReceiptPrintField<K extends keyof ReceiptPrintSettings>(
     key: K,
     value: ReceiptPrintSettings[K],
   ) {
-    setReceiptPrintSettings((prev) => ({
-      ...prev,
-
-      receipt_paper_size:
-        key === 'receipt_paper_size'
-          ? (value as ReceiptPaperSize)
-          : key === 'receipt_silent_print'
-            ? prev.receipt_paper_size
-            : 'custom',
-
-      [key]: value,
-    }))
+    setReceiptPrintSettings((prev) =>
+      updateReceiptPrintField(prev, key, value),
+    );
   }
 
   function applyReceiptPrintPreset(paperSize: ReceiptPaperSize) {
@@ -502,9 +666,9 @@ export default function SettingsPage() {
         receipt_padding_bottom_px: 8,
         receipt_padding_left_px: 10,
         receipt_font_size_px: 11,
-      }))
+      }));
 
-      return
+      return;
     }
 
     setReceiptPrintSettings((prev) => ({
@@ -512,37 +676,37 @@ export default function SettingsPage() {
       receipt_paper_size: '80mm',
       receipt_width_px: 245,
       receipt_padding_top_px: 10,
-      receipt_padding_right_px: 4,
+      receipt_padding_right_px: 11,
       receipt_padding_bottom_px: 10,
-      receipt_padding_left_px: 18,
+      receipt_padding_left_px: 11,
       receipt_font_size_px: 12,
-    }))
+    }));
   }
 
   async function handleSaveReceiptPrintSettings() {
-    if (savingReceiptPrint) return
+    if (savingReceiptPrint) return;
 
-    setSavingReceiptPrint(true)
+    setSavingReceiptPrint(true);
 
     try {
       const saved =
-        await window.api.saveReceiptPrintSettings(receiptPrintSettings)
+        await window.api.saveReceiptPrintSettings(receiptPrintSettings);
 
-      setReceiptPrintSettings(saved)
-      showMessage('success', 'تم حفظ إعدادات طباعة الفاتورة')
+      setReceiptPrintSettings(saved);
+      showMessage('success', 'تم حفظ إعدادات طباعة الفاتورة');
     } catch (error) {
-      console.error('Failed to save receipt print settings:', error)
-      showMessage('error', 'حدث خطأ أثناء حفظ إعدادات طباعة الفاتورة')
+      console.error('Failed to save receipt print settings:', error);
+      showMessage('error', 'حدث خطأ أثناء حفظ إعدادات طباعة الفاتورة');
     } finally {
-      setSavingReceiptPrint(false)
+      setSavingReceiptPrint(false);
     }
   }
 
-  const [savingLoyalty, setSavingLoyalty] = useState(false)
+  const [savingLoyalty, setSavingLoyalty] = useState(false);
   const [pageMessage, setPageMessage] = useState<{
-    type: 'success' | 'error'
-    text: string
-  } | null>(null)
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const [loyaltySettings, setLoyaltySettings] = useState({
     loyalty_enabled: true,
@@ -550,12 +714,12 @@ export default function SettingsPage() {
     loyalty_earn_points: 1,
     loyalty_point_value: 1,
     loyalty_min_redeem_points: 1,
-  })
+  });
 
   async function saveLoyaltySettings() {
-    if (savingLoyalty) return
+    if (savingLoyalty) return;
 
-    setSavingLoyalty(true)
+    setSavingLoyalty(true);
 
     try {
       const saved = await window.api.saveLoyaltySettings({
@@ -576,353 +740,499 @@ export default function SettingsPage() {
           1,
           Number(loyaltySettings.loyalty_min_redeem_points || 1),
         ),
-      })
+      });
 
-      setLoyaltySettings(saved)
-      showMessage('success', 'تم حفظ إعدادات نقاط الولاء')
+      setLoyaltySettings(saved);
+      showMessage('success', 'تم حفظ إعدادات نقاط الولاء');
     } catch (error) {
-      console.error('Failed to save loyalty settings:', error)
-      showMessage('error', 'حدث خطأ أثناء حفظ إعدادات النقاط')
+      console.error('Failed to save loyalty settings:', error);
+      showMessage('error', 'حدث خطأ أثناء حفظ إعدادات النقاط');
     } finally {
-      setSavingLoyalty(false)
+      setSavingLoyalty(false);
+    }
+  }
+
+  async function backupSelectiveData() {
+    if (selectiveBackupLoading) {
+      return;
+    }
+
+    if (selectiveSections.length === 0) {
+      showMessage('error', 'اختار نوع بيانات واحد على الأقل');
+
+      return;
+    }
+
+    setSelectiveBackupLoading(true);
+
+    try {
+      const result = await window.api.backupSelectiveData(selectiveSections);
+
+      if (result.canceled) {
+        return;
+      }
+
+      if (!result.success) {
+        showMessage('error', result.message || 'فشل حفظ النسخة الانتقائية');
+
+        return;
+      }
+
+      showMessage('success', 'تم حفظ النسخة الانتقائية بنجاح');
+    } catch (error) {
+      console.error('Failed to create selective backup:', error);
+
+      showMessage('error', 'حدث خطأ أثناء حفظ النسخة الانتقائية');
+    } finally {
+      setSelectiveBackupLoading(false);
+    }
+  }
+
+  async function resetKeepingSelectiveData() {
+    if (selectiveResetLoading) {
+      return;
+    }
+
+    if (selectiveSections.length === 0) {
+      showMessage('error', 'اختار البيانات التي تريد الاحتفاظ بها بعد التصفير');
+
+      return;
+    }
+
+    setSelectiveResetLoading(true);
+
+    try {
+      const result =
+        await window.api.resetKeepingSelectiveData(selectiveSections);
+
+      if (result.canceled) {
+        return;
+      }
+
+      if (!result.success) {
+        showMessage('error', result.message || 'فشل التصفير الانتقائي');
+
+        return;
+      }
+
+      /*
+       * أي Draft قديم ممكن يشير
+       * إلى IDs تم حذفها.
+       */
+      clearAllErpDrafts(window.localStorage);
+
+      clearLocalSession();
+
+      navigate('/', {
+        replace: true,
+      });
+    } catch (error) {
+      console.error('Failed to reset while keeping selected data:', error);
+
+      showMessage('error', 'حدث خطأ أثناء التصفير الانتقائي');
+    } finally {
+      setSelectiveResetLoading(false);
+    }
+  }
+
+  async function chooseSelectiveRestoreFile() {
+    if (selectiveChooseLoading) {
+      return;
+    }
+
+    setSelectiveChooseLoading(true);
+
+    try {
+      const result = await window.api.chooseSelectiveRestoreFile();
+
+      if (result.canceled) {
+        return;
+      }
+
+      if (!result.success || !result.manifest || !result.file_name) {
+        showMessage('error', result.message || 'تعذر قراءة النسخة الانتقائية');
+
+        return;
+      }
+
+      setSelectiveRestorePreview({
+        file_name: result.file_name,
+
+        manifest: result.manifest,
+      });
+
+      setSelectiveRestoreSections(result.manifest.sections);
+    } catch (error) {
+      console.error('Failed to choose selective restore file:', error);
+
+      showMessage('error', 'حدث خطأ أثناء قراءة النسخة الانتقائية');
+    } finally {
+      setSelectiveChooseLoading(false);
+    }
+  }
+
+  async function restoreSelectiveData() {
+    if (selectiveRestoreLoading) {
+      return;
+    }
+
+    if (selectiveRestoreSections.length === 0) {
+      showMessage('error', 'اختار البيانات التي تريد استرجاعها');
+
+      return;
+    }
+
+    setSelectiveRestoreLoading(true);
+
+    try {
+      const result = await window.api.restoreSelectiveData(
+        selectiveRestoreSections,
+      );
+
+      if (result.canceled) {
+        return;
+      }
+
+      if (!result.success) {
+        showMessage('error', result.message || 'فشل الاسترجاع الانتقائي');
+
+        return;
+      }
+
+      showMessage('success', result.message || 'تم الاسترجاع الانتقائي بنجاح');
+
+      setSelectiveRestorePreview(null);
+
+      setSelectiveRestoreSections([]);
+
+      /*
+       * عشان App Name / Theme /
+       * QR / Settings تتحدث فورًا.
+       */
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 700);
+    } catch (error) {
+      console.error('Failed to restore selective backup:', error);
+
+      showMessage('error', 'حدث خطأ أثناء الاسترجاع الانتقائي');
+    } finally {
+      setSelectiveRestoreLoading(false);
     }
   }
 
   async function backupDatabase() {
-    if (backupLoading) return
+    if (backupLoading) return;
 
-    setBackupLoading(true)
+    setBackupLoading(true);
 
     try {
-      const result = await window.api.backupDatabase({
-        actor_id: currentUser?.id,
-      })
+      const result = await window.api.backupDatabase();
 
       if (result.canceled) {
-        return
+        return;
       }
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل حفظ النسخة الاحتياطية')
-        return
+        showMessage('error', result.message || 'فشل حفظ النسخة الاحتياطية');
+        return;
       }
 
-      showMessage('success', 'تم حفظ النسخة الاحتياطية بنجاح')
+      showMessage('success', 'تم حفظ النسخة الاحتياطية بنجاح');
     } catch (error) {
-      console.error('Failed to backup database:', error)
-      showMessage('error', 'حدث خطأ أثناء حفظ النسخة الاحتياطية')
+      console.error('Failed to backup database:', error);
+      showMessage('error', 'حدث خطأ أثناء حفظ النسخة الاحتياطية');
     } finally {
-      setBackupLoading(false)
+      setBackupLoading(false);
     }
   }
 
   async function restoreDatabase() {
-    if (restoreLoading) return
+    if (restoreLoading) return;
 
-    const confirmed = confirm(
-      'تحذير: استرجاع نسخة احتياطية سيستبدل بيانات البرنامج الحالية. هل أنت متأكد؟',
-    )
-
-    if (!confirmed) {
-      return
-    }
-
-    setRestoreLoading(true)
+    setRestoreLoading(true);
 
     try {
-      const result = await window.api.restoreDatabase({
-        actor_id: currentUser?.id,
-      })
+      const result = await window.api.restoreDatabase();
 
       if (result.canceled) {
-        return
+        return;
       }
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل استرجاع النسخة الاحتياطية')
-        return
+        showMessage('error', result.message || 'فشل استرجاع النسخة الاحتياطية');
+        return;
       }
 
-      showMessage(
-        'success',
-        'تم استرجاع النسخة الاحتياطية بنجاح. يفضل إعادة تشغيل البرنامج.',
-      )
+      clearAllErpDrafts(window.localStorage);
+      clearLocalSession();
+
+      navigate('/', {
+        replace: true,
+      });
+
+      return;
     } catch (error) {
-      console.error('Failed to restore database:', error)
-      showMessage('error', 'حدث خطأ أثناء استرجاع النسخة الاحتياطية')
+      console.error('Failed to restore database:', error);
+      showMessage('error', 'حدث خطأ أثناء استرجاع النسخة الاحتياطية');
     } finally {
-      setRestoreLoading(false)
+      setRestoreLoading(false);
     }
   }
 
   async function resetDatabase() {
-    if (resetLoading) return
+    if (resetLoading) return;
 
-    setResetLoading(true)
+    setResetLoading(true);
 
     try {
-      const result = await window.api.resetDatabase({
-        actor_id: currentUser?.id,
-      })
+      const result = await window.api.resetDatabase();
 
       if (result.canceled) {
-        return
+        return;
       }
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل تصفير البرنامج')
-        return
+        showMessage('error', result.message || 'فشل تصفير البرنامج');
+        return;
       }
+      clearAllErpDrafts(window.localStorage);
+      clearLocalSession();
 
-      showMessage(
-        'success',
-        'تم تصفير البرنامج بنجاح. تم إنشاء نسخة أمان قبل المسح. يفضل إعادة تشغيل البرنامج.',
-      )
+      navigate('/', {
+        replace: true,
+      });
+
+      return;
     } catch (error) {
-      console.error('Failed to reset database:', error)
-      showMessage('error', 'حدث خطأ أثناء تصفير البرنامج')
+      console.error('Failed to reset database:', error);
+      showMessage('error', 'حدث خطأ أثناء تصفير البرنامج');
     } finally {
-      setResetLoading(false)
+      setResetLoading(false);
     }
-  }
-  if (loading) {
-    return (
-      <div
-        className="glass-card"
-        style={{ borderRadius: '24px', padding: '24px' }}
-      >
-        جاري تحميل الإعدادات...
-      </div>
-    )
   }
 
   async function handleActivateApp() {
-    if (savingActivation) return
+    if (savingActivation) return;
 
-    const code = activationCode.trim()
+    const code = activationCode.trim();
 
     if (!code) {
-      showMessage('error', 'اكتب كود التفعيل')
-      return
+      showMessage('error', 'اكتب كود التفعيل');
+      return;
     }
 
-    setSavingActivation(true)
+    setSavingActivation(true);
 
     try {
-      const result = await window.api.activateApp(code)
+      const result = await window.api.activateApp(code);
 
       if (!result.success) {
-        showMessage('error', result.message || 'كود التفعيل غير صحيح')
-        return
+        showMessage('error', result.message || 'كود التفعيل غير صحيح');
+        return;
       }
 
       if (result.status) {
-        setLicenseStatus(result.status)
+        setLicenseStatus(result.status);
 
         window.dispatchEvent(
           new CustomEvent('license-status-changed', {
             detail: result.status,
           }),
-        )
+        );
       }
 
-      setActivationCode('')
-      showMessage('success', 'تم تفعيل البرنامج بنجاح')
+      setActivationCode('');
+      showMessage('success', 'تم تفعيل البرنامج بنجاح');
     } catch (error) {
-      console.error('Failed to activate app:', error)
-      showMessage('error', 'حدث خطأ أثناء تفعيل البرنامج')
+      console.error('Failed to activate app:', error);
+      showMessage('error', 'حدث خطأ أثناء تفعيل البرنامج');
     } finally {
-      setSavingActivation(false)
+      setSavingActivation(false);
     }
   }
 
   async function handleSaveAppLogoUrl() {
-    if (savingLogo) return
+    if (savingLogo) return;
 
-    setSavingLogo(true)
+    setSavingLogo(true);
 
     try {
-      const result = await window.api.saveAppLogoUrl(appLogoUrl.trim(), {
-        actor_id: currentUser?.id,
-      })
-      setLicenseStatus(result.status)
-      showMessage('success', 'تم حفظ رابط صورة التطبيق')
+      const result = await window.api.saveAppLogoUrl(appLogoUrl.trim());
+      setLicenseStatus(result.status);
+      showMessage('success', 'تم حفظ رابط صورة التطبيق');
     } catch (error) {
-      console.error('Failed to save app logo url:', error)
-      showMessage('error', 'حدث خطأ أثناء حفظ رابط الصورة')
+      console.error('Failed to save app logo url:', error);
+      showMessage('error', 'حدث خطأ أثناء حفظ رابط الصورة');
     } finally {
-      setSavingLogo(false)
+      setSavingLogo(false);
     }
   }
 
   async function handleChooseAppLogo() {
-    if (savingLogo) return
+    if (savingLogo) return;
 
-    setSavingLogo(true)
+    setSavingLogo(true);
 
     try {
-      const result = await window.api.chooseAppLogo({
-        actor_id: currentUser?.id,
-      })
+      const result = await window.api.chooseAppLogo();
 
       if (result.canceled) {
-        return
+        return;
       }
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل اختيار صورة التطبيق')
-        return
+        showMessage('error', result.message || 'فشل اختيار صورة التطبيق');
+        return;
       }
 
       if (result.logoUrl) {
-        setAppLogoUrl(result.logoUrl)
+        setAppLogoUrl(result.logoUrl);
       }
 
       if (result.status) {
-        setLicenseStatus(result.status)
+        setLicenseStatus(result.status);
       }
 
-      showMessage('success', 'تم اختيار صورة التطبيق بنجاح')
+      showMessage('success', 'تم اختيار صورة التطبيق بنجاح');
     } catch (error) {
-      console.error('Failed to choose app logo:', error)
-      showMessage('error', 'حدث خطأ أثناء اختيار صورة التطبيق')
+      console.error('Failed to choose app logo:', error);
+      showMessage('error', 'حدث خطأ أثناء اختيار صورة التطبيق');
     } finally {
-      setSavingLogo(false)
+      setSavingLogo(false);
     }
   }
 
   async function handleDeactivateApp() {
-    if (deactivatingApp) return
+    if (deactivatingApp) return;
 
-    setDeactivatingApp(true)
+    setDeactivatingApp(true);
 
     try {
-      const result = await window.api.deactivateApp()
+      const result = await window.api.deactivateApp();
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل إلغاء التفعيل')
-        return
+        showMessage('error', result.message || 'فشل إلغاء التفعيل');
+        return;
       }
 
-      const freshStatus = await window.api.getLicenseStatus()
-      console.log('FRESH STATUS IN RENDERER:', freshStatus)
+      const freshStatus = await window.api.getLicenseStatus();
+      console.log('FRESH STATUS IN RENDERER:', freshStatus);
 
-      setLicenseStatus(freshStatus)
+      setLicenseStatus(freshStatus);
 
       window.dispatchEvent(
         new CustomEvent('license-status-changed', {
           detail: freshStatus,
         }),
-      )
+      );
 
-      setShowDeactivateModal(false)
-      setConfirmDeactivateApp(false)
-      showMessage('success', 'تم إلغاء تفعيل البرنامج')
+      setShowDeactivateModal(false);
+      setConfirmDeactivateApp(false);
+      showMessage('success', 'تم إلغاء تفعيل البرنامج');
     } catch (error) {
-      console.error('Failed to deactivate app:', error)
-      showMessage('error', 'حدث خطأ أثناء إلغاء التفعيل')
+      console.error('Failed to deactivate app:', error);
+      showMessage('error', 'حدث خطأ أثناء إلغاء التفعيل');
     } finally {
-      setDeactivatingApp(false)
+      setDeactivatingApp(false);
     }
   }
 
   async function copyDeviceCode() {
-    const code = licenseStatus?.device_code || ''
+    const code = licenseStatus?.device_code || '';
 
     if (!code) {
-      showMessage('error', 'كود الجهاز غير متاح')
-      return
+      showMessage('error', 'كود الجهاز غير متاح');
+      return;
     }
 
     try {
-      await navigator.clipboard.writeText(code)
-      showMessage('success', 'تم نسخ كود الجهاز')
+      await navigator.clipboard.writeText(code);
+      showMessage('success', 'تم نسخ كود الجهاز');
     } catch {
-      showMessage('error', 'تعذر نسخ كود الجهاز')
+      showMessage('error', 'تعذر نسخ كود الجهاز');
     }
   }
 
   async function handleSaveAppName() {
-    if (savingAppName) return
+    if (savingAppName) return;
 
-    const cleanName = appName.trim()
+    const cleanName = appName.trim();
 
     if (!cleanName) {
-      showMessage('error', 'اكتب اسم المحل')
-      return
+      showMessage('error', 'اكتب اسم المحل');
+      return;
     }
 
-    setSavingAppName(true)
+    setSavingAppName(true);
 
     try {
-      const result = await window.api.saveAppName(cleanName, {
-        actor_id: currentUser?.id,
-      })
+      const result = await window.api.saveAppName(cleanName);
 
-      setLicenseStatus(result.status)
-      setAppName(result.status.app_name || cleanName)
-      document.title = result.status.app_name || 'ERP Store'
+      setLicenseStatus(result.status);
+      setAppName(result.status.app_name || cleanName);
+      document.title = result.status.app_name || 'ERP Store';
 
       window.dispatchEvent(
         new CustomEvent('license-status-changed', {
           detail: result.status,
         }),
-      )
+      );
 
-      showMessage('success', 'تم حفظ اسم المحل')
+      showMessage('success', 'تم حفظ اسم المحل');
     } catch (error) {
-      console.error('Failed to save app name:', error)
-      showMessage('error', 'حدث خطأ أثناء حفظ اسم المحل')
+      console.error('Failed to save app name:', error);
+      showMessage('error', 'حدث خطأ أثناء حفظ اسم المحل');
     } finally {
-      setSavingAppName(false)
+      setSavingAppName(false);
     }
   }
 
   async function handleSaveStoreContactInfo() {
-    if (savingStoreContact) return
+    if (savingStoreContact) return;
 
-    setSavingStoreContact(true)
+    setSavingStoreContact(true);
 
     try {
       const result = await window.api.saveStoreContactInfo(
         storePhone.trim(),
         storeAddress.trim(),
-        { actor_id: currentUser?.id },
-      )
+      );
 
-      console.log('SAVE STORE CONTACT RESULT:', result)
+      console.log('SAVE STORE CONTACT RESULT:', result);
 
       if (!result?.success) {
-        showMessage('error', result?.message || 'فشل حفظ بيانات الفاتورة')
-        return
+        showMessage('error', result?.message || 'فشل حفظ بيانات الفاتورة');
+        return;
       }
 
-      setLicenseStatus(result.status)
-      setStorePhone(result.status?.store_phone || '')
-      setStoreAddress(result.status?.store_address || '')
+      setLicenseStatus(result.status);
+      setStorePhone(result.status?.store_phone || '');
+      setStoreAddress(result.status?.store_address || '');
 
       window.dispatchEvent(
         new CustomEvent('license-status-changed', {
           detail: result.status,
         }),
-      )
+      );
 
-      showMessage('success', 'تم حفظ بيانات الفاتورة')
+      showMessage('success', 'تم حفظ بيانات الفاتورة');
     } catch (error) {
-      console.error('FAILED SAVE STORE CONTACT INFO:', error)
+      console.error('FAILED SAVE STORE CONTACT INFO:', error);
       showMessage(
         'error',
         error instanceof Error
           ? error.message
           : 'حدث خطأ أثناء حفظ بيانات الفاتورة',
-      )
+      );
     } finally {
-      setSavingStoreContact(false)
+      setSavingStoreContact(false);
     }
   }
 
   return (
     <div
+      className="settings-responsive-page"
       style={{
         display: 'grid',
         gap: '12px',
@@ -953,7 +1263,7 @@ export default function SettingsPage() {
             top: '24px',
             left: '50%',
             transform: 'translateX(-50%)',
-            zIndex: 99999,
+            zIndex: 2147483647,
             padding: '12px 18px',
             borderRadius: '14px',
             background:
@@ -971,7 +1281,7 @@ export default function SettingsPage() {
       )}
 
       <div
-        className="glass-card"
+        className="glass-card settings-navigation-tabs"
         style={{
           borderRadius: '18px',
           padding: '10px',
@@ -1028,6 +1338,13 @@ export default function SettingsPage() {
         >
           درج الكاشير
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('session')}
+          style={tabButtonStyle(activeTab === 'session')}
+        >
+          أمان الجلسة
+        </button>
       </div>
 
       <div
@@ -1042,9 +1359,205 @@ export default function SettingsPage() {
           paddingBottom: '24px',
         }}
       >
+        {activeTab === 'session' && (
+          <div
+            className="glass-card settings-tab-panel settings-panel-session"
+            style={{
+              borderRadius: '24px',
+              padding: '24px',
+              display: 'grid',
+              gap: '22px',
+              direction: 'rtl',
+            }}
+          >
+            <div>
+              <h2 style={{ margin: '0 0 8px' }}>أمان الجلسة</h2>
+
+              <p
+                style={{
+                  margin: 0,
+                  color: '#94a3b8',
+                  lineHeight: 1.8,
+                }}
+              >
+                التحكم في قفل البرنامج تلقائيًا بعد فترة من عدم استخدامه.
+              </p>
+            </div>
+
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '16px',
+                padding: '18px',
+                borderRadius: '14px',
+                border: '1px solid rgba(148,163,184,0.18)',
+                background: 'rgba(148,163,184,0.045)',
+                cursor: 'pointer',
+              }}
+            >
+              <div
+                style={{
+                  display: 'grid',
+                  gap: '6px',
+                }}
+              >
+                <strong
+                  style={{
+                    fontSize: '15px',
+                    color: '#f8fafc',
+                  }}
+                >
+                  تفعيل القفل التلقائي
+                </strong>
+
+                <span
+                  style={{
+                    fontSize: '13px',
+                    color: '#94a3b8',
+                    lineHeight: 1.7,
+                  }}
+                >
+                  عند التفعيل، يتم قفل الجلسة إذا لم يحدث أي نشاط خلال المدة
+                  المحددة.
+                </span>
+              </div>
+
+              <input
+                type="checkbox"
+                checked={sessionSettings.auto_lock_enabled}
+                disabled={savingSessionSettings}
+                onChange={(event) =>
+                  setSessionSettings((current) => ({
+                    ...current,
+                    auto_lock_enabled: event.target.checked,
+                  }))
+                }
+                style={{
+                  width: '21px',
+                  height: '21px',
+                  accentColor: '#10b981',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              />
+            </label>
+
+            <div
+              style={{
+                display: 'grid',
+                gap: '12px',
+                opacity: sessionSettings.auto_lock_enabled ? 1 : 0.55,
+              }}
+            >
+              <label
+                htmlFor="session-idle-minutes"
+                style={{
+                  color: '#e2e8f0',
+                  fontSize: '14px',
+                  fontWeight: 700,
+                }}
+              >
+                قفل الجلسة بعد عدم نشاط لمدة
+              </label>
+
+              <select
+                id="session-idle-minutes"
+                value={sessionSettings.idle_minutes}
+                disabled={
+                  !sessionSettings.auto_lock_enabled || savingSessionSettings
+                }
+                onChange={(event) => {
+                  const minutes = Number(event.target.value);
+
+                  if (isSessionIdleMinutes(minutes)) {
+                    setSessionSettings((current) => ({
+                      ...current,
+                      idle_minutes: minutes,
+                    }));
+                  }
+                }}
+                style={{
+                  width: 'min(320px, 100%)',
+                  padding: '13px 15px',
+                  borderRadius: '12px',
+                  background: '#1e293b',
+                  border: '1px solid rgba(148,163,184,0.28)',
+                  color: '#f8fafc',
+                  fontSize: '14px',
+                  fontWeight: 700,
+                  outline: 'none',
+                  cursor: sessionSettings.auto_lock_enabled
+                    ? 'pointer'
+                    : 'not-allowed',
+                }}
+              >
+                {SESSION_IDLE_MINUTES_OPTIONS.map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes < 60
+                      ? `${minutes} دقيقة`
+                      : minutes === 60
+                        ? 'ساعة واحدة'
+                        : minutes === 120
+                          ? 'ساعتان'
+                          : `${minutes / 60} ساعات`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div
+              style={{
+                padding: '14px 16px',
+                borderRadius: '12px',
+                background: 'rgba(59,130,246,0.07)',
+                border: '1px solid rgba(59,130,246,0.20)',
+                color: '#cbd5e1',
+                fontSize: '13px',
+                lineHeight: 1.9,
+              }}
+            >
+              {sessionSettings.auto_lock_enabled
+                ? `القفل التلقائي مفعل. سيتم قفل الجلسة بعد ${sessionSettings.idle_minutes} دقيقة من عدم النشاط.`
+                : 'القفل التلقائي متوقف. لن يتم قفل الجلسة بسبب عدم النشاط.'}
+
+              <div
+                style={{
+                  color: '#94a3b8',
+                  marginTop: '5px',
+                }}
+              >
+                تعطيل الحساب أو تغيير كلمة المرور أو تسجيل الخروج اليدوي يظل
+                مؤثرًا بغض النظر عن هذا الإعداد.
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-start',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => void handleSaveSessionSettings()}
+                disabled={savingSessionSettings}
+                style={{
+                  ...primaryButtonStyle,
+                  opacity: savingSessionSettings ? 0.6 : 1,
+                  cursor: savingSessionSettings ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {savingSessionSettings ? 'جاري الحفظ...' : 'حفظ إعدادات الجلسة'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'backup' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-backup"
             style={{
               borderRadius: '24px',
               padding: '24px',
@@ -1090,8 +1603,9 @@ export default function SettingsPage() {
               <div>
                 <h3 style={{ margin: '0 0 6px' }}>النسخ التلقائي</h3>
                 <p style={{ margin: 0, color: '#94a3b8', lineHeight: 1.7 }}>
-                  البرنامج ينشئ نسخة عند الفتح، وكل ساعة، وعند القفل، ويمكن
-                  إنشاء نسخة يدويًا، ويحتفظ بآخر 7 نسخ فقط.
+                  البرنامج ينشئ نسخة عند الفتح، وكل ساعة، وعند الإغلاق، ويمكن
+                  إنشاء نسخة يدويًا. نظام الاحتفاظ يحافظ على نسخ حديثة + يومية +
+                  أسبوعية بدل حذف كل التاريخ بعد عدة ساعات.
                 </p>
               </div>
 
@@ -1104,8 +1618,9 @@ export default function SettingsPage() {
                   border: '1px solid rgba(148,163,184,0.18)',
                   color: '#e5e7eb',
                   fontWeight: 800,
-                  overflowX: 'auto',
-                  whiteSpace: 'nowrap',
+                  overflowX: 'visible',
+                  whiteSpace: 'normal',
+                  overflowWrap: 'anywhere',
                 }}
               >
                 {autoBackupInfo?.dir || '—'}
@@ -1149,39 +1664,395 @@ export default function SettingsPage() {
                   gap: '8px',
                 }}
               >
-                <strong style={{ color: '#cbd5e1' }}>
-                  آخر النسخ: {autoBackupInfo?.files?.length || 0} /{' '}
-                  {autoBackupInfo?.maxBackups || 7}
+                <strong
+                  style={{
+                    color: '#cbd5e1',
+                  }}
+                >
+                  النسخ المحفوظة: {autoBackupInfo?.files?.length || 0}
                 </strong>
 
-                {(autoBackupInfo?.files || []).length === 0 ? (
-                  <span style={{ color: '#94a3b8' }}>
-                    لا توجد نسخ تلقائية حتى الآن
+                {autoBackupInfo?.retention && (
+                  <span
+                    style={{
+                      color: '#94a3b8',
+
+                      fontSize: '13px',
+
+                      lineHeight: 1.7,
+                    }}
+                  >
+                    الاحتفاظ: آخر {autoBackupInfo.retention.recent} نسخة حديثة،{' '}
+                    {autoBackupInfo.retention.daily} يومية،{' '}
+                    {autoBackupInfo.retention.weekly} أسبوعية، وآخر{' '}
+                    {autoBackupInfo.retention.manual} نسخ يدوية.
                   </span>
-                ) : (
-                  (autoBackupInfo?.files || []).map((file) => (
+                )}
+
+                <details className="stock-sessions-collapse settings-backup-files-collapse">
+                  <summary className="stock-sessions-toggle">
+                    <span>
+                      عرض ملفات النسخ المحفوظة
+                      {' ('}
+                      {autoBackupInfo?.files?.length || 0}
+                      {')'}
+                    </span>
+                    <span className="stock-sessions-chevron" aria-hidden="true">
+                      {'\u2304'}
+                    </span>
+                  </summary>
+
+                  <div className="settings-backup-files-list" tabIndex={0}>
+                    {(autoBackupInfo?.files || []).length === 0 ? (
+                      <span style={{ color: '#94a3b8' }}>
+                        لا توجد نسخ تلقائية حتى الآن
+                      </span>
+                    ) : (
+                      (autoBackupInfo?.files || []).map((file) => (
+                        <div
+                          className="settings-backup-file"
+                          key={file.fullPath}
+                          style={{
+                            padding: '10px',
+                            borderRadius: '10px',
+                            background: 'rgba(255,255,255,0.03)',
+                            border: '1px solid rgba(255,255,255,0.06)',
+                            display: 'grid',
+                            gap: '4px',
+                          }}
+                        >
+                          <strong>{file.file}</strong>
+                          <span
+                            style={{
+                              color: '#64748b',
+
+                              fontSize: '12px',
+                            }}
+                          >
+                            {file.reason}
+                            {' • '}
+                            {(file.size / 1024 / 1024).toFixed(2)}
+                            {' MB • '}
+                            {new Date(file.createdAt).toLocaleString('ar-EG')}
+                          </span>
+                          <span
+                            dir="ltr"
+                            style={{ color: '#94a3b8', fontSize: '12px' }}
+                          >
+                            {file.fullPath}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <div
+              style={{
+                padding: '16px',
+
+                borderRadius: '16px',
+
+                background: 'rgba(59,130,246,0.08)',
+
+                border: '1px solid rgba(96,165,250,0.22)',
+
+                display: 'grid',
+
+                gap: '14px',
+              }}
+            >
+              <div>
+                <h3
+                  style={{
+                    margin: '0 0 6px',
+                  }}
+                >
+                  النسخة الانتقائية
+                </h3>
+
+                <p
+                  style={{
+                    margin: 0,
+
+                    color: '#94a3b8',
+
+                    lineHeight: 1.8,
+                  }}
+                >
+                  اختار البيانات التي تريد الاحتفاظ بها. تقدر تحفظها كنسخة
+                  انتقائية عادية، أو تستخدم زر "تصفير مع الاحتفاظ بالمحدد" فيعمل
+                  البرنامج Full Safety Backup ثم يصفر بيانات التشغيل ويرجع
+                  الاختيارات تلقائيًا.
+                </p>
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+
+                  gap: '10px',
+                }}
+              >
+                {SELECTIVE_BACKUP_SECTIONS.map((section) => (
+                  <label
+                    key={section}
+                    style={{
+                      display: 'flex',
+
+                      alignItems: 'center',
+
+                      gap: '10px',
+
+                      padding: '12px',
+
+                      borderRadius: '12px',
+
+                      background: selectiveSections.includes(section)
+                        ? 'rgba(59,130,246,0.12)'
+                        : 'rgba(255,255,255,0.03)',
+
+                      border: '1px solid rgba(148,163,184,0.15)',
+
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+
+                      checked={selectiveSections.includes(section)}
+
+                      onChange={() =>
+                        setSelectiveSections((current) =>
+                          toggleSelectiveSection(current, section),
+                        )
+                      }
+                    />
+
+                    <span>{SELECTIVE_BACKUP_SECTION_LABELS[section]}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div
+                style={{
+                  color: '#94a3b8',
+
+                  fontSize: '13px',
+
+                  lineHeight: 1.8,
+                }}
+              >
+                ملاحظة: المديونيات والمستحقات يتم استرجاعها كأرصدة افتتاحية
+                قابلة للسداد، ولا يتم احتسابها كمبيعات أو مشتريات جديدة. اختيار
+                مديونيات العملاء يضيف العملاء تلقائيًا، واختيار مستحقات الموردين
+                يضيف الموردين، وأوامر الشراء المفتوحة تضيف المنتجات والموردين.
+                أرصدة الخزنة والبنك والمحافظ ترجع كأرصدة افتتاحية فقط بدون نقل
+                تاريخ الحركات القديمة. عند التصفير مع الاحتفاظ بالمستخدمين، تظل
+                كلمات مرورهم محفوظة وتُعطّل حساباتهم لحين إعادة تفعيلها. أما
+                استيراد المستخدمين من نسخة خارجية فيتطلب تعيين كلمات مرور جديدة
+                لهم.
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+
+                  gap: '10px',
+
+                  flexWrap: 'wrap',
+                }}
+              >
+                <button
+                  type="button"
+
+                  onClick={() => void backupSelectiveData()}
+
+                  disabled={selectiveBackupLoading}
+
+                  style={{
+                    ...primaryButtonStyle,
+
+                    opacity: selectiveBackupLoading ? 0.6 : 1,
+                  }}
+                >
+                  {selectiveBackupLoading
+                    ? 'جاري إنشاء النسخة...'
+                    : 'حفظ نسخة انتقائية'}
+                </button>
+
+                <button
+                  type="button"
+
+                  onClick={() => void chooseSelectiveRestoreFile()}
+
+                  disabled={selectiveChooseLoading}
+
+                  style={primaryButtonStyle}
+                >
+                  {selectiveChooseLoading
+                    ? 'جاري قراءة الملف...'
+                    : 'اختيار نسخة انتقائية للاسترجاع'}
+                </button>
+
+                <button
+                  type="button"
+
+                  onClick={() => void resetKeepingSelectiveData()}
+
+                  disabled={selectiveResetLoading}
+
+                  style={{
+                    ...dangerButtonStyle,
+
+                    opacity: selectiveResetLoading ? 0.6 : 1,
+
+                    cursor: selectiveResetLoading ? 'not-allowed' : 'pointer',
+
+                    background: 'rgba(180,83,9,0.28)',
+
+                    border: '1px solid rgba(251,146,60,0.50)',
+
+                    color: '#fed7aa',
+                  }}
+                >
+                  {selectiveResetLoading
+                    ? 'جاري التصفير والاسترجاع...'
+                    : 'تصفير مع الاحتفاظ بالمحدد'}
+                </button>
+              </div>
+
+              {selectiveRestorePreview && (
+                <div
+                  style={{
+                    padding: '14px',
+
+                    borderRadius: '14px',
+
+                    background: 'rgba(15,23,42,0.55)',
+
+                    border: '1px solid rgba(148,163,184,0.16)',
+
+                    display: 'grid',
+
+                    gap: '12px',
+                  }}
+                >
+                  <div>
+                    <strong>{selectiveRestorePreview.file_name}</strong>
+
                     <div
-                      key={file.fullPath}
                       style={{
-                        padding: '10px',
-                        borderRadius: '10px',
-                        background: 'rgba(255,255,255,0.03)',
-                        border: '1px solid rgba(255,255,255,0.06)',
-                        display: 'grid',
-                        gap: '4px',
+                        marginTop: '4px',
+
+                        color: '#64748b',
+
+                        fontSize: '12px',
                       }}
                     >
-                      <strong>{file.file}</strong>
-                      <span
-                        dir="ltr"
-                        style={{ color: '#94a3b8', fontSize: '12px' }}
-                      >
-                        {file.fullPath}
-                      </span>
+                      الإصدار: {selectiveRestorePreview.manifest.app_version}
+                      {' • '}
+                      {new Date(
+                        selectiveRestorePreview.manifest.created_at,
+                      ).toLocaleString('ar-EG')}
                     </div>
-                  ))
-                )}
-              </div>
+                  </div>
+
+                  <strong>اختار ما تريد استرجاعه:</strong>
+
+                  <div
+                    style={{
+                      display: 'grid',
+
+                      gridTemplateColumns:
+                        'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+
+                      gap: '8px',
+                    }}
+                  >
+                    {selectiveRestorePreview.manifest.sections.map(
+                      (section) => (
+                        <label
+                          key={section}
+                          style={{
+                            display: 'flex',
+
+                            gap: '10px',
+
+                            alignItems: 'center',
+
+                            padding: '10px',
+
+                            borderRadius: '10px',
+
+                            background: 'rgba(255,255,255,0.03)',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+
+                            checked={selectiveRestoreSections.includes(section)}
+
+                            onChange={() =>
+                              setSelectiveRestoreSections((current) =>
+                                toggleSelectiveSection(current, section),
+                              )
+                            }
+                          />
+
+                          <span>
+                            {SELECTIVE_BACKUP_SECTION_LABELS[section]}
+
+                            {' — '}
+
+                            {selectiveRestorePreview.manifest.counts[section] ??
+                              0}
+                          </span>
+                        </label>
+                      ),
+                    )}
+                  </div>
+
+                  <div
+                    style={{
+                      color: '#fde68a',
+
+                      fontSize: '13px',
+
+                      lineHeight: 1.8,
+                    }}
+                  >
+                    لو النسخة تحتوي مستخدمين، الحسابات المسترجعة ستكون غير مفعلة
+                    لحين تحديد كلمة مرور جديدة لها من إدارة المستخدمين. المدير
+                    الحالي لن يتم استبداله.
+                  </div>
+
+                  <button
+                    type="button"
+
+                    onClick={() => void restoreSelectiveData()}
+
+                    disabled={selectiveRestoreLoading}
+
+                    style={{
+                      ...dangerButtonStyle,
+
+                      width: 'fit-content',
+
+                      opacity: selectiveRestoreLoading ? 0.6 : 1,
+                    }}
+                  >
+                    {selectiveRestoreLoading
+                      ? 'جاري الاسترجاع...'
+                      : 'استرجاع البيانات المحددة'}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
@@ -1233,7 +2104,7 @@ export default function SettingsPage() {
         )}
         {activeTab === 'store' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-store"
             style={{
               borderRadius: '24px',
               padding: '24px',
@@ -1252,7 +2123,8 @@ export default function SettingsPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
                 gap: '12px',
               }}
             >
@@ -1341,6 +2213,7 @@ export default function SettingsPage() {
             </div>
 
             <div
+              className="settings-action-fields settings-action-fields-double"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'minmax(220px, 1fr) auto auto',
@@ -1387,6 +2260,7 @@ export default function SettingsPage() {
             </div>
 
             <div
+              className="settings-action-fields settings-action-fields-single"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'minmax(220px, 1fr) auto',
@@ -1419,6 +2293,7 @@ export default function SettingsPage() {
             </div>
 
             <div
+              className="settings-action-fields settings-contact-fields"
               style={{
                 display: 'grid',
                 gridTemplateColumns:
@@ -1491,7 +2366,8 @@ export default function SettingsPage() {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
                   gap: '12px',
                 }}
               >
@@ -1533,6 +2409,7 @@ export default function SettingsPage() {
             </div>
 
             <div
+              className="settings-action-fields settings-action-fields-double"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'minmax(220px, 1fr) auto auto',
@@ -1601,10 +2478,10 @@ export default function SettingsPage() {
                     background: 'rgba(255,255,255,0.08)',
                   }}
                   onLoad={(e) => {
-                    e.currentTarget.style.display = 'block'
+                    e.currentTarget.style.display = 'block';
                   }}
                   onError={(e) => {
-                    e.currentTarget.style.display = 'none'
+                    e.currentTarget.style.display = 'none';
                   }}
                 />
 
@@ -1617,7 +2494,7 @@ export default function SettingsPage() {
         )}
         {activeTab === 'cashDrawer' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-cashDrawer"
             style={{
               borderRadius: '24px',
               padding: '24px',
@@ -1650,6 +2527,7 @@ export default function SettingsPage() {
             </div>
 
             <div
+              className="settings-action-fields settings-action-fields-single"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'minmax(240px, 1fr) auto',
@@ -1746,8 +2624,9 @@ export default function SettingsPage() {
                 border: '1px solid rgba(148,163,184,0.18)',
                 color: '#e5e7eb',
                 fontWeight: 800,
-                overflowX: 'auto',
-                whiteSpace: 'nowrap',
+                overflowX: 'visible',
+                whiteSpace: 'normal',
+                overflowWrap: 'anywhere',
               }}
             >
               {cashDrawerSettings.printer_name || 'لم يتم اختيار طابعة بعد'}
@@ -1756,7 +2635,7 @@ export default function SettingsPage() {
         )}
         {activeTab === 'barcode' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-barcode"
             style={{ borderRadius: '24px', padding: '24px' }}
           >
             <h2 style={{ marginTop: 0 }}>إعدادات طباعة الباركود</h2>
@@ -1767,7 +2646,8 @@ export default function SettingsPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
                 gap: '16px',
                 marginTop: '20px',
               }}
@@ -1870,7 +2750,25 @@ export default function SettingsPage() {
               </label>
             </div>
 
-            <div style={{ marginTop: '24px', display: 'grid', gap: '16px' }}>
+            <div
+              className="settings-barcode-editors"
+              style={{ marginTop: '24px', display: 'grid', gap: '16px' }}
+            >
+              <BarcodeItemEditor
+                title="اسم المحل"
+                fontSize={settings.barcode_store_name_font_size}
+                position={settings.barcode_store_name_position}
+                align={settings.barcode_store_name_align}
+                onFontSizeChange={(value) =>
+                  setField('barcode_store_name_font_size', value)
+                }
+                onPositionChange={(value) =>
+                  setField('barcode_store_name_position', value)
+                }
+                onAlignChange={(value) =>
+                  setField('barcode_store_name_align', value)
+                }
+              />
               <BarcodeItemEditor
                 title="اسم المنتج"
                 fontSize={settings.barcode_name_font_size}
@@ -1962,7 +2860,7 @@ export default function SettingsPage() {
 
         {activeTab === 'receiptPrint' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-receiptPrint"
             style={{
               borderRadius: '24px',
               padding: '24px',
@@ -2042,7 +2940,8 @@ export default function SettingsPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 190px), 1fr))',
                 gap: '12px',
               }}
             >
@@ -2051,14 +2950,14 @@ export default function SettingsPage() {
                 <select
                   value={receiptPrintSettings.receipt_paper_size}
                   onChange={(e) => {
-                    const value = e.target.value as ReceiptPaperSize
+                    const value = e.target.value as ReceiptPaperSize;
 
                     if (value === '80mm' || value === '58mm') {
-                      applyReceiptPrintPreset(value)
-                      return
+                      applyReceiptPrintPreset(value);
+                      return;
                     }
 
-                    setReceiptPrintField('receipt_paper_size', value)
+                    setReceiptPrintField('receipt_paper_size', value);
                   }}
                   style={inputStyle}
                 >
@@ -2174,6 +3073,19 @@ export default function SettingsPage() {
               عرض الفاتورة تدريجيًا.
             </div>
 
+            <ReceiptPrintPreview
+              settings={receiptPrintSettings}
+              storeInfo={{
+                app_name: appName,
+                app_logo_url: appLogoUrl,
+                store_phone: storePhone,
+                store_address: storeAddress,
+                store_qr_enabled: storeQrEnabled,
+                store_qr_title: storeQrTitle,
+                store_qr_primary_url: storeQrPrimaryUrl,
+              }}
+            />
+
             <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
               <button
                 type="button"
@@ -2195,7 +3107,7 @@ export default function SettingsPage() {
 
         {activeTab === 'loyalty' && (
           <div
-            className="glass-card"
+            className="glass-card settings-tab-panel settings-panel-loyalty"
             style={{
               padding: '22px',
               borderRadius: '18px',
@@ -2264,7 +3176,8 @@ export default function SettingsPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
                 gap: '14px',
               }}
             >
@@ -2375,7 +3288,7 @@ export default function SettingsPage() {
 
         {showDeactivateModal && (
           <div
-            className="theme-modal-overlay"
+            className="theme-modal-overlay settings-deactivate-overlay"
             style={{
               position: 'fixed',
               inset: 0,
@@ -2387,7 +3300,7 @@ export default function SettingsPage() {
             }}
           >
             <div
-              className="glass-card"
+              className="glass-card settings-deactivate-dialog"
               style={{
                 width: 'min(460px, 100%)',
                 borderRadius: '22px',
@@ -2455,21 +3368,21 @@ export default function SettingsPage() {
         )}
       </div>
     </div>
-  )
+  );
 }
 
 function BarcodeItemEditor(props: {
-  title: string
-  fontSize: number
-  position: BarcodeItemPosition
-  align: BarcodeItemAlign
-  onFontSizeChange: (value: number) => void
-  onPositionChange: (value: BarcodeItemPosition) => void
-  onAlignChange: (value: BarcodeItemAlign) => void
+  title: string;
+  fontSize: number;
+  position: BarcodeItemPosition;
+  align: BarcodeItemAlign;
+  onFontSizeChange: (value: number) => void;
+  onPositionChange: (value: BarcodeItemPosition) => void;
+  onAlignChange: (value: BarcodeItemAlign) => void;
 }) {
   return (
     <div
-      className="glass-card"
+      className="glass-card settings-barcode-item-card"
       style={{
         borderRadius: '18px',
         padding: '16px',
@@ -2482,7 +3395,8 @@ function BarcodeItemEditor(props: {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          gridTemplateColumns:
+            'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
           gap: '12px',
         }}
       >
@@ -2533,7 +3447,7 @@ function BarcodeItemEditor(props: {
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 const labelStyle: React.CSSProperties = {
@@ -2541,14 +3455,14 @@ const labelStyle: React.CSSProperties = {
   marginBottom: '8px',
   color: '#cbd5e1',
   fontSize: '14px',
-}
+};
 
 const checkboxRowStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: '10px',
   color: '#e5e7eb',
-}
+};
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -2559,7 +3473,7 @@ const inputStyle: React.CSSProperties = {
   color: '#fff',
   padding: '0 14px',
   outline: 'none',
-}
+};
 
 const primaryButtonStyle: React.CSSProperties = {
   border: 'none',
@@ -2570,7 +3484,7 @@ const primaryButtonStyle: React.CSSProperties = {
   fontWeight: 700,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const loyaltyFieldStyle: React.CSSProperties = {
   display: 'grid',
@@ -2579,13 +3493,13 @@ const loyaltyFieldStyle: React.CSSProperties = {
   borderRadius: '14px',
   background: 'rgba(255,255,255,0.035)',
   border: '1px solid rgba(255,255,255,0.08)',
-}
+};
 
 const hintStyle: React.CSSProperties = {
   color: '#94a3b8',
   fontSize: '12px',
   lineHeight: 1.6,
-}
+};
 
 const dangerButtonStyle: React.CSSProperties = {
   border: '1px solid rgba(239,68,68,0.35)',
@@ -2596,7 +3510,7 @@ const dangerButtonStyle: React.CSSProperties = {
   fontWeight: 700,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const statCardStyle: React.CSSProperties = {
   display: 'grid',
@@ -2607,7 +3521,7 @@ const statCardStyle: React.CSSProperties = {
   border: '1px solid rgba(255,255,255,0.08)',
   color: '#94a3b8',
   fontWeight: 800,
-}
+};
 
 function tabButtonStyle(active: boolean): React.CSSProperties {
   return {
@@ -2624,5 +3538,5 @@ function tabButtonStyle(active: boolean): React.CSSProperties {
     padding: '0 18px',
     cursor: 'pointer',
     boxShadow: active ? '0 12px 26px rgba(37,99,235,0.22)' : 'none',
-  }
+  };
 }

@@ -1,274 +1,460 @@
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer } = require('electron');
+
+function cleanUserErrorMessage(value) {
+  const raw =
+    value instanceof Error
+      ? value.message
+      : value && typeof value === 'object' && typeof value.message === 'string'
+        ? value.message
+        : String(value ?? '');
+
+  let message = raw.trim();
+
+  /*
+   * Electron بيضيف Prefix تقني
+   * للـIPC errors. ممنوع يظهر
+   * للمستخدم في الواجهة.
+   */
+  message = message.replace(/^Error invoking remote method '[^']+':\s*/i, '');
+
+  message = message.replace(/^Unhandled error in IPC handler:\s*/i, '');
+
+  /*
+   * ممكن Electron / Node يكرر
+   * Error: أكثر من مرة.
+   */
+  while (/^(?:Error|TypeError|RangeError|ReferenceError):\s*/i.test(message)) {
+    message = message.replace(
+      /^(?:Error|TypeError|RangeError|ReferenceError):\s*/i,
+      '',
+    );
+  }
+
+  message = message.trim();
+
+  if (!message) {
+    return 'حدث خطأ غير متوقع أثناء تنفيذ العملية. حاول مرة أخرى.';
+  }
+
+  /*
+   * لو الخطأ تقني إنجليزي بالكامل
+   * مثل SQLite / Node / Electron،
+   * ما نعرضوش للمستخدم.
+   *
+   * التفاصيل الأصلية تظل موجودة
+   * في console للمراجعة.
+   */
+  if (!/[\u0600-\u06ff]/.test(message)) {
+    return 'حدث خطأ غير متوقع أثناء تنفيذ العملية. حاول مرة أخرى.';
+  }
+
+  return message;
+}
+
+function sanitizeFailedResult(result) {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) {
+    return result;
+  }
+
+  const failed = result.success === false || result.ok === false;
+
+  if (failed && typeof result.message === 'string') {
+    return {
+      ...result,
+      message: cleanUserErrorMessage(result.message),
+    };
+  }
+
+  return result;
+}
+
+async function invokeMain(channel, ...args) {
+  try {
+    const result = await ipcRenderer.invoke(channel, ...args);
+
+    return sanitizeFailedResult(result);
+  } catch (error) {
+    /*
+     * نحتفظ بالخطأ الأصلي كاملًا
+     * للمطور فقط.
+     */
+    console.error(`IPC failed: ${channel}`, error);
+
+    /*
+     * الـRenderer يستلم رسالة
+     * نظيفة للمستخدم فقط.
+     */
+    throw new Error(cleanUserErrorMessage(error), { cause: error });
+  }
+}
 
 contextBridge.exposeInMainWorld('api', {
-  login: (data) => ipcRenderer.invoke('auth:login', data),
-  logout: () => ipcRenderer.invoke('auth:logout'),
+  getAppVersion: () => invokeMain('app:get-version'),
+  login: (data) => invokeMain('auth:login', data),
+  getAuthBootstrapStatus: () => invokeMain('auth:bootstrap-status'),
 
-  getUsers: (input) => ipcRenderer.invoke('users:list', input),
-  getUsersPage: (input) => ipcRenderer.invoke('users:list-page', input),
-  createSystemUser: (input) => ipcRenderer.invoke('users:create', input),
-  updateSystemUser: (input) => ipcRenderer.invoke('users:update', input),
-  setUserActive: (userId, isActive, actorId) =>
-    ipcRenderer.invoke('users:set-active', userId, isActive, actorId),
-  resetUserPassword: (userId, password, actorId) =>
-    ipcRenderer.invoke('users:reset-password', userId, password, actorId),
+  bootstrapInitialAdmin: (data) => invokeMain('auth:bootstrap-admin', data),
 
-  getCategories: (input) =>
-    ipcRenderer.invoke('products:get-categories', input),
-  createCategory: (input) =>
-    ipcRenderer.invoke('products:create-category', input),
-  updateCategory: (input) =>
-    ipcRenderer.invoke('products:update-category', input),
-  toggleCategoryActive: (categoryId, isActive, actorId) =>
-    ipcRenderer.invoke(
-      'products:toggle-category',
-      categoryId,
-      isActive,
-      actorId,
-    ),
-  getProducts: (payload) => ipcRenderer.invoke('products:list', payload),
-  getProductsPage: (input) => ipcRenderer.invoke('products:list-page', input),
-  getProductVariants: (payload) =>
-    ipcRenderer.invoke('products:get-variants', payload),
-  toggleVariantActive: (variantId, isActive, actorId) =>
-    ipcRenderer.invoke(
-      'products:toggle-variant-active',
-      variantId,
-      isActive,
-      actorId,
-    ),
-  createProduct: (input) => ipcRenderer.invoke('products:create', input),
-  updateProduct: (input) => ipcRenderer.invoke('products:update', input),
-  updateVariant: (input) =>
-    ipcRenderer.invoke('products:update-variant', input),
-  toggleProductActive: (productId, isActive, actorId) =>
-    ipcRenderer.invoke('products:toggle-active', productId, isActive, actorId),
-  addProductVariant: (input) =>
-    ipcRenderer.invoke('products:add-variant', input),
+  requestAdminPasswordRecovery: () => invokeMain('auth:recovery-request'),
 
-  getBarcodePrintSettings: () =>
-    ipcRenderer.invoke('settings:get-barcode-print'),
+  recoverAdminPassword: (input) => invokeMain('auth:recover-admin', input),
+
+  changeOwnPassword: (input) => invokeMain('auth:change-password', input),
+
+  touchAuthSession: () => invokeMain('auth:touch'),
+
+  lockAuthSession: () => invokeMain('auth:lock'),
+  logout: () => invokeMain('auth:logout'),
+
+  getUsers: (input) => invokeMain('users:list', input),
+  getUsersPage: (input) => invokeMain('users:list-page', input),
+  getUserPermissions: (userId) => invokeMain('users:get-permissions', userId),
+
+  setUserPermissions: (input) => invokeMain('users:set-permissions', input),
+  createSystemUser: (input) => invokeMain('users:create', input),
+  updateSystemUser: (input) => invokeMain('users:update', input),
+  setUserActive: (userId, isActive) =>
+    invokeMain('users:set-active', userId, isActive),
+  resetUserPassword: (userId, password) =>
+    invokeMain('users:reset-password', userId, password),
+
+  getCategories: (input) => invokeMain('products:get-categories', input),
+  createCategory: (input) => invokeMain('products:create-category', input),
+  updateCategory: (input) => invokeMain('products:update-category', input),
+  toggleCategoryActive: (categoryId, isActive) =>
+    invokeMain('products:toggle-category', categoryId, isActive),
+  getProducts: (payload) => invokeMain('products:list', payload),
+  getProductsPage: (input) => invokeMain('products:list-page', input),
+  getProductVariants: (payload) => invokeMain('products:get-variants', payload),
+
+  getCatalogVariantSnapshots: (variantIds) =>
+    invokeMain('products:catalog-snapshots', variantIds),
+
+  onProductCatalogChanged: (callback) => {
+    if (typeof callback !== 'function') {
+      throw new TypeError('Catalog listener must be a function');
+    }
+
+    const listener = () => {
+      callback();
+    };
+
+    ipcRenderer.on('products:catalog-changed', listener);
+
+    return () => {
+      ipcRenderer.removeListener('products:catalog-changed', listener);
+    };
+  },
+
+  toggleVariantActive: (variantId, isActive) =>
+    invokeMain('products:toggle-variant-active', variantId, isActive),
+  createProduct: (input) => invokeMain('products:create', input),
+  updateProduct: (input) => invokeMain('products:update', input),
+  updateVariant: (input) => invokeMain('products:update-variant', input),
+  toggleProductActive: (productId, isActive) =>
+    invokeMain('products:toggle-active', productId, isActive),
+  addProductVariant: (input) => invokeMain('products:add-variant', input),
+  getSessionSettings: () => invokeMain('settings:get-session'),
+
+  saveSessionSettings: (input) => invokeMain('settings:save-session', input),
+  getBarcodePrintSettings: () => invokeMain('settings:get-barcode-print'),
   saveBarcodePrintSettings: (input) =>
-    ipcRenderer.invoke('settings:save-barcode-print', input),
-  getReceiptPrintSettings: () =>
-    ipcRenderer.invoke('settings:get-receipt-print'),
+    invokeMain('settings:save-barcode-print', input),
+  getReceiptPrintSettings: () => invokeMain('settings:get-receipt-print'),
   saveReceiptPrintSettings: (input) =>
-    ipcRenderer.invoke('settings:save-receipt-print', input),
+    invokeMain('settings:save-receipt-print', input),
 
-  searchSaleVariants: (query) =>
-    ipcRenderer.invoke('sales:search-variants', query),
+  searchSaleVariants: (query) => invokeMain('sales:search-variants', query),
   getVariantByBarcode: (barcode) =>
-    ipcRenderer.invoke('sales:get-variant-by-barcode', barcode),
-  getPromotions: () => ipcRenderer.invoke('promotions:list'),
+    invokeMain('sales:get-variant-by-barcode', barcode),
 
-  getPromotion: (promotionId) =>
-    ipcRenderer.invoke('promotions:get', promotionId),
+  getActiveSalespeople: () => invokeMain('salespeople:list-active'),
 
-  getActivePromotion: () => ipcRenderer.invoke('promotions:get-active'),
+  getSalespeople: () => invokeMain('salespeople:list'),
 
-  createPromotion: (input) => ipcRenderer.invoke('promotions:create', input),
+  createSalesperson: (input) => invokeMain('salespeople:create', input),
 
-  updatePromotion: (input) => ipcRenderer.invoke('promotions:update', input),
+  updateSalesperson: (input) => invokeMain('salespeople:update', input),
 
-  togglePromotion: (input) => ipcRenderer.invoke('promotions:toggle', input),
-  createSale: (input) => ipcRenderer.invoke('sales:create', input),
-  cancelSaleInvoice: (input) => ipcRenderer.invoke('sales:cancel', input),
-  getSaleReceipt: (saleId) => ipcRenderer.invoke('sales:get-receipt', saleId),
+  setSalespersonActive: (input) => invokeMain('salespeople:set-active', input),
+  getSalespeoplePerformance: (input) =>
+    invokeMain('salespeople:performance', input),
 
-  getSaleCurrentState: (saleId) =>
-    ipcRenderer.invoke('sales:current-state', saleId),
-  listSales: (input) => ipcRenderer.invoke('sales:list', input),
-  createSaleReturn: (input) => ipcRenderer.invoke('sales:return', input),
-  cancelSaleReturn: (input) => ipcRenderer.invoke('sales:cancel-return', input),
-  listSaleReturns: (input) => ipcRenderer.invoke('sales:list-returns', input),
-  getSaleReturnHistory: (saleId) =>
-    ipcRenderer.invoke('sales:return-history', saleId),
+  setSalespersonMonthlyTarget: (input) =>
+    invokeMain('salespeople:set-target', input),
+  getPromotions: () => invokeMain('promotions:list'),
 
-  getSaleExchangeState: (saleId) =>
-    ipcRenderer.invoke('sales:exchange-state', saleId),
+  getPromotion: (promotionId) => invokeMain('promotions:get', promotionId),
 
-  createSaleExchange: (input) => ipcRenderer.invoke('sales:exchange', input),
+  getActivePromotions: () => invokeMain('promotions:get-active'),
 
-  listSaleExchanges: (input) =>
-    ipcRenderer.invoke('sales:list-exchanges', input),
+  createPromotion: (input) => invokeMain('promotions:create', input),
 
-  cancelSaleExchange: (input) =>
-    ipcRenderer.invoke('sales:cancel-exchange', input),
-  getCustomers: () => ipcRenderer.invoke('customers:list'),
-  listCustomers: (input) => ipcRenderer.invoke('customers:list-page', input),
-  searchCustomers: (query) => ipcRenderer.invoke('customers:search', query),
-  getCustomerById: (id) => ipcRenderer.invoke('customers:get-by-id', id),
-  createCustomer: (input) => ipcRenderer.invoke('customers:create', input),
-  updateCustomer: (input) => ipcRenderer.invoke('customers:update', input),
-  deleteCustomer: (id, actorId) =>
-    ipcRenderer.invoke('customers:delete', id, actorId),
+  updatePromotion: (input) => invokeMain('promotions:update', input),
+
+  togglePromotion: (input) => invokeMain('promotions:toggle', input),
+  createSale: (input) => invokeMain('sales:create', input),
+  holdSale: (input) => invokeMain('sales:hold', input),
+
+  listHeldSales: () => invokeMain('sales:list-held'),
+
+  getHeldSale: (heldSaleId) => invokeMain('sales:get-held', heldSaleId),
+
+  deleteHeldSale: (input) => invokeMain('sales:delete-held', input),
+  updateSaleInvoice: (input) => invokeMain('sales:update', input),
+  cancelSaleInvoice: (input) => invokeMain('sales:cancel', input),
+  getSaleReceipt: (saleId) => invokeMain('sales:get-receipt', saleId),
+  getSalePrintHistory: (saleId) => invokeMain('sales:print-history', saleId),
+  getSaleAuditTrail: (saleId) => invokeMain('sales:audit-trail', saleId),
+  getSaleCurrentState: (saleId) => invokeMain('sales:current-state', saleId),
+  listSales: (input) => invokeMain('sales:list', input),
+  createSaleReturn: (input) => invokeMain('sales:return', input),
+  cancelSaleReturn: (input) => invokeMain('sales:cancel-return', input),
+  listSaleReturns: (input) => invokeMain('sales:list-returns', input),
+  getSaleReturnHistory: (saleId) => invokeMain('sales:return-history', saleId),
+
+  getSaleExchangeState: (saleId) => invokeMain('sales:exchange-state', saleId),
+
+  createSaleExchange: (input) => invokeMain('sales:exchange', input),
+
+  listSaleExchanges: (input) => invokeMain('sales:list-exchanges', input),
+
+  cancelSaleExchange: (input) => invokeMain('sales:cancel-exchange', input),
+  getCustomers: () => invokeMain('customers:list'),
+  listCustomers: (input) => invokeMain('customers:list-page', input),
+  searchCustomers: (query) => invokeMain('customers:search', query),
+  getCustomerById: (id) => invokeMain('customers:get-by-id', id),
+  createCustomer: (input) => invokeMain('customers:create', input),
+  updateCustomer: (input) => invokeMain('customers:update', input),
+  deleteCustomer: (id) => invokeMain('customers:delete', id),
   getCustomerHistory: (customerId) =>
-    ipcRenderer.invoke('customers:history', customerId),
-  adjustCustomerPoints: (input) =>
-    ipcRenderer.invoke('customers:adjust-points', input),
+    invokeMain('customers:history', customerId),
+  adjustCustomerPoints: (input) => invokeMain('customers:adjust-points', input),
   recordCustomerPayment: (input) =>
-    ipcRenderer.invoke('customers:record-payment', input),
+    invokeMain('customers:record-payment', input),
   cancelCustomerPayment: (input) =>
-    ipcRenderer.invoke('customers:cancel-payment', input),
+    invokeMain('customers:cancel-payment', input),
   updateCustomerPayment: (input) =>
-    ipcRenderer.invoke('customers:update-payment', input),
+    invokeMain('customers:update-payment', input),
   getCustomerStatement: (customerId) =>
-    ipcRenderer.invoke('customers:statement', customerId),
+    invokeMain('customers:statement', customerId),
 
-  getLoyaltySettings: () => ipcRenderer.invoke('settings:get-loyalty'),
-  saveLoyaltySettings: (input) =>
-    ipcRenderer.invoke('settings:save-loyalty', input),
+  getLoyaltySettings: () => invokeMain('settings:get-loyalty'),
+  saveLoyaltySettings: (input) => invokeMain('settings:save-loyalty', input),
 
-  backupDatabase: (input) =>
-    ipcRenderer.invoke('settings:backup-database', input),
-  restoreDatabase: (input) =>
-    ipcRenderer.invoke('settings:restore-database', input),
-  resetDatabase: (input) =>
-    ipcRenderer.invoke('settings:reset-database', input),
-  getAutoBackupInfo: () => ipcRenderer.invoke('settings:get-auto-backup-info'),
-  chooseAutoBackupDir: (input) =>
-    ipcRenderer.invoke('settings:choose-auto-backup-dir', input),
-  runAutoBackupNow: (input) =>
-    ipcRenderer.invoke('settings:run-auto-backup-now', input),
+  backupDatabase: () => invokeMain('settings:backup-database'),
 
-  getReportsSummary: (input) => ipcRenderer.invoke('reports:summary', input),
-  getCashierDashboardSummary: () =>
-    ipcRenderer.invoke('reports:cashier-dashboard'),
-  getInventoryList: (input) => ipcRenderer.invoke('inventory:list', input),
-  getInventoryPage: (input) => ipcRenderer.invoke('inventory:list-page', input),
-  adjustVariantStock: (input) =>
-    ipcRenderer.invoke('inventory:adjust-stock', input),
-  getStockMovements: (input) =>
-    ipcRenderer.invoke('inventory:movements', input),
+  backupSelectiveData: (sections) =>
+    invokeMain('settings:backup-selective', {
+      sections,
+    }),
 
-  getStockCountSessions: () => ipcRenderer.invoke('stock-count:list'),
-  getStockCountSession: (sessionId) =>
-    ipcRenderer.invoke('stock-count:get', sessionId),
-  createStockCountSession: (input) =>
-    ipcRenderer.invoke('stock-count:create', input),
-  updateStockCountItem: (input) =>
-    ipcRenderer.invoke('stock-count:update-item', input),
-  scanStockCountBarcode: (input) =>
-    ipcRenderer.invoke('stock-count:scan', input),
-  approveStockCountSession: (input) =>
-    ipcRenderer.invoke('stock-count:approve', input),
-  cancelStockCountSession: (input) =>
-    ipcRenderer.invoke('stock-count:cancel', input),
+  chooseSelectiveRestoreFile: () =>
+    invokeMain('settings:choose-selective-restore'),
 
-  getSuppliers: (search) => ipcRenderer.invoke('suppliers:list', search),
-  listSuppliers: (input) => ipcRenderer.invoke('suppliers:list-page', input),
-  getSupplierById: (id) => ipcRenderer.invoke('suppliers:get-by-id', id),
-  createSupplier: (input) => ipcRenderer.invoke('suppliers:create', input),
-  updateSupplier: (input) => ipcRenderer.invoke('suppliers:update', input),
-  deleteSupplier: (id, actorId) =>
-    ipcRenderer.invoke('suppliers:delete', id, actorId),
+  restoreSelectiveData: (sections) =>
+    invokeMain('settings:restore-selective', {
+      sections,
+    }),
 
-  createPurchaseInvoice: (input) =>
-    ipcRenderer.invoke('purchases:create', input),
-  listPurchaseInvoices: (input) => ipcRenderer.invoke('purchases:list', input),
+  resetKeepingSelectiveData: (sections) =>
+    invokeMain('settings:reset-keeping-selective', {
+      sections,
+    }),
+
+  restoreDatabase: () => invokeMain('settings:restore-database'),
+
+  resetDatabase: () => invokeMain('settings:reset-database'),
+
+  getAutoBackupInfo: () => invokeMain('settings:get-auto-backup-info'),
+
+  chooseAutoBackupDir: () => invokeMain('settings:choose-auto-backup-dir'),
+
+  runAutoBackupNow: () => invokeMain('settings:run-auto-backup-now'),
+
+  getReportsSummary: (input) => invokeMain('reports:summary', input),
+
+  getDailyProductSummary: (input) =>
+    invokeMain('reports:daily-products', input),
+
+  getAdminCashFlowAlerts: () => invokeMain('reports:admin-cash-flow-alerts'),
+  getAdminDashboardTodaySummary: (input) =>
+    invokeMain('reports:admin-dashboard-today', input),
+  getCashierDashboardSummary: () => invokeMain('reports:cashier-dashboard'),
+  getInventoryList: (input) => invokeMain('inventory:list', input),
+  exportInventoryExcel: () => invokeMain('inventory:export-excel'),
+  getInventoryPage: (input) => invokeMain('inventory:list-page', input),
+  getInventoryAnalytics: (input) => invokeMain('inventory:analytics', input),
+  adjustVariantStock: (input) => invokeMain('inventory:adjust-stock', input),
+  getStockMovements: (input) => invokeMain('inventory:movements', input),
+
+  getStockCountSessions: () => invokeMain('stock-count:list'),
+  getStockCountSession: (sessionId) => invokeMain('stock-count:get', sessionId),
+  createStockCountSession: (input) => invokeMain('stock-count:create', input),
+  updateStockCountItem: (input) => invokeMain('stock-count:update-item', input),
+  scanStockCountBarcode: (input) => invokeMain('stock-count:scan', input),
+  approveStockCountSession: (input) => invokeMain('stock-count:approve', input),
+  cancelStockCountSession: (input) => invokeMain('stock-count:cancel', input),
+
+  getSuppliers: (search) => invokeMain('suppliers:list', search),
+  listSuppliers: (input) => invokeMain('suppliers:list-page', input),
+  getSupplierById: (id) => invokeMain('suppliers:get-by-id', id),
+  createSupplier: (input) => invokeMain('suppliers:create', input),
+  createSupplierOpeningBalance: (input) =>
+    invokeMain('suppliers:create-opening-balance', input),
+  changeSupplierOpeningBalance: (input) =>
+    invokeMain('suppliers:change-opening-balance', input),
+  createSupplierAdvance: (input) =>
+    invokeMain('suppliers:create-advance', input),
+
+  cancelSupplierAdvance: (input) =>
+    invokeMain('suppliers:cancel-advance', input),
+  updateSupplierAdvance: (input) =>
+    invokeMain('suppliers:update-advance', input),
+  updateSupplier: (input) => invokeMain('suppliers:update', input),
+  deleteSupplier: (id) => invokeMain('suppliers:delete', id),
+
+  createPurchaseInvoice: (input) => invokeMain('purchases:create', input),
+  getPurchaseReorderSuggestions: (input) =>
+    invokeMain('purchases:reorder-suggestions', input),
+
+  listPurchaseOrders: (input) => invokeMain('purchases:orders:list', input),
+
+  getPurchaseOrder: (purchaseOrderId) =>
+    invokeMain('purchases:orders:get', purchaseOrderId),
+
+  createPurchaseOrder: (input) => invokeMain('purchases:orders:create', input),
+
+  updatePurchaseOrder: (input) => invokeMain('purchases:orders:update', input),
+
+  markPurchaseOrderOrdered: (input) =>
+    invokeMain('purchases:orders:mark-ordered', input),
+
+  cancelPurchaseOrder: (input) => invokeMain('purchases:orders:cancel', input),
+
+  receivePurchaseOrder: (input) =>
+    invokeMain('purchases:orders:receive', input),
+
+  updatePurchaseInvoice: (input) => invokeMain('purchases:update', input),
+
+  listPurchaseInvoices: (input) => invokeMain('purchases:list', input),
+
   getPurchaseInvoice: (purchaseId) =>
-    ipcRenderer.invoke('purchases:get-by-id', purchaseId),
-  cancelPurchaseInvoice: (input) =>
-    ipcRenderer.invoke('purchases:cancel', input),
+    invokeMain('purchases:get-by-id', purchaseId),
+
+  cancelPurchaseInvoice: (input) => invokeMain('purchases:cancel', input),
+
   createPurchaseReturn: (input) =>
-    ipcRenderer.invoke('purchases:returns:create', input),
-  listPurchaseReturns: (input) =>
-    ipcRenderer.invoke('purchases:returns:list', input),
+    invokeMain('purchases:returns:create', input),
+
+  updatePurchaseReturn: (input) =>
+    invokeMain('purchases:returns:update', input),
+
+  cancelPurchaseReturn: (input) =>
+    invokeMain('purchases:returns:cancel', input),
+
+  listPurchaseReturns: (input) => invokeMain('purchases:returns:list', input),
+
   getPurchaseReturn: (returnId) =>
-    ipcRenderer.invoke('purchases:returns:get-by-id', returnId),
+    invokeMain('purchases:returns:get-by-id', returnId),
+
   recordSupplierPayment: (input) =>
-    ipcRenderer.invoke('suppliers:record-payment', input),
+    invokeMain('suppliers:record-payment', input),
   cancelSupplierPayment: (input) =>
-    ipcRenderer.invoke('suppliers:cancel-payment', input),
+    invokeMain('suppliers:cancel-payment', input),
   updateSupplierPayment: (input) =>
-    ipcRenderer.invoke('suppliers:update-payment', input),
+    invokeMain('suppliers:update-payment', input),
   getSupplierStatement: (supplierId) =>
-    ipcRenderer.invoke('suppliers:statement', supplierId),
+    invokeMain('suppliers:statement', supplierId),
 
-  getCashSummary: (input) => ipcRenderer.invoke('cash:summary', input),
+  getCashSummary: (input) => invokeMain('cash:summary', input),
   getCashShiftDaySummary: (input) =>
-    ipcRenderer.invoke('cash-shifts:day-summary', input),
-  getCashShifts: (input) => ipcRenderer.invoke('cash-shifts:list', input),
-
-  getCashShiftDetails: (shiftId) =>
-    ipcRenderer.invoke('cash-shifts:details', shiftId),
+    invokeMain('cash-shifts:day-summary', input),
+  getCashShifts: (input) => invokeMain('cash-shifts:list', input),
+  getCashShiftUsers: () => invokeMain('cash-shifts:users'),
+  getCashShiftDetails: (shiftId) => invokeMain('cash-shifts:details', shiftId),
   listCashShiftVariances: (input) =>
-    ipcRenderer.invoke('cash-shifts:list-variances', input),
-
+    invokeMain('cash-shifts:list-variances', input),
+  checkCashShiftClock: () => invokeMain('cash-shifts:clock-check'),
   resolveCashShiftVariance: (input) =>
-    ipcRenderer.invoke('cash-shifts:resolve-variance', input),
-  getCashMovements: (input) => ipcRenderer.invoke('cash:list', input),
-  createCashMovement: (input) =>
-    ipcRenderer.invoke('cash:create-movement', input),
-  updateCashMovement: (input) =>
-    ipcRenderer.invoke('cash:update-movement', input),
-  cancelCashMovement: (input) =>
-    ipcRenderer.invoke('cash:cancel-movement', input),
-  createCashTransfer: (input) => ipcRenderer.invoke('cash:transfer', input),
-  getCashShiftOpeningPreview: () =>
-    ipcRenderer.invoke('cash-shifts:opening-preview'),
-  getOpenCashShift: () => ipcRenderer.invoke('cash-shifts:get-open'),
+    invokeMain('cash-shifts:resolve-variance', input),
+  getCashMovements: (input) => invokeMain('cash:list', input),
+  createCashMovement: (input) => invokeMain('cash:create-movement', input),
+  updateCashMovement: (input) => invokeMain('cash:update-movement', input),
+  cancelCashMovement: (input) => invokeMain('cash:cancel-movement', input),
+  createCashTransfer: (input) => invokeMain('cash:transfer', input),
+  getCashShiftOpeningPreview: () => invokeMain('cash-shifts:opening-preview'),
+  getOpenCashShift: () => invokeMain('cash-shifts:get-open'),
 
-  openCashShift: (input) => ipcRenderer.invoke('cash-shifts:open', input),
+  openCashShift: (input) => invokeMain('cash-shifts:open', input),
 
   getCashShiftExpectedBalance: (shiftId) =>
-    ipcRenderer.invoke('cash-shifts:preview', shiftId),
+    invokeMain('cash-shifts:preview', shiftId),
 
-  closeCashShift: (input) => ipcRenderer.invoke('cash-shifts:close', input),
+  closeCashShift: (input) => invokeMain('cash-shifts:close', input),
+  forceCloseCashShift: (input) => invokeMain('cash-shifts:force-close', input),
+  createExpense: (input) => invokeMain('expenses:create', input),
+  updateExpense: (input) => invokeMain('expenses:update', input),
+  cancelExpense: (input) => invokeMain('expenses:cancel', input),
+  getExpenses: (input) => invokeMain('expenses:list', input),
+  getExpensesPage: (input) => invokeMain('expenses:list-page', input),
+  getExpenseUpdateHistory: (expenseId) =>
+    invokeMain('expenses:update-history', expenseId),
+  getActivityLogs: (input) => invokeMain('activity:list', input),
 
-  createExpense: (input) => ipcRenderer.invoke('expenses:create', input),
-  updateExpense: (input) => ipcRenderer.invoke('expenses:update', input),
-  cancelExpense: (input) => ipcRenderer.invoke('expenses:cancel', input),
-  getExpenses: (input) => ipcRenderer.invoke('expenses:list', input),
-  getExpensesPage: (input) => ipcRenderer.invoke('expenses:list-page', input),
+  getLicenseStatus: () => invokeMain('settings:get-license-status'),
+  activateApp: (code) => invokeMain('settings:activate-app', code),
+  deactivateApp: () => invokeMain('settings:deactivate-app'),
 
-  getActivityLogs: (input) => ipcRenderer.invoke('activity:list', input),
+  saveAppLogoUrl: (url) => invokeMain('settings:save-app-logo-url', url),
 
-  getLicenseStatus: () => ipcRenderer.invoke('settings:get-license-status'),
-  activateApp: (code) => ipcRenderer.invoke('settings:activate-app', code),
-  deactivateApp: () => ipcRenderer.invoke('settings:deactivate-app'),
-  saveAppLogoUrl: (url, input) =>
-    ipcRenderer.invoke('settings:save-app-logo-url', url, input),
-  chooseAppLogo: (input) =>
-    ipcRenderer.invoke('settings:choose-app-logo', input),
-  saveAppName: (name, input) =>
-    ipcRenderer.invoke('settings:save-app-name', name, input),
-  saveStoreContactInfo: (phone, address, input) =>
-    ipcRenderer.invoke(
-      'settings:save-store-contact-info',
-      phone,
-      address,
-      input,
-    ),
+  chooseAppLogo: () => invokeMain('settings:choose-app-logo'),
+
+  saveAppName: (name) => invokeMain('settings:save-app-name', name),
+
+  saveStoreContactInfo: (phone, address) =>
+    invokeMain('settings:save-store-contact-info', phone, address),
+
   saveStoreQrSettings: (input) =>
-    ipcRenderer.invoke('settings:save-store-qr-settings', input),
-  saveAppTheme: (theme, input) =>
-    ipcRenderer.invoke('settings:save-app-theme', theme, input),
+    invokeMain('settings:save-store-qr-settings', input),
 
-  getLiabilities: (input) => ipcRenderer.invoke('liabilities:list', input),
+  saveAppTheme: (theme) => invokeMain('settings:save-app-theme', theme),
 
-  getLiabilitiesPage: (input) =>
-    ipcRenderer.invoke('liabilities:list-page', input),
-  createLiability: (input) => ipcRenderer.invoke('liabilities:create', input),
-  updateLiability: (input) => ipcRenderer.invoke('liabilities:update', input),
+  getLiabilities: (input) => invokeMain('liabilities:list', input),
+
+  getLiabilitiesPage: (input) => invokeMain('liabilities:list-page', input),
+  createLiability: (input) => invokeMain('liabilities:create', input),
+  updateLiability: (input) => invokeMain('liabilities:update', input),
   recordLiabilityPayment: (input) =>
-    ipcRenderer.invoke('liabilities:record-payment', input),
+    invokeMain('liabilities:record-payment', input),
   updateLiabilityPayment: (input) =>
-    ipcRenderer.invoke('liabilities:update-payment', input),
+    invokeMain('liabilities:update-payment', input),
   getLiabilityStatement: (liabilityId) =>
-    ipcRenderer.invoke('liabilities:statement', liabilityId),
-  cancelLiability: (input) => ipcRenderer.invoke('liabilities:cancel', input),
+    invokeMain('liabilities:statement', liabilityId),
+  cancelLiability: (input) => invokeMain('liabilities:cancel', input),
   cancelLiabilityPayment: (input) =>
-    ipcRenderer.invoke('liabilities:cancel-payment', input),
-  getLiabilitiesSummary: (input) =>
-    ipcRenderer.invoke('liabilities:summary', input),
+    invokeMain('liabilities:cancel-payment', input),
+  getLiabilitiesSummary: (input) => invokeMain('liabilities:summary', input),
 
-  savePdfFromHtml: (input) => ipcRenderer.invoke('print:save-pdf', input),
-  printHtmlSilent: (input) => ipcRenderer.invoke('print:silent-html', input),
+  savePdfFromHtml: (input) => invokeMain('print:save-pdf', input),
+  saveReportPdfFromHtml: (input) => invokeMain('print:save-report-pdf', input),
 
-  getCashDrawerSettings: () => ipcRenderer.invoke('cash-drawer:get-settings'),
+  saveReportCsvText: (input) => invokeMain('print:save-report-csv', input),
+  getReceiptPrintCounts: (input) => invokeMain('print:receipt-counts', input),
+  getReceiptPrintHistory: (input) => invokeMain('print:receipt-history', input),
+  getReceiptPrintOptions: (input) => invokeMain('print:receipt-options', input),
+  printReceiptCopies: (input) => invokeMain('print:receipt-copies', input),
+  printHtmlSilent: (input) => invokeMain('print:silent-html', input),
+
+  printHtmlWithDialog: (input) => invokeMain('print:dialog-html', input),
+
+  getCashDrawerSettings: () => invokeMain('cash-drawer:get-settings'),
   saveCashDrawerSettings: (input) =>
-    ipcRenderer.invoke('cash-drawer:save-settings', input),
-  getCashDrawerPrinters: () => ipcRenderer.invoke('cash-drawer:list-printers'),
-  openCashDrawer: (input) => ipcRenderer.invoke('cash-drawer:open', input),
-})
+    invokeMain('cash-drawer:save-settings', input),
+  getCashDrawerPrinters: () => invokeMain('cash-drawer:list-printers'),
+
+  getCashDrawerNoSaleEvents: (input) =>
+    invokeMain('cash-drawer:list-no-sale-events', input),
+
+  openCashDrawer: (input) => invokeMain('cash-drawer:open', input),
+});

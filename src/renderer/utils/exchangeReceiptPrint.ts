@@ -1,3 +1,4 @@
+import { thermalReceiptLayoutCss } from './thermal-receipt-layout';
 import {
   DEFAULT_RECEIPT_PRINT_SETTINGS,
   ENGINEER_FOOTER,
@@ -7,12 +8,15 @@ import {
   loadReceiptPrintSettings,
   loadReceiptStoreInfo,
   money,
-  openReceiptPrintWindow,
   type ReceiptPrintSettings,
   type StoreReceiptInfo,
-} from './receiptPrint'
+} from './receiptPrint';
 
-import { getPaymentMethodLabel } from './payment-method'
+import { getPaymentMethodShortLabel } from './payment-method';
+import {
+  printTrackedReceipt,
+  trackedReceiptPaperWidth,
+} from './tracked-receipt-dialog';
 
 export function buildSaleExchangeReceiptHtml(
   exchange: any,
@@ -20,25 +24,25 @@ export function buildSaleExchangeReceiptHtml(
   qrDataUrl = '',
   printSettings: ReceiptPrintSettings = DEFAULT_RECEIPT_PRINT_SETTINGS,
 ) {
-  const code = exchange.code || `EXC-${String(exchange.id).padStart(5, '0')}`
+  const code = exchange.code || `EXC-${String(exchange.id).padStart(5, '0')}`;
 
-  const storeName = String(storeInfo.app_name || 'ERP Store').trim()
+  const storeName = String(storeInfo.app_name || 'ERP Store').trim();
 
-  const storePhone = String(storeInfo.store_phone || '').trim()
+  const storePhone = String(storeInfo.store_phone || '').trim();
 
-  const storeAddress = String(storeInfo.store_address || '').trim()
+  const storeAddress = String(storeInfo.store_address || '').trim();
 
-  const logo = String(storeInfo.app_logo_url || '').trim()
+  const logo = String(storeInfo.app_logo_url || '').trim();
 
   const rows = (Array.isArray(exchange.items) ? exchange.items : [])
     .map((item: any) => {
       const oldDetails = [item.old_size, item.old_color]
         .filter(Boolean)
-        .join(' / ')
+        .join(' / ');
 
       const newDetails = [item.new_size, item.new_color]
         .filter(Boolean)
-        .join(' / ')
+        .join(' / ');
 
       return `
             <tr>
@@ -49,10 +53,29 @@ export function buildSaleExchangeReceiptHtml(
 
                 ${oldDetails ? `<small>${escapeHtml(oldDetails)}</small>` : ''}
 
-                <div>
-                  ${money(item.old_unit_price)}
-                  ج.م
-                </div>
+                ${
+                  Number(item.old_list_unit_price ?? item.old_unit_price) >
+                  Number(item.old_unit_price)
+                    ? `
+                      <div style="font-size: 0.75rem;color:#666;">
+                        قبل
+                        <span style="text-decoration:line-through;font-weight:700;">
+                          ${money(item.old_list_unit_price)}
+                        </span>
+                      </div>
+
+                      <div style="font-weight:900;">
+                        ${money(item.old_unit_price)}
+                        ج.م
+                      </div>
+                    `
+                    : `
+                      <div>
+                        ${money(item.old_unit_price)}
+                        ج.م
+                      </div>
+                    `
+                }
               </td>
 
               <td class="arrow">
@@ -66,19 +89,38 @@ export function buildSaleExchangeReceiptHtml(
 
                 ${newDetails ? `<small>${escapeHtml(newDetails)}</small>` : ''}
 
-                <div>
-                  ${money(item.new_unit_price)}
-                  ج.م
-                </div>
+                ${
+                  Number(item.new_list_unit_price ?? item.new_unit_price) >
+                  Number(item.new_unit_price)
+                    ? `
+                      <div style="font-size: 0.75rem;color:#666;">
+                        قبل
+                        <span style="text-decoration:line-through;font-weight:700;">
+                          ${money(item.new_list_unit_price)}
+                        </span>
+                      </div>
+
+                      <div style="font-weight:900;">
+                        ${money(item.new_unit_price)}
+                        ج.م
+                      </div>
+                    `
+                    : `
+                      <div>
+                        ${money(item.new_unit_price)}
+                        ج.م
+                      </div>
+                    `
+                }
               </td>
             </tr>
-          `
+          `;
     })
-    .join('')
+    .join('');
 
-  const difference = Number(exchange.difference_amount || 0)
+  const difference = Number(exchange.difference_amount || 0);
 
-  const statusText = exchange.cancelled_at ? 'ملغي' : 'فعال'
+  const statusText = exchange.cancelled_at ? 'ملغي' : 'فعال';
 
   return `
     <!doctype html>
@@ -94,6 +136,7 @@ export function buildSaleExchangeReceiptHtml(
         </title>
 
         <style>
+html { font-size: ${printSettings.receipt_font_size_px}px; }
           * {
             box-sizing: border-box;
           }
@@ -112,7 +155,8 @@ export function buildSaleExchangeReceiptHtml(
           }
 
           .receipt {
-            width: 280px;
+            width: ${printSettings.receipt_width_px}px;
+            max-width: 100%;
             margin: 0 auto;
           }
 
@@ -133,13 +177,13 @@ export function buildSaleExchangeReceiptHtml(
           }
 
           .store-name {
-            font-size: 18px;
+            font-size: 1.5rem;
             font-weight: 900;
           }
 
           .contact {
             margin-top: 4px;
-            font-size: 9px;
+            font-size: 0.75rem;
           }
 
           .title {
@@ -151,7 +195,7 @@ export function buildSaleExchangeReceiptHtml(
 
           .title strong {
             display: block;
-            font-size: 17px;
+            font-size: 1.4167rem;
           }
 
           .code {
@@ -163,7 +207,7 @@ export function buildSaleExchangeReceiptHtml(
             display: grid;
             gap: 4px;
             margin: 8px 0;
-            font-size: 10px;
+            font-size: 0.8333rem;
           }
 
           .meta-row,
@@ -187,7 +231,7 @@ export function buildSaleExchangeReceiptHtml(
               1px dotted #aaa;
             padding: 6px 3px;
             vertical-align: top;
-            font-size: 9.5px;
+            font-size: 0.7917rem;
           }
 
           th {
@@ -204,7 +248,7 @@ export function buildSaleExchangeReceiptHtml(
             width: 24px;
             text-align: center;
             vertical-align: middle;
-            font-size: 16px;
+            font-size: 1.3333rem;
             font-weight: 900;
           }
 
@@ -218,7 +262,7 @@ export function buildSaleExchangeReceiptHtml(
           }
 
           .difference {
-            font-size: 13px;
+            font-size: 1.0833rem;
             font-weight: 900;
             border-top:
               1px dashed #999;
@@ -238,7 +282,7 @@ export function buildSaleExchangeReceiptHtml(
 
           .reason {
             margin-top: 8px;
-            font-size: 9px;
+            font-size: 0.75rem;
           }
 
           .qr {
@@ -254,9 +298,118 @@ export function buildSaleExchangeReceiptHtml(
             border-top:
               1px dashed #aaa;
             text-align: center;
-            font-size: 8px;
+            font-size: 0.6667rem;
           }
-        </style>
+        
+          .store-name,
+          .contact,
+          .meta-row > *,
+          .summary-row > * {
+            min-width: 0;
+            overflow-wrap: anywhere;
+          }
+
+          table {
+            table-layout: fixed;
+          }
+
+          td,
+          th {
+            overflow-wrap: anywhere;
+          }
+
+          .footer {
+            overflow-wrap: anywhere;
+          }
+
+          @media print {
+            body {
+              margin: 0;
+              padding:
+                ${printSettings.receipt_padding_top_px}px
+                ${printSettings.receipt_padding_right_px}px
+                ${printSettings.receipt_padding_bottom_px}px
+                ${printSettings.receipt_padding_left_px}px;
+            }
+
+            .receipt {
+              width: ${printSettings.receipt_width_px}px;
+              max-width: 100%;
+              margin: 0 auto;
+            }
+
+            tr,
+            .summary {
+              break-inside: avoid;
+            }
+          }
+
+        
+          
+          /* UNIFIED_CENTERED_STORE_HEADER_V1 */
+
+          .store {
+            text-align: center;
+            padding: 3px 0 4px;
+          }
+
+          .store-main-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            direction: ltr;
+            width: 100%;
+            min-width: 0;
+            gap: 7px;
+          }
+
+          .store .logo {
+            width: 48px;
+            height: 48px;
+            flex-shrink: 0;
+            margin: 0;
+            display: block;
+            object-fit: cover;
+            border-radius: 50%;
+          }
+
+          .store .store-name {
+            font-size: 1.6em;
+            font-weight: 900;
+            line-height: 1.3;
+            min-width: 0;
+            max-width: 100%;
+            text-align: center;
+            overflow-wrap: anywhere;
+          }
+
+          .store .contact {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            direction: rtl;
+            text-align: center;
+            gap: 2px;
+            margin-top: 3px;
+            font-size: 1rem;
+            line-height: 1.4;
+            font-weight: 700;
+          }
+
+          .store .contact span {
+            min-width: 0;
+            overflow-wrap: anywhere;
+          }
+
+          .store .contact .phone {
+            direction: ltr;
+          }
+
+          .store .contact .address {
+            direction: rtl;
+          }
+
+        ${thermalReceiptLayoutCss(printSettings)}
+</style>
 
       </head>
 
@@ -266,29 +419,41 @@ export function buildSaleExchangeReceiptHtml(
 
           <div class="store">
 
-            ${
-              logo
-                ? `
-                  <img
-                    class="logo"
-                    src="${escapeHtml(logo)}"
-                    alt=""
-                  />
-                `
-                : ''
-            }
+            <div class="store-main-row">
 
-            <div class="store-name">
-              ${escapeHtml(storeName)}
+              ${
+                logo
+                  ? `
+                    <img
+                      class="logo"
+                      src="${escapeHtml(logo)}"
+                      alt="Logo"
+                    />
+                  `
+                  : ''
+              }
+
+              <div class="store-name">
+                ${escapeHtml(storeName)}
+              </div>
+
             </div>
 
             ${
               storePhone || storeAddress
                 ? `
                   <div class="contact">
-                    ${escapeHtml(
-                      [storePhone, storeAddress].filter(Boolean).join(' — '),
-                    )}
+                    ${
+                      storePhone
+                        ? `<span class="phone">${escapeHtml(storePhone)}</span>`
+                        : ''
+                    }
+
+                    ${
+                      storeAddress
+                        ? `<span class="address">${escapeHtml(storeAddress)}</span>`
+                        : ''
+                    }
                   </div>
                 `
                 : ''
@@ -395,6 +560,39 @@ export function buildSaleExchangeReceiptHtml(
               </strong>
             </div>
 
+            ${
+              Number(exchange.old_product_discount_value || 0) > 0 ||
+              Number(exchange.new_product_discount_value || 0) > 0
+                ? `
+                  <div class="summary-row">
+                    <span>
+                      خصم المنتج
+                    </span>
+
+                    <strong>
+                      ${money(exchange.old_product_discount_value || 0)}
+                      →
+                      ${money(exchange.new_product_discount_value || 0)}
+                      ج.م
+                    </strong>
+                  </div>
+                `
+                : ''
+            }
+
+            ${
+              Number(exchange.exchange_discount_value || 0) > 0
+                ? `
+                  <div class="summary-row">
+                    <span>خصم الاستبدال</span>
+                    <strong>
+                      ${money(exchange.exchange_discount_value)} ج.م
+                    </strong>
+                  </div>
+                `
+                : ''
+            }
+
             <div class="summary-row difference">
               <span>
                 فرق الاستبدال
@@ -490,7 +688,9 @@ export function buildSaleExchangeReceiptHtml(
               </span>
 
               <strong>
-                ${escapeHtml(getPaymentMethodLabel(exchange.payment_method))}
+                ${escapeHtml(
+                  getPaymentMethodShortLabel(exchange.payment_method),
+                )}
               </strong>
             </div>
 
@@ -546,59 +746,45 @@ export function buildSaleExchangeReceiptHtml(
       </body>
 
     </html>
-  `
+  `;
 }
 
 export async function printSaleExchangeReceiptHtml(options: {
-  exchange: any
-
-  onBlocked?: () => void
-
-  onError?: (message: string) => void
+  exchange: any;
+  onBlocked?: () => void;
+  onError?: (message: string) => void;
 }) {
-  const storeInfo = await loadReceiptStoreInfo()
-
-  const printSettings = await loadReceiptPrintSettings()
-
-  const qrDataUrl = await buildReceiptQrDataUrl(storeInfo)
-
-  const html = buildSaleExchangeReceiptHtml(
-    options.exchange,
-
-    storeInfo,
-
-    qrDataUrl,
-
-    printSettings,
-  )
-
-  if (printSettings.receipt_silent_print) {
-    try {
-      const result = await window.api.printHtmlSilent({
-        html,
-      })
-
-      if (!result?.ok) {
-        options.onError?.(result?.message || 'فشل طباعة إيصال الاستبدال')
-
-        return false
-      }
-
-      return true
-    } catch (error) {
-      options.onError?.(
-        error instanceof Error ? error.message : 'فشل طباعة إيصال الاستبدال',
-      )
-
-      return false
+  try {
+    const storeInfo = await loadReceiptStoreInfo();
+    const printSettings = await loadReceiptPrintSettings();
+    const qrDataUrl = await buildReceiptQrDataUrl(storeInfo);
+    const html = buildSaleExchangeReceiptHtml(
+      options.exchange,
+      storeInfo,
+      qrDataUrl,
+      printSettings,
+    );
+    const result = await printTrackedReceipt({
+      kind: 'exchange',
+      id: Number(options.exchange.id),
+      html,
+      silent: printSettings.receipt_silent_print,
+      source: 'history',
+      paperWidth: trackedReceiptPaperWidth(printSettings),
+    });
+    if (result.canceled) return true;
+    if (!result.ok) {
+      if (options.onError)
+        options.onError(result.message || 'تعذر طباعة إيصال الاستبدال');
+      else options.onBlocked?.();
     }
+    return result.ok;
+  } catch (error) {
+    if (options.onError)
+      options.onError(
+        error instanceof Error ? error.message : 'تعذر طباعة إيصال الاستبدال',
+      );
+    else options.onBlocked?.();
+    return false;
   }
-
-  const opened = openReceiptPrintWindow(html)
-
-  if (!opened) {
-    options.onBlocked?.()
-  }
-
-  return opened
 }

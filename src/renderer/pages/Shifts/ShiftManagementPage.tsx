@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react';
 
 import {
   canResolveCashShiftVariance,
@@ -6,139 +6,163 @@ import {
   getCashShiftVarianceResolutionLabel,
   getCashShiftVarianceStageLabel,
   getCashShiftVarianceStatusLabel,
-} from '../../utils/cash-shifts'
-import ShiftHistorySection from './ShiftHistorySection'
-
-import PaginationBar, { SYSTEM_PAGE_SIZE } from '../../components/PaginationBar'
+} from '../../utils/cash-shifts';
+import ShiftHistorySection from './ShiftHistorySection';
+import CashDrawerHistorySection from './CashDrawerHistorySection';
+import { useAuthStore } from '../../store/auth.store';
+import PaginationBar, {
+  SYSTEM_PAGE_SIZE,
+} from '../../components/PaginationBar';
+import { formatMoney } from '../../../shared/money';
 
 type CashShift = {
-  id: number
+  id: number;
 
-  status: 'open' | 'closed'
+  status: 'open' | 'closed';
 
-  opened_by: number
-  opened_by_name?: string | null
+  opened_by: number;
+  opened_by_name?: string | null;
 
-  opened_at: string
+  opened_at: string;
+  business_date: string;
+  opening_counted_amount: number;
+  opening_difference: number;
 
-  opening_counted_amount: number
-  opening_difference: number
+  expected_closing_amount?: number | null;
+  closing_counted_amount?: number | null;
+  closing_difference?: number | null;
 
-  expected_closing_amount?: number | null
-  closing_counted_amount?: number | null
-  closing_difference?: number | null
+  left_for_next_shift?: number | null;
+  safe_transfer_amount?: number | null;
 
-  left_for_next_shift?: number | null
-  safe_transfer_amount?: number | null
-
-  closed_by?: number | null
-  closed_by_name?: string | null
-  closed_at?: string | null
-}
+  closed_by?: number | null;
+  closed_by_name?: string | null;
+  closed_at?: string | null;
+};
 
 type CashShiftVariance = {
-  id: number
+  id: number;
 
-  shift_id: number
+  shift_id: number;
 
-  stage: 'opening' | 'closing'
+  stage: 'opening' | 'closing';
 
-  kind: 'shortage' | 'surplus'
+  kind: 'shortage' | 'surplus';
 
-  amount: number
+  amount: number;
 
-  status: 'pending' | 'resolved'
+  status: 'pending' | 'resolved';
 
-  resolution_type: 'approved' | 'explained' | 'other' | null
+  resolution_type:
+    'approved' | 'rejected' | 'corrected' | 'explained' | 'other' | null;
 
-  resolution_notes: string | null
+  resolution_notes: string | null;
 
-  resolved_by: number | null
+  resolved_by: number | null;
 
-  resolved_by_name?: string | null
+  resolved_by_name?: string | null;
 
-  resolved_at: string | null
+  resolved_at: string | null;
 
-  created_at: string
+  created_at: string;
 
-  shift_status: 'open' | 'closed'
+  shift_status: 'open' | 'closed';
 
-  opened_by: number
+  opened_by: number;
 
-  opened_by_name?: string | null
+  opened_by_name?: string | null;
 
-  shift_opened_at: string
+  shift_opened_at: string;
 
-  shift_closed_at: string | null
-}
+  shift_closed_at: string | null;
+};
 
-type VarianceStatusFilter = 'all' | 'pending' | 'resolved'
+type VarianceStatusFilter = 'all' | 'pending' | 'resolved';
 
-type ResolutionType = 'approved' | 'explained' | 'other'
+type ResolutionType =
+  'approved' | 'rejected' | 'corrected' | 'explained' | 'other';
+
+const VARIANCE_REVERSAL_ACCOUNT_OPTIONS = [
+  { value: 'store_safe', label: 'الخزنة الآمنة' },
+  { value: 'owner_cash', label: 'كاش مع المالك' },
+  { value: 'owner_bank', label: 'حساب بنك / فيزا المالك' },
+  { value: 'owner_vodafone', label: 'فودافون كاش المالك' },
+  { value: 'fawry_machine', label: 'ماكينة فوري' },
+];
 
 type ShiftUserOption = {
-  id: number
-  name: string
-  role: string
-}
+  id: number;
+  name: string;
+  role: string;
+};
 
 export default function ShiftManagementPage() {
-  const [openShift, setOpenShift] = useState<CashShift | null>(null)
+  const currentUser = useAuthStore((s) => s.user);
 
-  const [variances, setVariances] = useState<CashShiftVariance[]>([])
+  const isAdmin = currentUser?.role === 'admin';
+  const [openShift, setOpenShift] = useState<CashShift | null>(null);
 
-  const [shiftUsers, setShiftUsers] = useState<ShiftUserOption[]>([])
+  const [variances, setVariances] = useState<CashShiftVariance[]>([]);
 
-  const [variancePage, setVariancePage] = useState(1)
+  const [shiftUsers, setShiftUsers] = useState<ShiftUserOption[]>([]);
 
-  const [varianceUserId, setVarianceUserId] = useState('')
+  const [variancePage, setVariancePage] = useState(1);
 
-  const [varianceDateFrom, setVarianceDateFrom] = useState('')
+  const [varianceUserId, setVarianceUserId] = useState('');
 
-  const [varianceDateTo, setVarianceDateTo] = useState('')
+  const [varianceDateFrom, setVarianceDateFrom] = useState('');
+
+  const [varianceDateTo, setVarianceDateTo] = useState('');
 
   const [statusFilter, setStatusFilter] =
-    useState<VarianceStatusFilter>('pending')
+    useState<VarianceStatusFilter>('pending');
 
-  const [pendingCount, setPendingCount] = useState(0)
+  const [pendingCount, setPendingCount] = useState(0);
 
-  const [total, setTotal] = useState(0)
+  const [total, setTotal] = useState(0);
 
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(false);
 
   const [message, setMessage] = useState<{
-    type: 'success' | 'error'
-    text: string
-  } | null>(null)
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const [resolveTarget, setResolveTarget] = useState<CashShiftVariance | null>(
     null,
-  )
+  );
 
   const [resolutionType, setResolutionType] =
-    useState<ResolutionType>('explained')
+    useState<ResolutionType>('explained');
 
-  const [resolutionNotes, setResolutionNotes] = useState('')
+  const [resolutionNotes, setResolutionNotes] = useState('');
+  const [reversalAccount, setReversalAccount] = useState('store_safe');
+  const [correctedOpeningAmount, setCorrectedOpeningAmount] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
 
-  const [adminPassword, setAdminPassword] = useState('')
+  const [resolving, setResolving] = useState(false);
 
-  const [resolving, setResolving] = useState(false)
+  function showMessage(
+    type: 'success' | 'error',
 
-  function showMessage(type: 'success' | 'error', text: string) {
+    text: string,
+
+    duration = 2200,
+  ) {
     setMessage({
       type,
       text,
-    })
+    });
 
     window.setTimeout(() => {
-      setMessage(null)
-    }, 2200)
+      setMessage(null);
+    }, duration);
   }
 
   async function loadData(filter = statusFilter, page = variancePage) {
-    setLoading(true)
+    setLoading(true);
 
-    const safePage = Math.max(1, Number(page || 1))
+    const safePage = Math.max(1, Number(page || 1));
 
     try {
       const [currentShift, varianceResult] = await Promise.all([
@@ -157,108 +181,149 @@ export default function ShiftManagementPage() {
 
           offset: (safePage - 1) * SYSTEM_PAGE_SIZE,
         }),
-      ])
+      ]);
 
-      setOpenShift(currentShift || null)
+      setOpenShift(currentShift || null);
 
       setVariances(
         Array.isArray(varianceResult?.rows) ? varianceResult.rows : [],
-      )
+      );
 
-      setTotal(Number(varianceResult?.total || 0))
+      setTotal(Number(varianceResult?.total || 0));
 
-      setPendingCount(Number(varianceResult?.pending_count || 0))
+      setPendingCount(Number(varianceResult?.pending_count || 0));
 
-      setVariancePage(safePage)
+      setVariancePage(safePage);
     } catch (error) {
-      console.error(error)
+      console.error(error);
 
       showMessage(
         'error',
         error instanceof Error
           ? error.message
           : 'تعذر تحميل بيانات إدارة الشفتات',
-      )
+      );
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
   async function loadShiftUsers() {
     try {
-      const result = await window.api.getUsers({
-        search: '',
-      })
+      const users = await window.api.getCashShiftUsers();
 
-      if (!result?.success) {
-        return
-      }
-
-      setShiftUsers(
-        Array.isArray(result.users)
-          ? result.users.map((user: any) => ({
-              id: Number(user.id),
-              name: String(user.name || ''),
-              role: String(user.role || ''),
-            }))
-          : [],
-      )
+      setShiftUsers(Array.isArray(users) ? users : []);
     } catch (error) {
-      console.error('Failed to load shift users:', error)
+      console.error('Failed to load shift users:', error);
+
+      setShiftUsers([]);
     }
   }
 
   useEffect(() => {
-    void loadShiftUsers()
-    void loadData('pending', 1)
-  }, [])
+    void loadShiftUsers();
+  }, []);
 
-  function openVarianceReview(variance: CashShiftVariance) {
-    if (!canResolveCashShiftVariance(variance)) {
-      return
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setVariancePage(1);
+      void loadData(statusFilter, 1);
+    }, 150);
+
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [statusFilter, varianceUserId, varianceDateFrom, varianceDateTo]);
+
+  useEffect(() => {
+    function handleCashShiftChanged() {
+      void loadData(statusFilter, variancePage);
     }
 
-    setResolveTarget(variance)
+    window.addEventListener('cash-shift-changed', handleCashShiftChanged);
 
-    setResolutionType('explained')
+    return () => {
+      window.removeEventListener('cash-shift-changed', handleCashShiftChanged);
+    };
+  }, [
+    statusFilter,
+    variancePage,
+    varianceUserId,
+    varianceDateFrom,
+    varianceDateTo,
+  ]);
 
-    setResolutionNotes('')
+  function openVarianceReview(variance: CashShiftVariance) {
+    if (!isAdmin) {
+      return;
+    }
 
-    setAdminPassword('')
+    if (!canResolveCashShiftVariance(variance)) {
+      return;
+    }
+
+    setResolveTarget(variance);
+
+    setResolutionType(variance.stage === 'opening' ? 'explained' : 'approved');
+
+    setCorrectedOpeningAmount(
+      variance.stage === 'opening' && openShift?.id === variance.shift_id
+        ? String(openShift.opening_counted_amount ?? '')
+        : '',
+    );
+
+    setReversalAccount('store_safe');
+
+    setResolutionNotes('');
+
+    setAdminPassword('');
   }
 
   function closeVarianceReview() {
     if (resolving) {
-      return
+      return;
     }
 
-    setResolveTarget(null)
+    setResolveTarget(null);
+    setCorrectedOpeningAmount('');
+    setResolutionType('explained');
+    setReversalAccount('store_safe');
+    setResolutionNotes('');
 
-    setResolutionType('explained')
-
-    setResolutionNotes('')
-
-    setAdminPassword('')
+    setAdminPassword('');
   }
 
   async function submitVarianceReview() {
     if (!resolveTarget || resolving) {
-      return
+      return;
     }
 
     if (!resolutionNotes.trim()) {
-      showMessage('error', 'اكتب نتيجة مراجعة فرق الشفت')
+      showMessage('error', 'اكتب نتيجة مراجعة فرق الشفت');
 
-      return
+      return;
+    }
+
+    if (resolveTarget.stage === 'opening' && resolutionType === 'corrected') {
+      const correctedAmount = Number(correctedOpeningAmount);
+
+      if (
+        correctedOpeningAmount.trim() === '' ||
+        !Number.isFinite(correctedAmount) ||
+        correctedAmount < 0
+      ) {
+        showMessage('error', 'اكتب الجرد الصحيح عند افتتاح الشفت');
+        return;
+      }
     }
 
     if (!adminPassword.trim()) {
-      showMessage('error', 'اكتب كلمة مرور المدير')
+      showMessage('error', 'اكتب كلمة مرور المدير');
 
-      return
+      return;
     }
 
-    setResolving(true)
+    setResolving(true);
 
     try {
       const result = await window.api.resolveCashShiftVariance({
@@ -267,33 +332,73 @@ export default function ShiftManagementPage() {
         resolution_type: resolutionType,
 
         resolution_notes: resolutionNotes.trim(),
+        corrected_opening_amount:
+          resolutionType === 'corrected'
+            ? Number(correctedOpeningAmount)
+            : undefined,
+        reversal_account:
+          resolutionType === 'rejected' ? reversalAccount : undefined,
 
         admin_password: adminPassword,
-      })
+      });
 
       if (!result?.success) {
-        showMessage('error', result?.message || 'تعذر مراجعة فرق الشفت')
+        showMessage(
+          'error',
 
-        return
+          result?.message || 'تعذر مراجعة فرق الشفت. لم يتم تطبيق أي تغييرات.',
+
+          4500,
+        );
+
+        return;
       }
 
-      closeVarianceReview()
+      closeVarianceReview();
 
-      showMessage('success', 'تم اعتماد مراجعة فرق الشفت')
+      if (resolutionType === 'corrected') {
+        showMessage(
+          'success',
+          result.variance?.status === 'resolved'
+            ? 'تم تصحيح جرد الافتتاح وإغلاق الفرق'
+            : 'تم تصحيح الجرد وتحديث فرق الافتتاح المتبقي',
+        );
+      } else {
+        showMessage(
+          'success',
+          resolutionType === 'explained'
+            ? 'تم توثيق الفرق دون عكس التسوية أو التأثير على الربح'
+            : resolutionType === 'rejected'
+              ? 'تم عكس التسوية النقدية وإغلاق المراجعة دون تأثير على الربح'
+              : 'تم اعتماد مراجعة فرق الشفت',
+        );
+      }
 
-      await loadData(statusFilter, variancePage)
+      await loadData(statusFilter, variancePage);
     } catch (error) {
       showMessage(
         'error',
-        error instanceof Error ? error.message : 'تعذر مراجعة فرق الشفت',
-      )
+
+        error instanceof Error && error.message
+          ? error.message
+          : 'تعذر مراجعة فرق الشفت. لم يتم تطبيق أي تغييرات.',
+
+        4500,
+      );
     } finally {
-      setResolving(false)
+      setResolving(false);
     }
   }
 
+  const hasVarianceFilters =
+    statusFilter !== 'pending' ||
+    Boolean(varianceUserId) ||
+    Boolean(varianceDateFrom) ||
+    Boolean(varianceDateTo);
+
   return (
     <div
+      className="shifts-responsive-page"
       style={{
         display: 'grid',
         gap: '16px',
@@ -369,22 +474,10 @@ export default function ShiftManagementPage() {
             متابعة الشفت الحالي ومراجعة فروق الجرد
           </p>
         </div>
-
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => void loadData(statusFilter)}
-          style={{
-            ...primaryButtonStyle,
-
-            opacity: loading ? 0.6 : 1,
-          }}
-        >
-          {loading ? 'جاري التحديث...' : 'تحديث البيانات'}
-        </button>
       </section>
 
       <section
+        className="shifts-summary-grid"
         style={{
           display: 'grid',
 
@@ -409,12 +502,43 @@ export default function ShiftManagementPage() {
           subtitle={openShift ? `فتح: ${formatDate(openShift.opened_at)}` : '—'}
         />
 
-        <SummaryCard
-          title="فروق تحتاج مراجعة"
-          value={String(pendingCount)}
-          subtitle="عجز أو زيادة لم يتم اعتماد مراجعتها"
-          warning={pendingCount > 0}
-        />
+        <button
+          type="button"
+          title="اضغط لعرض فروق الشفتات التي تحتاج مراجعة"
+          aria-label="عرض فروق الشفتات التي تحتاج مراجعة"
+          onClick={() => {
+            setStatusFilter('pending');
+            setVarianceUserId('');
+            setVarianceDateFrom('');
+            setVarianceDateTo('');
+            setVariancePage(1);
+
+            document.getElementById('cash-shift-variances')?.scrollIntoView({
+              behavior: 'smooth',
+              block: 'start',
+            });
+          }}
+          style={{
+            width: '100%',
+            height: '100%',
+            padding: 0,
+            margin: 0,
+            border: 0,
+            background: 'transparent',
+            color: 'inherit',
+            font: 'inherit',
+            textAlign: 'right',
+            cursor: 'pointer',
+            borderRadius: '18px',
+          }}
+        >
+          <SummaryCard
+            title="فروق تحتاج مراجعة"
+            value={String(pendingCount)}
+            subtitle="اضغط لعرض ومراجعة فروق الشيفتات"
+            warning={pendingCount > 0}
+          />
+        </button>
 
         <SummaryCard
           title="نتائج الفلتر"
@@ -435,6 +559,7 @@ export default function ShiftManagementPage() {
           }}
         >
           <div
+            className="shift-current-info-grid"
             style={{
               display: 'grid',
 
@@ -456,6 +581,11 @@ export default function ShiftManagementPage() {
             />
 
             <InfoItem
+              label="اليوم المالي"
+              value={openShift.business_date || '—'}
+            />
+
+            <InfoItem
               label="رصيد الافتتاح"
               value={money(openShift.opening_counted_amount)}
             />
@@ -472,7 +602,10 @@ export default function ShiftManagementPage() {
 
       <ShiftHistorySection users={shiftUsers} />
 
+      <CashDrawerHistorySection users={shiftUsers} />
+
       <section
+        id="cash-shift-variances"
         className="glass-card"
         style={{
           padding: '16px',
@@ -491,7 +624,7 @@ export default function ShiftManagementPage() {
           totalItems={total}
           loading={loading}
           onPageChange={(page) => {
-            void loadData(statusFilter, page)
+            void loadData(statusFilter, page);
           }}
         />
 
@@ -533,6 +666,7 @@ export default function ShiftManagementPage() {
           </div>
 
           <div
+            className="shift-variance-filters"
             style={{
               display: 'flex',
               gap: '8px',
@@ -544,12 +678,7 @@ export default function ShiftManagementPage() {
               <select
                 value={statusFilter}
                 onChange={(e) => {
-                  const next = e.target.value as VarianceStatusFilter
-
-                  setStatusFilter(next)
-                  setVariancePage(1)
-
-                  void loadData(next, 1)
+                  setStatusFilter(e.target.value as VarianceStatusFilter);
                 }}
                 style={inputStyle}
               >
@@ -596,25 +725,26 @@ export default function ShiftManagementPage() {
               />
             </Field>
 
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => {
-                setVariancePage(1)
-
-                void loadData(statusFilter, 1)
-              }}
-              style={{
-                ...primaryButtonStyle,
-                minHeight: '42px',
-              }}
-            >
-              تطبيق
-            </button>
+            {hasVarianceFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('pending');
+                  setVarianceUserId('');
+                  setVarianceDateFrom('');
+                  setVarianceDateTo('');
+                  setVariancePage(1);
+                }}
+                style={secondaryButtonStyle}
+              >
+                مسح الفلتر
+              </button>
+            )}
           </div>
         </div>
 
         <div
+          className="shift-variance-table-wrap"
           style={{
             overflow: 'auto',
 
@@ -624,10 +754,11 @@ export default function ShiftManagementPage() {
           }}
         >
           <table
+            className="shift-variance-responsive-table"
             style={{
               width: '100%',
 
-              minWidth: '950px',
+              minWidth: 0,
 
               borderCollapse: 'collapse',
 
@@ -636,23 +767,41 @@ export default function ShiftManagementPage() {
           >
             <thead>
               <tr>
-                <th style={thStyle}>الشفت</th>
+                <th data-column="shift" style={thStyle}>
+                  الشفت
+                </th>
 
-                <th style={thStyle}>الكاشير</th>
+                <th data-column="cashier" style={thStyle}>
+                  الكاشير
+                </th>
 
-                <th style={thStyle}>المرحلة</th>
+                <th data-column="stage" style={thStyle}>
+                  المرحلة
+                </th>
 
-                <th style={thStyle}>الفرق</th>
+                <th data-column="kind" style={thStyle}>
+                  الفرق
+                </th>
 
-                <th style={thStyle}>المبلغ</th>
+                <th data-column="amount" style={thStyle}>
+                  المبلغ
+                </th>
 
-                <th style={thStyle}>التاريخ</th>
+                <th data-column="date" style={thStyle}>
+                  التاريخ
+                </th>
 
-                <th style={thStyle}>الحالة</th>
+                <th data-column="status" style={thStyle}>
+                  الحالة
+                </th>
 
-                <th style={thStyle}>نتيجة المراجعة</th>
+                <th data-column="resolution" style={thStyle}>
+                  نتيجة المراجعة
+                </th>
 
-                <th style={thStyle}>إجراء</th>
+                <th data-column="actions" style={thStyle}>
+                  إجراء
+                </th>
               </tr>
             </thead>
 
@@ -682,15 +831,27 @@ export default function ShiftManagementPage() {
                       borderTop: '1px solid rgba(255,255,255,0.06)',
                     }}
                   >
-                    <td style={tdStyle}>#{variance.shift_id}</td>
+                    <td data-column="shift" data-label="الشفت" style={tdStyle}>
+                      #{variance.shift_id}
+                    </td>
 
-                    <td style={tdStyle}>{variance.opened_by_name || '—'}</td>
+                    <td
+                      data-column="cashier"
+                      data-label="الكاشير"
+                      style={tdStyle}
+                    >
+                      {variance.opened_by_name || '—'}
+                    </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="stage"
+                      data-label="المرحلة"
+                      style={tdStyle}
+                    >
                       {getCashShiftVarianceStageLabel(variance.stage)}
                     </td>
 
-                    <td style={tdStyle}>
+                    <td data-column="kind" data-label="الفرق" style={tdStyle}>
                       <strong
                         style={{
                           color:
@@ -704,6 +865,8 @@ export default function ShiftManagementPage() {
                     </td>
 
                     <td
+                      data-column="amount"
+                      data-label="المبلغ"
                       style={{
                         ...tdStyle,
 
@@ -713,9 +876,15 @@ export default function ShiftManagementPage() {
                       {money(variance.amount)}
                     </td>
 
-                    <td style={tdStyle}>{formatDate(variance.created_at)}</td>
+                    <td data-column="date" data-label="التاريخ" style={tdStyle}>
+                      {formatDate(variance.created_at)}
+                    </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="status"
+                      data-label="الحالة"
+                      style={tdStyle}
+                    >
                       <span
                         style={{
                           color:
@@ -730,7 +899,11 @@ export default function ShiftManagementPage() {
                       </span>
                     </td>
 
-                    <td style={tdStyle}>
+                    <td
+                      data-column="resolution"
+                      data-label="نتيجة المراجعة"
+                      style={tdStyle}
+                    >
                       {variance.status === 'resolved' ? (
                         <div
                           style={{
@@ -776,8 +949,12 @@ export default function ShiftManagementPage() {
                       )}
                     </td>
 
-                    <td style={tdStyle}>
-                      {canResolveCashShiftVariance(variance) ? (
+                    <td
+                      data-column="actions"
+                      data-label="إجراء"
+                      style={tdStyle}
+                    >
+                      {isAdmin && canResolveCashShiftVariance(variance) ? (
                         <button
                           type="button"
                           onClick={() => openVarianceReview(variance)}
@@ -831,9 +1008,15 @@ export default function ShiftManagementPage() {
         </div>
       </section>
 
-      {resolveTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
-          <div className="theme-modal-card" style={modalCardStyle}>
+      {isAdmin && resolveTarget && (
+        <div
+          className="theme-modal-overlay shift-variance-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card shift-variance-dialog"
+            style={modalCardStyle}
+          >
             <div
               style={{
                 display: 'flex',
@@ -895,13 +1078,75 @@ export default function ShiftManagementPage() {
                   }
                   style={inputStyle}
                 >
-                  <option value="explained">تم تفسير سبب الفرق</option>
+                  {resolveTarget.stage === 'closing' ? (
+                    <>
+                      <option value="approved">
+                        نعم - اعتماد الفرق كفرق حقيقي
+                      </option>
 
-                  <option value="approved">تم التحقق واعتماد الفرق</option>
+                      <option value="rejected">
+                        لا - سأقوم بتسجيل العملية الصحيحة يدويًا
+                      </option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="explained">
+                        توثيق سبب الفرق فقط - بدون عكس التسوية أو تأثير على
+                        الربح
+                      </option>
 
-                  <option value="other">أخرى</option>
+                      {resolveTarget.shift_status === 'closed' && (
+                        <option value="rejected">
+                          عدم اعتماد الفرق وعكس التسوية النقدية - بدون تأثير على
+                          الربح
+                        </option>
+                      )}
+
+                      <option value="approved">
+                        اعتماد الفرق كعجز / زيادة حقيقية
+                      </option>
+
+                      {resolveTarget.shift_status === 'open' && (
+                        <option value="corrected">تصحيح جرد الافتتاح</option>
+                      )}
+                    </>
+                  )}
                 </select>
               </Field>
+
+              {resolutionType === 'rejected' && (
+                <Field
+                  label={
+                    resolveTarget.stage === 'opening'
+                      ? 'الحساب الذي سيتم عكس تسوية الافتتاح عليه'
+                      : 'الحساب الذي ستسجل عليه العملية الصحيحة'
+                  }
+                >
+                  <select
+                    value={reversalAccount}
+                    onChange={(e) => setReversalAccount(e.target.value)}
+                    style={inputStyle}
+                  >
+                    {VARIANCE_REVERSAL_ACCOUNT_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div
+                    style={{
+                      marginTop: '6px',
+                      color: '#94a3b8',
+                      fontSize: '12px',
+                      lineHeight: 1.7,
+                    }}
+                  >
+                    استخدم نفس الحساب عند تسجيل البيع أو المصروف أو التحصيل
+                    الصحيح.
+                  </div>
+                </Field>
+              )}
 
               <Field label="ملاحظات المراجعة">
                 <textarea
@@ -919,6 +1164,35 @@ export default function ShiftManagementPage() {
                   }}
                 />
               </Field>
+
+              {resolveTarget.stage === 'opening' &&
+                resolutionType === 'corrected' && (
+                  <Field label="الجرد الصحيح عند افتتاح الشفت">
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={correctedOpeningAmount}
+                      onChange={(e) =>
+                        setCorrectedOpeningAmount(e.target.value)
+                      }
+                      placeholder="اكتب المبلغ الصحيح"
+                      style={inputStyle}
+                    />
+
+                    <div
+                      style={{
+                        marginTop: '6px',
+                        color: '#94a3b8',
+                        fontSize: '12px',
+                        lineHeight: 1.7,
+                      }}
+                    >
+                      سيتم تعديل رصيد درج المحل وإعادة حساب فرق الافتتاح. إذا
+                      أصبح الفرق صفر سيتم إغلاق المراجعة تلقائيًا.
+                    </div>
+                  </Field>
+                )}
 
               <Field label="كلمة مرور المدير">
                 <input
@@ -970,35 +1244,35 @@ export default function ShiftManagementPage() {
         </div>
       )}
     </div>
-  )
+  );
 }
 
 function getFilterLabel(filter: VarianceStatusFilter) {
   switch (filter) {
     case 'pending':
-      return 'الفروق قيد المراجعة'
+      return 'الفروق قيد المراجعة';
 
     case 'resolved':
-      return 'الفروق التي تمت مراجعتها'
+      return 'الفروق التي تمت مراجعتها';
 
     default:
-      return 'كل فروق الشفتات'
+      return 'كل فروق الشفتات';
   }
 }
 
-function money(value?: number | null) {
-  return `${Number(value || 0).toFixed(2)} ج.م`
+function money(value: unknown) {
+  return formatMoney(value);
 }
 
 function formatDate(value?: string | null) {
   if (!value) {
-    return '—'
+    return '—';
   }
 
   try {
-    const raw = String(value)
+    const raw = String(value);
 
-    const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`
+    const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
 
     return new Date(normalized).toLocaleString('ar-EG', {
       year: 'numeric',
@@ -1006,9 +1280,9 @@ function formatDate(value?: string | null) {
       day: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
-    })
+    });
   } catch {
-    return String(value)
+    return String(value);
   }
 }
 
@@ -1018,14 +1292,14 @@ function SummaryCard({
   subtitle,
   warning = false,
 }: {
-  title: string
-  value: string
-  subtitle: string
-  warning?: boolean
+  title: string;
+  value: string;
+  subtitle: string;
+  warning?: boolean;
 }) {
   return (
     <div
-      className="glass-card"
+      className="glass-card shift-summary-card"
       style={{
         padding: '16px',
 
@@ -1076,7 +1350,7 @@ function SummaryCard({
         {subtitle}
       </div>
     </div>
-  )
+  );
 }
 
 function InfoItem({ label, value }: { label: string; value: string }) {
@@ -1108,15 +1382,15 @@ function InfoItem({ label, value }: { label: string; value: string }) {
 
       <strong>{value}</strong>
     </div>
-  )
+  );
 }
 
 function Field({
   label,
   children,
 }: {
-  label: string
-  children: React.ReactNode
+  label: string;
+  children: React.ReactNode;
 }) {
   return (
     <label
@@ -1140,7 +1414,7 @@ function Field({
 
       {children}
     </label>
-  )
+  );
 }
 
 const inputStyle: React.CSSProperties = {
@@ -1163,7 +1437,7 @@ const inputStyle: React.CSSProperties = {
   direction: 'rtl',
 
   boxSizing: 'border-box',
-}
+};
 
 const primaryButtonStyle: React.CSSProperties = {
   border: 'none',
@@ -1181,7 +1455,7 @@ const primaryButtonStyle: React.CSSProperties = {
   padding: '0 16px',
 
   cursor: 'pointer',
-}
+};
 
 const secondaryButtonStyle: React.CSSProperties = {
   minHeight: '42px',
@@ -1199,7 +1473,7 @@ const secondaryButtonStyle: React.CSSProperties = {
   padding: '0 16px',
 
   cursor: 'pointer',
-}
+};
 
 const thStyle: React.CSSProperties = {
   padding: '12px',
@@ -1213,7 +1487,7 @@ const thStyle: React.CSSProperties = {
   whiteSpace: 'nowrap',
 
   background: 'rgba(255,255,255,0.03)',
-}
+};
 
 const tdStyle: React.CSSProperties = {
   padding: '12px',
@@ -1223,7 +1497,7 @@ const tdStyle: React.CSSProperties = {
   textAlign: 'right',
 
   whiteSpace: 'nowrap',
-}
+};
 
 const modalOverlayStyle: React.CSSProperties = {
   position: 'fixed',
@@ -1243,7 +1517,7 @@ const modalOverlayStyle: React.CSSProperties = {
   background: 'rgba(2,6,23,0.82)',
 
   backdropFilter: 'blur(7px)',
-}
+};
 
 const modalCardStyle: React.CSSProperties = {
   width: '520px',
@@ -1263,7 +1537,7 @@ const modalCardStyle: React.CSSProperties = {
   direction: 'rtl',
 
   boxShadow: '0 30px 100px rgba(0,0,0,0.75)',
-}
+};
 
 const closeButtonStyle: React.CSSProperties = {
   width: '34px',
@@ -1281,4 +1555,4 @@ const closeButtonStyle: React.CSSProperties = {
   fontSize: '18px',
 
   cursor: 'pointer',
-}
+};

@@ -1,14 +1,67 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, MouseEvent } from 'react';
 
-export const SYSTEM_PAGE_SIZE = 50
+export const SYSTEM_PAGE_SIZE = 50;
+
+export function scrollPaginationToTableTop(event: MouseEvent<HTMLDivElement>) {
+  const target = event.target;
+
+  if (!(target instanceof Element)) return;
+
+  const button = target.closest('button');
+
+  if (!(button instanceof HTMLButtonElement) || button.disabled) {
+    return;
+  }
+
+  // بعض الشاشات بتحط الـ Pagination داخل div منفصل.
+  // نطلع للمستوى المناسب لحد ما نوصل للجدول السابق.
+  let current: HTMLElement | null = event.currentTarget;
+  let content: HTMLElement | null = null;
+
+  for (let depth = 0; current && depth < 5; depth += 1) {
+    const previous = current.previousElementSibling;
+
+    if (previous instanceof HTMLElement) {
+      content = previous;
+      break;
+    }
+
+    current = current.parentElement;
+  }
+
+  if (!content) return;
+
+  window.requestAnimationFrame(() => {
+    if (!content.isConnected) return;
+
+    const scrollables = [
+      content,
+      ...content.querySelectorAll<HTMLElement>(
+        '[style*="overflow"], .table-scroll, .list-scroll, .invoice-list-scroll',
+      ),
+    ];
+
+    for (const element of scrollables) {
+      if (element.scrollHeight > element.clientHeight + 1) {
+        element.scrollTop = 0;
+      }
+    }
+
+    content.scrollIntoView({
+      behavior: 'auto',
+      block: 'start',
+      inline: 'nearest',
+    });
+  });
+}
 
 type PaginationBarProps = {
-  page: number
-  totalItems: number
-  pageSize?: number
-  loading?: boolean
-  onPageChange: (page: number) => void
-}
+  page: number;
+  totalItems: number;
+  pageSize?: number;
+  loading?: boolean;
+  onPageChange: (page: number) => void;
+};
 
 export default function PaginationBar({
   page,
@@ -18,15 +71,15 @@ export default function PaginationBar({
   onPageChange,
 }: PaginationBarProps) {
   if (totalItems <= 0) {
-    return null
+    return null;
   }
 
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize))
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
 
-  const safePage = Math.min(Math.max(Number(page || 1), 1), totalPages)
+  const safePage = Math.min(Math.max(Number(page || 1), 1), totalPages);
 
-  const startItem = (safePage - 1) * pageSize + 1
-  const endItem = Math.min(safePage * pageSize, totalItems)
+  const startItem = (safePage - 1) * pageSize + 1;
+  const endItem = Math.min(safePage * pageSize, totalItems);
 
   const buttonStyle = (disabled: boolean): CSSProperties => ({
     height: '34px',
@@ -38,18 +91,19 @@ export default function PaginationBar({
     fontWeight: 800,
     cursor: disabled ? 'not-allowed' : 'pointer',
     opacity: disabled ? 0.4 : 1,
-  })
+  });
 
   return (
     <div
+      onClickCapture={scrollPaginationToTableTop}
       style={{
         display: 'grid',
         justifyItems: 'center',
         gap: '8px',
         direction: 'rtl',
-        marginBottom: '12px',
-        paddingBottom: '12px',
-        borderBottom: '1px solid rgba(255,255,255,0.10)',
+        marginTop: '12px',
+        paddingTop: '12px',
+        borderTop: '1px solid rgba(255,255,255,0.10)',
         flexShrink: 0,
       }}
     >
@@ -121,5 +175,5 @@ export default function PaginationBar({
         عرض {startItem} - {endItem} من {totalItems}
       </div>
     </div>
-  )
+  );
 }

@@ -1,33 +1,36 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useAuthStore } from '../../store/auth.store'
-import { CASH_ACCOUNT_OPTIONS } from '../../utils/payment-method'
-import PaginationBar, { SYSTEM_PAGE_SIZE } from '../../components/PaginationBar'
-
-function roundMoney(value: number) {
-  const amount = Number(value || 0)
-
-  if (!Number.isFinite(amount)) {
-    return 0
-  }
-
-  return Math.round((amount + Number.EPSILON) * 100) / 100
-}
+import { useEffect, useMemo, useState } from 'react';
+import { useAuthStore } from '../../store/auth.store';
+import { CASH_ACCOUNT_OPTIONS } from '../../utils/payment-method';
+import PaginationBar, {
+  SYSTEM_PAGE_SIZE,
+} from '../../components/PaginationBar';
+import { hasUserPermission } from '../../utils/permissions';
+import {
+  formatPreciseMoney,
+  preservePrecision,
+  roundMoney,
+  hasPositivePreciseAmount,
+  preciseAdd,
+  preciseSubtract,
+} from '../../../shared/money';
 
 function hasRemainingAmount(value: number) {
-  return roundMoney(value) > 0
+  return hasPositivePreciseAmount(value);
 }
 
 type Supplier = {
-  id: number
-  name: string
-  phone?: string | null
-  email?: string | null
-  address?: string | null
-  notes?: string | null
-  total_purchased: number
-  balance: number
-  created_at: string
-}
+  id: number;
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  notes?: string | null;
+  total_purchased: number;
+  balance: number;
+  can_create_opening_balance?: number;
+  credit_days: number | null;
+  created_at: string;
+};
 
 const emptyForm = {
   name: '',
@@ -35,71 +38,144 @@ const emptyForm = {
   email: '',
   address: '',
   notes: '',
-}
+  credit_days: '',
+};
 
-const SUPPLIER_STATEMENT_PAGE_SIZE = 20
+const SUPPLIER_STATEMENT_PAGE_SIZE = 20;
 
 export default function SuppliersPage() {
-  const currentUser = useAuthStore((s) => s.user)
-  const isAdmin = currentUser?.role === 'admin'
-  const [suppliers, setSuppliers] = useState<Supplier[]>([])
-  const [suppliersTotal, setSuppliersTotal] = useState(0)
+  const currentUser = useAuthStore((s) => s.user);
+  const isAdmin = currentUser?.role === 'admin';
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [suppliersTotal, setSuppliersTotal] = useState(0);
+  const [supplierAging, setSupplierAging] = useState({
+    days_0_30: 0,
 
-  const [supplierPage, setSupplierPage] = useState(1)
+    days_31_60: 0,
 
-  const [supplierStatementPage, setSupplierStatementPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [form, setForm] = useState(emptyForm)
-  const [editingId, setEditingId] = useState<number | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState('')
+    days_61_90: 0,
 
-  const [statementData, setStatementData] = useState<any | null>(null)
-  const [statementLoading, setStatementLoading] = useState(false)
+    days_90_plus: 0,
 
-  const [paymentSupplier, setPaymentSupplier] = useState<Supplier | null>(null)
-  const [paymentAmount, setPaymentAmount] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('store_cash')
-  const [paymentNotes, setPaymentNotes] = useState('')
-  const [savingPayment, setSavingPayment] = useState(false)
+    total: 0,
+    supplier_credit: 0,
+
+    net_total: 0,
+  });
+
+  const [supplierDue, setSupplierDue] = useState({
+    overdue: 0,
+
+    due_today: 0,
+
+    due_soon: 0,
+
+    without_due_date: 0,
+
+    total_open: 0,
+  });
+  const canManagePurchases = hasUserPermission(currentUser, 'purchases.manage');
+  const [supplierPage, setSupplierPage] = useState(1);
+
+  const [supplierStatementPage, setSupplierStatementPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [form, setForm] = useState(emptyForm);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  const [statementData, setStatementData] = useState<any | null>(null);
+  const [financialTraceKey, setFinancialTraceKey] = useState<string | null>(
+    null,
+  );
+  const [openingSupplier, setOpeningSupplier] = useState<Supplier | null>(null);
+
+  const [openingDirection, setOpeningDirection] = useState<
+    'payable' | 'receivable'
+  >('payable');
+
+  const [openingAmount, setOpeningAmount] = useState('');
+  const [openingNotes, setOpeningNotes] = useState('');
+  const [savingOpening, setSavingOpening] = useState(false);
+  const [statementLoading, setStatementLoading] = useState(false);
+
+  const [paymentSupplier, setPaymentSupplier] = useState<Supplier | null>(null);
+  const [advanceSupplier, setAdvanceSupplier] = useState<Supplier | null>(null);
+
+  const [advanceAmount, setAdvanceAmount] = useState('');
+  const [advanceMethod, setAdvanceMethod] = useState('store_cash');
+  const [advanceNotes, setAdvanceNotes] = useState('');
+  const [savingAdvance, setSavingAdvance] = useState(false);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('store_cash');
+  const [paymentNotes, setPaymentNotes] = useState('');
+  const [settleFullSupplierBalance, setSettleFullSupplierBalance] =
+    useState(false);
+  const [savingPayment, setSavingPayment] = useState(false);
   const [paymentAction, setPaymentAction] = useState<{
-    mode: 'edit' | 'cancel'
-    entry: any
-  } | null>(null)
+    mode: 'edit' | 'cancel';
+    entry: any;
+  } | null>(null);
 
-  const [paymentActionAmount, setPaymentActionAmount] = useState('')
+  const [paymentActionAmount, setPaymentActionAmount] = useState('');
+  const [paymentActionSettleFullBalance, setPaymentActionSettleFullBalance] =
+    useState(false);
+  const [paymentActionMethod, setPaymentActionMethod] = useState('store_cash');
 
-  const [paymentActionMethod, setPaymentActionMethod] = useState('store_cash')
+  const [paymentActionNotes, setPaymentActionNotes] = useState('');
 
-  const [paymentActionNotes, setPaymentActionNotes] = useState('')
+  const [paymentActionReason, setPaymentActionReason] = useState('');
 
-  const [paymentActionReason, setPaymentActionReason] = useState('')
-
-  const [paymentActionPassword, setPaymentActionPassword] = useState('')
+  const [paymentActionPassword, setPaymentActionPassword] = useState('');
 
   const [paymentActionRequirePassword, setPaymentActionRequirePassword] =
-    useState(false)
+    useState(false);
 
-  const [savingPaymentAction, setSavingPaymentAction] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState<Supplier | null>(null)
-  const [deletingSupplier, setDeletingSupplier] = useState(false)
+  const [savingPaymentAction, setSavingPaymentAction] = useState(false);
+
+  const [balanceAction, setBalanceAction] = useState<{
+    kind: 'opening' | 'advance';
+    mode: 'edit' | 'cancel';
+    id: number;
+    direction: 'payable' | 'receivable';
+    oldAmount: number;
+    paymentMethod: string;
+  } | null>(null);
+
+  const [balanceActionAmount, setBalanceActionAmount] = useState('');
+  const [balanceActionMethod, setBalanceActionMethod] = useState('store_cash');
+  const [balanceActionNotes, setBalanceActionNotes] = useState('');
+  const [balanceActionReason, setBalanceActionReason] = useState('');
+  const [savingBalanceAction, setSavingBalanceAction] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] = useState<Supplier | null>(null);
+  const [deletingSupplier, setDeletingSupplier] = useState(false);
 
   const editingSupplier = useMemo(
     () => suppliers.find((x) => x.id === editingId),
     [suppliers, editingId],
-  )
+  );
+
+  function isErrorMessage(text: string) {
+    return /خطأ|تعذر|فشل|لم يتم|لا يمكن|غير صحيح|مطلوب/.test(text);
+  }
 
   function showMessage(text: string) {
-    setMessage(text)
-    setTimeout(() => setMessage(''), 1800)
+    setMessage(text);
+
+    setTimeout(
+      () => setMessage(''),
+
+      isErrorMessage(text) ? 4500 : 1800,
+    );
   }
 
   async function loadSuppliers(page = supplierPage, searchValue = search) {
-    setLoading(true)
+    setLoading(true);
 
     try {
-      const safePage = Math.max(1, Number(page || 1))
+      const safePage = Math.max(1, Number(page || 1));
 
       const result = await window.api.listSuppliers({
         search: searchValue.trim() || undefined,
@@ -107,170 +183,298 @@ export default function SuppliersPage() {
         limit: SYSTEM_PAGE_SIZE,
 
         offset: (safePage - 1) * SYSTEM_PAGE_SIZE,
-      })
+        include_summary: true,
+      });
 
-      const total = Number(result.total || 0)
+      const total = Number(result.total || 0);
 
-      const totalPages = Math.max(1, Math.ceil(total / SYSTEM_PAGE_SIZE))
+      const totalPages = Math.max(1, Math.ceil(total / SYSTEM_PAGE_SIZE));
 
       if (safePage > totalPages) {
-        setSupplierPage(totalPages)
+        setSupplierPage(totalPages);
 
-        await loadSuppliers(totalPages, searchValue)
+        await loadSuppliers(totalPages, searchValue);
 
-        return
+        return;
       }
 
-      setSuppliers(Array.isArray(result.rows) ? result.rows : [])
+      setSuppliers(Array.isArray(result.rows) ? result.rows : []);
 
-      setSuppliersTotal(total)
-      setSupplierPage(safePage)
+      setSuppliersTotal(total);
+      setSupplierPage(safePage);
+      setSupplierAging({
+        days_0_30: Number(result.summary?.aging?.days_0_30 || 0),
+
+        days_31_60: Number(result.summary?.aging?.days_31_60 || 0),
+
+        days_61_90: Number(result.summary?.aging?.days_61_90 || 0),
+
+        days_90_plus: Number(result.summary?.aging?.days_90_plus || 0),
+
+        total: Number(result.summary?.aging?.total || 0),
+        supplier_credit: Number(result.summary?.aging?.supplier_credit || 0),
+
+        net_total: Number(result.summary?.aging?.net_total || 0),
+      });
+
+      setSupplierDue({
+        overdue: Number(result.summary?.due?.overdue || 0),
+
+        due_today: Number(result.summary?.due?.due_today || 0),
+
+        due_soon: Number(result.summary?.due?.due_soon || 0),
+
+        without_due_date: Number(result.summary?.due?.without_due_date || 0),
+
+        total_open: Number(result.summary?.due?.total_open || 0),
+      });
     } catch (error) {
-      console.error('Failed to load suppliers:', error)
+      console.error('Failed to load suppliers:', error);
 
-      showMessage('حدث خطأ أثناء تحميل الموردين')
+      showMessage('حدث خطأ أثناء تحميل الموردين');
 
-      setSuppliers([])
-      setSuppliersTotal(0)
+      setSuppliers([]);
+      setSuppliersTotal(0);
+      setSupplierAging({
+        days_0_30: 0,
+
+        days_31_60: 0,
+
+        days_61_90: 0,
+
+        days_90_plus: 0,
+
+        total: 0,
+        supplier_credit: 0,
+
+        net_total: 0,
+      });
+
+      setSupplierDue({
+        overdue: 0,
+
+        due_today: 0,
+
+        due_soon: 0,
+
+        without_due_date: 0,
+
+        total_open: 0,
+      });
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
   useEffect(() => {
     const handle = setTimeout(() => {
-      setSupplierPage(1)
+      setSupplierPage(1);
 
-      void loadSuppliers(1, search)
-    }, 250)
+      void loadSuppliers(1, search);
+    }, 250);
 
-    return () => clearTimeout(handle)
-  }, [search])
+    return () => clearTimeout(handle);
+  }, [search]);
 
   function startCreate() {
-    setEditingId(null)
-    setForm(emptyForm)
+    setEditingId(null);
+    setForm(emptyForm);
   }
 
   function startEdit(supplier: Supplier) {
-    setEditingId(supplier.id)
+    setEditingId(supplier.id);
     setForm({
       name: supplier.name || '',
       phone: supplier.phone || '',
       email: supplier.email || '',
       address: supplier.address || '',
       notes: supplier.notes || '',
-    })
+      credit_days:
+        supplier.credit_days == null ? '' : String(supplier.credit_days),
+    });
   }
 
   async function saveSupplier() {
-    if (saving) return
+    if (saving) return;
 
     if (!form.name.trim()) {
-      showMessage('اسم المورد مطلوب')
-      return
+      showMessage('اسم المورد مطلوب');
+      return;
     }
 
-    setSaving(true)
+    const creditDays =
+      form.credit_days.trim() === '' ? null : Number(form.credit_days);
+
+    if (
+      creditDays !== null &&
+      (!Number.isInteger(creditDays) || creditDays < 0)
+    ) {
+      showMessage('مدة الائتمان يجب أن تكون صفر أو عدد أيام صحيح موجب');
+
+      return;
+    }
+
+    setSaving(true);
 
     try {
       if (editingId) {
         await window.api.updateSupplier({
           id: editingId,
-          ...form,
-          actor_id: currentUser?.id,
-        })
 
-        showMessage('تم تعديل المورد')
+          name: form.name,
+
+          phone: form.phone,
+
+          email: form.email,
+
+          address: form.address,
+
+          notes: form.notes,
+
+          credit_days: creditDays,
+        });
+
+        showMessage('تم تعديل المورد');
       } else {
         await window.api.createSupplier({
-          ...form,
-          actor_id: currentUser?.id,
-        })
-        showMessage('تم إضافة المورد')
+          name: form.name,
+
+          phone: form.phone,
+
+          email: form.email,
+
+          address: form.address,
+
+          notes: form.notes,
+
+          credit_days: creditDays,
+        });
+        showMessage('تم إضافة المورد');
       }
 
-      setForm(emptyForm)
-      setEditingId(null)
-      await loadSuppliers(supplierPage)
+      setForm(emptyForm);
+      setEditingId(null);
+      await loadSuppliers(supplierPage);
     } catch (error) {
-      console.error('Failed to save supplier:', error)
-      showMessage('حدث خطأ أثناء حفظ المورد، تأكد أن رقم الهاتف غير مكرر')
+      console.error('Failed to save supplier:', error);
+
+      showMessage(getErrorMessage(error, 'حدث خطأ أثناء حفظ المورد'));
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
   }
 
   function requestDeleteSupplier(supplier: Supplier) {
-    setDeleteTarget(supplier)
+    setDeleteTarget(supplier);
   }
 
   function cancelDeleteSupplier() {
-    if (deletingSupplier) return
-    setDeleteTarget(null)
+    if (deletingSupplier) return;
+    setDeleteTarget(null);
   }
 
   async function confirmDeleteSupplier() {
-    if (!deleteTarget || deletingSupplier) return
+    if (!deleteTarget || deletingSupplier) return;
 
-    const deletedId = deleteTarget.id
+    const deletedId = deleteTarget.id;
 
-    setDeletingSupplier(true)
+    setDeletingSupplier(true);
 
     try {
-      await window.api.deleteSupplier(deletedId, currentUser?.id)
+      await window.api.deleteSupplier(deletedId);
 
       if (statementData?.supplier?.id === deletedId) {
-        setStatementData(null)
+        setStatementData(null);
       }
 
       if (paymentSupplier?.id === deletedId) {
-        setPaymentSupplier(null)
-        setPaymentAmount('')
-        setPaymentNotes('')
+        setPaymentSupplier(null);
+        setPaymentAmount('');
+        setPaymentNotes('');
       }
 
       if (editingId === deletedId) {
-        setEditingId(null)
-        setForm(emptyForm)
+        setEditingId(null);
+        setForm(emptyForm);
       }
 
-      setDeleteTarget(null)
-      showMessage('تم حذف المورد')
-      await loadSuppliers(supplierPage)
+      setDeleteTarget(null);
+      showMessage('تم حذف المورد');
+      await loadSuppliers(supplierPage);
     } catch (error: any) {
-      console.error('Failed to delete supplier:', error)
+      console.error('Failed to delete supplier:', error);
 
-      showMessage(error?.message || 'حدث خطأ أثناء حذف المورد')
+      showMessage(error?.message || 'حدث خطأ أثناء حذف المورد');
     } finally {
-      setDeletingSupplier(false)
+      setDeletingSupplier(false);
+    }
+  }
+
+  function openOpeningBalance(supplier: Supplier) {
+    setOpeningSupplier(supplier);
+    setOpeningDirection('payable');
+    setOpeningAmount('');
+    setOpeningNotes('');
+  }
+
+  async function saveOpeningBalance() {
+    if (!openingSupplier || savingOpening) return;
+
+    const amount = Number(openingAmount);
+
+    if (!Number.isFinite(amount) || amount <= 0 || !openingNotes.trim()) {
+      showMessage('اكتب المبلغ والسبب بشكل صحيح');
+      return;
+    }
+
+    setSavingOpening(true);
+
+    try {
+      await window.api.createSupplierOpeningBalance({
+        supplier_id: openingSupplier.id,
+        direction: openingDirection,
+        amount,
+        notes: openingNotes.trim(),
+      });
+
+      setOpeningSupplier(null);
+      setOpeningAmount('');
+      setOpeningNotes('');
+
+      await loadSuppliers();
+
+      showMessage('تم تسجيل الرصيد الافتتاحي بنجاح');
+    } catch (error) {
+      showMessage(getErrorMessage(error, 'تعذر تسجيل الرصيد الافتتاحي'));
+    } finally {
+      setSavingOpening(false);
     }
   }
 
   async function openStatement(supplier: Supplier) {
-    setStatementLoading(true)
-    setSupplierStatementPage(1)
+    setStatementLoading(true);
+    setSupplierStatementPage(1);
 
     try {
-      const data = await window.api.getSupplierStatement(supplier.id)
-      setStatementData(data)
+      const data = await window.api.getSupplierStatement(supplier.id);
+      setStatementData(data);
     } catch (error) {
-      console.error('Failed to load supplier statement:', error)
-      showMessage('حدث خطأ أثناء تحميل كشف الحساب')
+      console.error('Failed to load supplier statement:', error);
+      showMessage('حدث خطأ أثناء تحميل كشف الحساب');
     } finally {
-      setStatementLoading(false)
+      setStatementLoading(false);
     }
   }
 
   async function saveSupplierStatementPdf() {
-    if (!statementData) return
+    if (!statementData) return;
 
     try {
-      const supplier = statementData.supplier
-      const summary = statementData.summary
+      const supplier = statementData.supplier;
+      const summary = statementData.summary;
       const entries = Array.isArray(statementData.entries)
         ? statementData.entries
-        : []
+        : [];
 
       const safeText = (value: unknown) =>
         String(value ?? '—')
@@ -278,7 +482,7 @@ export default function SuppliersPage() {
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;')
-          .replace(/'/g, '&#039;')
+          .replace(/'/g, '&#039;');
 
       const rowsHtml = entries.length
         ? entries
@@ -286,6 +490,9 @@ export default function SuppliersPage() {
               (entry: any) => `
               <tr>
                 <td>${safeText(formatDate(entry.created_at))}</td>
+                <td>
+                  ${safeText(entry.due_date ? formatDateOnly(entry.due_date) : '—')}
+                </td>
                 <td>${safeText(entry.title)}</td>
                 <td>${entry.debit > 0 ? safeText(money(entry.debit)) : '—'}</td>
                 <td>${entry.credit > 0 ? safeText(money(entry.credit)) : '—'}</td>
@@ -296,11 +503,11 @@ export default function SuppliersPage() {
             .join('')
         : `
         <tr>
-          <td colspan="5" style="text-align:center;padding:20px;">
+          <td colspan="6" style="text-align:center;padding:20px;">
             لا توجد حركات
           </td>
         </tr>
-      `
+      `;
 
       const html = `
       <!doctype html>
@@ -397,24 +604,29 @@ export default function SuppliersPage() {
 
             th:nth-child(1),
             td:nth-child(1) {
-              width: 18%;
+              width: 15%;
             }
 
             th:nth-child(2),
             td:nth-child(2) {
-              width: 25%;
+              width: 15%;
             }
 
             th:nth-child(3),
-            td:nth-child(3),
-            th:nth-child(4),
-            td:nth-child(4) {
-              width: 14%;
+            td:nth-child(3) {
+              width: 25%;
             }
 
+            th:nth-child(4),
+            td:nth-child(4),
             th:nth-child(5),
             td:nth-child(5) {
-              width: 29%;
+              width: 12%;
+            }
+
+            th:nth-child(6),
+            td:nth-child(6) {
+              width: 21%;
             }
 
             .footer {
@@ -467,13 +679,18 @@ export default function SuppliersPage() {
 
           <div class="summary">
             <div class="summary-card">
-              <span>إجمالي المشتريات</span>
+              <span>صافي المشتريات بعد المرتجعات</span>
               <strong>${safeText(money(summary?.total_purchased || 0))}</strong>
             </div>
 
             <div class="summary-card">
-              <span>إجمالي المدفوع</span>
+              <span>المسدد بالدفعات (محاسبيًا)</span>
               <strong>${safeText(money(summary?.total_paid || 0))}</strong>
+            </div>
+
+            <div class="summary-card">
+                <span>إجمالي مرتجعات الشراء</span>
+              <strong>${safeText(money(summary?.total_returns || 0))}</strong>
             </div>
 
             <div class="summary-card">
@@ -487,10 +704,79 @@ export default function SuppliersPage() {
             </div>
           </div>
 
+          <div class="summary">
+            <div class="summary-card">
+              <span>0 - 30 يوم</span>
+
+              <strong>
+                ${safeText(money(summary?.aging?.days_0_30 || 0))}
+              </strong>
+            </div>
+
+            <div class="summary-card">
+              <span>31 - 60 يوم</span>
+
+              <strong>
+                ${safeText(money(summary?.aging?.days_31_60 || 0))}
+              </strong>
+            </div>
+
+            <div class="summary-card">
+              <span>61 - 90 يوم</span>
+
+              <strong>
+                ${safeText(money(summary?.aging?.days_61_90 || 0))}
+              </strong>
+            </div>
+
+            <div class="summary-card">
+              <span>أكثر من 90 يوم</span>
+
+              <strong>
+                ${safeText(money(summary?.aging?.days_90_plus || 0))}
+              </strong>
+            </div>
+          </div>
+
+          <div class="summary">
+            <div class="summary-card">
+              <span>متأخر السداد</span>
+
+              <strong>
+                ${safeText(money(summary?.due?.overdue || 0))}
+              </strong>
+            </div>
+
+            <div class="summary-card">
+              <span>واجب السداد اليوم</span>
+
+              <strong>
+                ${safeText(money(summary?.due?.due_today || 0))}
+              </strong>
+            </div>
+
+            <div class="summary-card">
+              <span>واجب السداد خلال 7 أيام</span>
+
+              <strong>
+                ${safeText(money(summary?.due?.due_soon || 0))}
+              </strong>
+            </div>
+
+            <div class="summary-card">
+              <span>بدون موعد سداد</span>
+
+              <strong>
+                ${safeText(money(summary?.due?.without_due_date || 0))}
+              </strong>
+            </div>
+          </div>
+
           <table>
             <thead>
               <tr>
                 <th>التاريخ</th>
+                <th>الاستحقاق</th>
                 <th>البيان</th>
                 <th>مدين</th>
                 <th>دائن</th>
@@ -508,11 +794,11 @@ export default function SuppliersPage() {
           </div>
         </body>
       </html>
-    `
+    `;
 
       const supplierName = String(supplier?.name || 'supplier')
         .replace(/[<>:"/\\|?*]+/g, '-')
-        .trim()
+        .trim();
 
       const result = await window.api.savePdfFromHtml({
         html,
@@ -520,68 +806,284 @@ export default function SuppliersPage() {
           .toISOString()
           .slice(0, 10)}.pdf`,
         landscape: true,
-      })
+      });
 
-      if (result?.canceled) return
+      if (result?.canceled) return;
 
-      showMessage('تم حفظ كشف حساب المورد PDF بنجاح')
+      showMessage('تم حفظ كشف حساب المورد PDF بنجاح');
     } catch (error) {
-      console.error('Failed to save supplier statement PDF:', error)
-      showMessage('حدث خطأ أثناء حفظ كشف حساب المورد PDF')
+      console.error('Failed to save supplier statement PDF:', error);
+      showMessage('حدث خطأ أثناء حفظ كشف حساب المورد PDF');
+    }
+  }
+
+  function openSupplierAdvance(supplier: Supplier) {
+    setAdvanceSupplier(supplier);
+    setAdvanceAmount('');
+    setAdvanceMethod('store_cash');
+    setAdvanceNotes('');
+  }
+
+  async function saveSupplierAdvance() {
+    if (!advanceSupplier || savingAdvance) return;
+
+    const amount = Number(advanceAmount);
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      showMessage('اكتب مبلغ الدفعة المقدمة بشكل صحيح');
+      return;
+    }
+
+    setSavingAdvance(true);
+
+    try {
+      const result = await window.api.createSupplierAdvance({
+        supplier_id: advanceSupplier.id,
+        amount,
+        payment_method: advanceMethod,
+        notes: advanceNotes.trim() || null,
+      });
+
+      const supplierId = advanceSupplier.id;
+
+      setAdvanceSupplier(null);
+      setAdvanceAmount('');
+      setAdvanceNotes('');
+
+      await loadSuppliers();
+
+      if (statementData?.supplier?.id === supplierId) {
+        const data = await window.api.getSupplierStatement(supplierId);
+        setStatementData(data);
+      }
+
+      showMessage(
+        `تم تسجيل مقدم ${money(result.amount)}، والمتاح الجديد ${money(
+          result.remaining_credit,
+        )}`,
+      );
+    } catch (error) {
+      showMessage(getErrorMessage(error, 'تعذر تسجيل الدفعة المقدمة'));
+    } finally {
+      setSavingAdvance(false);
     }
   }
 
   function openSupplierPayment(supplier: Supplier) {
-    setPaymentSupplier(supplier)
-    setPaymentAmount(roundMoney(supplier.balance).toFixed(2))
-    setPaymentMethod('store_cash')
-    setPaymentNotes('')
+    setPaymentSupplier(supplier);
+
+    /*
+     * ما نفترضش إن المستخدم
+     * يريد تسوية كاملة.
+     */
+    setPaymentAmount('');
+
+    setSettleFullSupplierBalance(false);
+
+    setPaymentMethod('store_cash');
+
+    setPaymentNotes('');
   }
 
   async function saveSupplierPayment() {
-    if (!paymentSupplier || savingPayment) return
+    if (!paymentSupplier || savingPayment) return;
 
-    const amount = Number(paymentAmount || 0)
+    const amount = Number(paymentAmount || 0);
 
-    if (!Number.isFinite(amount) || amount <= 0) {
-      showMessage('اكتب مبلغ صحيح')
-      return
+    const overpaymentToCredit =
+      !settleFullSupplierBalance &&
+      roundMoney(amount) > paymentSupplier.balance;
+
+    if (
+      !Number.isFinite(amount) ||
+      (amount <= 0 && !settleFullSupplierBalance)
+    ) {
+      showMessage('اكتب مبلغ صحيح');
+      return;
     }
 
-    setSavingPayment(true)
+    setSavingPayment(true);
 
     try {
       const result = await window.api.recordSupplierPayment({
         supplier_id: paymentSupplier.id,
         amount,
+        overpayment_to_credit: overpaymentToCredit,
+        settle_full_balance: settleFullSupplierBalance,
         payment_method: paymentMethod,
         notes: paymentNotes.trim() || null,
-        actor_id: currentUser?.id,
-      })
+      });
 
-      showMessage(`تم تسجيل دفعة ${money(result.paid_amount)}`)
+      showMessage(
+        result.overpayment_credit > 0
+          ? `تم سداد ${money(result.paid_amount)}، وترحيل ${money(
+              result.overpayment_credit,
+            )} رصيدًا لصالحنا. المتاح من الزيادة: ${money(
+              result.remaining_overpayment_credit,
+            )}`
+          : result.rounding_adjustment
+            ? `تم سداد ${money(result.paid_amount)} بكاش ${money(
+                result.cash_amount,
+              )}`
+            : `تم تسجيل دفعة ${money(result.cash_amount)}`,
+      );
 
-      setPaymentSupplier(null)
-      setPaymentAmount('')
-      setPaymentNotes('')
+      setPaymentSupplier(null);
+      setPaymentAmount('');
+      setSettleFullSupplierBalance(false);
+      setPaymentNotes('');
 
-      await loadSuppliers(supplierPage)
+      await loadSuppliers(supplierPage);
 
       if (statementData?.supplier?.id === paymentSupplier.id) {
-        const data = await window.api.getSupplierStatement(paymentSupplier.id)
-        setStatementData(data)
+        const data = await window.api.getSupplierStatement(paymentSupplier.id);
+        setStatementData(data);
       }
     } catch (error) {
-      console.error('Failed to save supplier payment:', error)
-      showMessage(getErrorMessage(error, 'حدث خطأ أثناء تسجيل الدفعة'))
+      console.error('Failed to save supplier payment:', error);
+      showMessage(getErrorMessage(error, 'حدث خطأ أثناء تسجيل الدفعة'));
     } finally {
-      setSavingPayment(false)
+      setSavingPayment(false);
+    }
+  }
+
+  function canManageBalanceAction(entry: any) {
+    if (!isAdmin || entry?.cancelled_at) return false;
+
+    if (Number(entry?.opening_balance_id || 0) > 0) {
+      return true;
+    }
+
+    return (
+      entry?.type === 'supplier_account_credit' &&
+      Number(entry.account_credit_id || 0) > 0 &&
+      ['opening_credit', 'advance_payment'].includes(entry.source_type)
+    );
+  }
+
+  function openBalanceAction(entry: any, mode: 'edit' | 'cancel') {
+    if (!canManageBalanceAction(entry)) return;
+
+    const isPayable = Number(entry.opening_balance_id || 0) > 0;
+    const isAdvance = entry.source_type === 'advance_payment';
+
+    const id = Number(
+      isPayable ? entry.opening_balance_id : entry.account_credit_id,
+    );
+
+    const oldAmount = Number(
+      isPayable ? entry.opening_original_amount : entry.source_amount,
+    );
+
+    if (!id || !Number.isFinite(oldAmount) || oldAmount <= 0) {
+      showMessage('بيانات المستند غير صحيحة');
+      return;
+    }
+
+    setBalanceAction({
+      kind: isAdvance ? 'advance' : 'opening',
+      mode,
+      id,
+      direction: isPayable ? 'payable' : 'receivable',
+      oldAmount,
+      paymentMethod: String(entry.payment_method || 'store_cash'),
+    });
+
+    setBalanceActionAmount(String(oldAmount));
+    setBalanceActionMethod(String(entry.payment_method || 'store_cash'));
+    setBalanceActionNotes(String(entry.notes || ''));
+    setBalanceActionReason('');
+  }
+
+  async function saveBalanceAction() {
+    if (!balanceAction || savingBalanceAction) return;
+
+    const reason = balanceActionReason.trim();
+    const amount = Number(balanceActionAmount);
+
+    if (!reason) {
+      showMessage('سبب التعديل أو الإلغاء مطلوب');
+      return;
+    }
+
+    if (
+      balanceAction.mode === 'edit' &&
+      (!Number.isFinite(amount) || amount <= 0)
+    ) {
+      showMessage('المبلغ الجديد غير صحيح');
+      return;
+    }
+
+    setSavingBalanceAction(true);
+
+    try {
+      if (balanceAction.kind === 'opening') {
+        const result = await window.api.changeSupplierOpeningBalance({
+          opening_id: balanceAction.id,
+          direction: balanceAction.direction,
+          mode: balanceAction.mode,
+          amount: balanceAction.mode === 'edit' ? amount : undefined,
+          notes: balanceActionNotes.trim() || null,
+          reason,
+        });
+
+        if (!result.success) {
+          throw new Error('تعذر معالجة الرصيد الافتتاحي');
+        }
+      } else if (balanceAction.mode === 'edit') {
+        const result = await window.api.updateSupplierAdvance({
+          advance_id: balanceAction.id,
+          amount,
+          payment_method: balanceActionMethod,
+          notes: balanceActionNotes.trim() || null,
+          reason,
+        });
+
+        if (!result.success) {
+          throw new Error('تعذر تعديل الدفعة المقدمة');
+        }
+      } else {
+        const result = await window.api.cancelSupplierAdvance({
+          advance_id: balanceAction.id,
+          reason,
+        });
+
+        if (!result.ok) {
+          throw new Error('تعذر إلغاء الدفعة المقدمة');
+        }
+      }
+
+      const kind = balanceAction.kind;
+      const mode = balanceAction.mode;
+      const supplierId = Number(statementData?.supplier?.id || 0);
+
+      setBalanceAction(null);
+      setBalanceActionReason('');
+      setBalanceActionAmount('');
+      setBalanceActionNotes('');
+
+      await loadSuppliers(supplierPage);
+
+      if (supplierId) {
+        const data = await window.api.getSupplierStatement(supplierId);
+        setStatementData(data);
+      }
+
+      showMessage(
+        `تم ${mode === 'edit' ? 'تعديل' : 'إلغاء'} ${
+          kind === 'opening' ? 'الرصيد الافتتاحي' : 'الدفعة المقدمة'
+        } بنجاح`,
+      );
+    } catch (error) {
+      showMessage(getErrorMessage(error, 'تعذر حفظ العملية'));
+    } finally {
+      setSavingBalanceAction(false);
     }
   }
 
   function canManageStatementPayment(entry: any) {
     if (!entry?.batch_id) {
-      return false
+      return false;
     }
 
     if (
@@ -589,107 +1091,146 @@ export default function SuppliersPage() {
       entry.replacement_batch_id ||
       !entry.is_latest_mutable_batch
     ) {
-      return false
+      return false;
     }
 
-    return (
-      isAdmin ||
-      Number(entry.batch_created_by || 0) === Number(currentUser?.id || 0)
-    )
+    /*
+     * تعديل/إلغاء دفعة المورد
+     * True Admin Only.
+     */
+    return isAdmin;
   }
 
   function paymentMethodLabel(value?: string | null) {
-    if (!value) return '—'
+    if (!value) return '—';
 
     return (
       CASH_ACCOUNT_OPTIONS.find((option) => option.value === value)?.label ||
       value
-    )
+    );
+  }
+
+  function getEditablePaymentOutstanding(entry: any) {
+    const oldAccountingAmount = preservePrecision(Number(entry?.credit || 0));
+
+    const purchaseId = Number(entry?.purchase_id || 0);
+
+    if (purchaseId) {
+      const purchase = statementData?.purchases?.find(
+        (row: any) => Number(row.id) === purchaseId,
+      );
+
+      return preciseAdd(
+        Number(purchase?.remaining_amount || 0),
+        oldAccountingAmount,
+      );
+    }
+
+    return preciseAdd(
+      Number(statementData?.supplier?.balance || 0),
+      oldAccountingAmount,
+    );
   }
 
   function openPaymentEdit(entry: any) {
     if (!canManageStatementPayment(entry)) {
-      return
+      return;
     }
 
     setPaymentAction({
       mode: 'edit',
       entry,
-    })
+    });
 
-    setPaymentActionAmount(String(Number(entry.credit || 0)))
+    setPaymentActionAmount(
+      String(Number(entry.cash_amount ?? entry.credit ?? 0)),
+    );
 
-    setPaymentActionMethod(String(entry.payment_method || 'store_cash'))
+    setPaymentActionSettleFullBalance(Boolean(entry.settle_full_balance));
 
-    setPaymentActionNotes(String(entry.notes || ''))
+    setPaymentActionMethod(String(entry.payment_method || 'store_cash'));
 
-    setPaymentActionReason('')
-    setPaymentActionPassword('')
+    setPaymentActionNotes(String(entry.notes || ''));
 
-    setPaymentActionRequirePassword(Boolean(entry.requires_admin_password))
+    setPaymentActionReason('');
+    setPaymentActionPassword('');
+
+    setPaymentActionRequirePassword(Boolean(entry.requires_admin_password));
   }
 
   function openPaymentCancel(entry: any) {
     if (!canManageStatementPayment(entry)) {
-      return
+      return;
     }
 
     setPaymentAction({
       mode: 'cancel',
       entry,
-    })
+    });
 
-    setPaymentActionAmount('')
-    setPaymentActionMethod('store_cash')
-    setPaymentActionNotes('')
-    setPaymentActionReason('')
-    setPaymentActionPassword('')
+    setPaymentActionAmount('');
+    setPaymentActionMethod('store_cash');
+    setPaymentActionSettleFullBalance(false);
+    setPaymentActionNotes('');
+    setPaymentActionReason('');
+    setPaymentActionPassword('');
 
-    setPaymentActionRequirePassword(Boolean(entry.requires_admin_password))
+    setPaymentActionRequirePassword(Boolean(entry.requires_admin_password));
   }
 
   function closePaymentAction() {
-    if (savingPaymentAction) return
+    if (savingPaymentAction) return;
 
-    setPaymentAction(null)
-    setPaymentActionAmount('')
-    setPaymentActionMethod('store_cash')
-    setPaymentActionNotes('')
-    setPaymentActionReason('')
-    setPaymentActionPassword('')
-    setPaymentActionRequirePassword(false)
+    setPaymentAction(null);
+    setPaymentActionAmount('');
+    setPaymentActionMethod('store_cash');
+    setPaymentActionSettleFullBalance(false);
+    setPaymentActionNotes('');
+    setPaymentActionReason('');
+    setPaymentActionPassword('');
+    setPaymentActionRequirePassword(false);
   }
 
   async function savePaymentAction() {
     if (!paymentAction || savingPaymentAction) {
-      return
+      return;
     }
 
-    const batchId = Number(paymentAction.entry?.batch_id || 0)
+    const batchId = Number(paymentAction.entry?.batch_id || 0);
 
     if (!batchId) {
-      showMessage('رقم دفعة المورد غير صحيح')
-      return
+      showMessage('رقم دفعة المورد غير صحيح');
+      return;
     }
 
     if (paymentAction.mode === 'edit') {
-      const amount = Number(paymentActionAmount || 0)
+      const amount = Number(paymentActionAmount || 0);
 
-      if (!Number.isFinite(amount) || amount <= 0) {
-        showMessage('اكتب مبلغ دفعة صحيح')
-        return
+      if (
+        !Number.isFinite(amount) ||
+        (amount <= 0 && !paymentActionSettleFullBalance)
+      ) {
+        showMessage('اكتب مبلغ دفعة صحيح');
+
+        return;
       }
-    } else if (!paymentActionReason.trim()) {
-      showMessage('سبب الإلغاء مطلوب')
-      return
+    }
+
+    if (!paymentActionReason.trim()) {
+      showMessage(
+        paymentAction.mode === 'edit'
+          ? 'سبب تعديل دفعة المورد مطلوب'
+          : 'سبب الإلغاء مطلوب',
+      );
+      return;
     }
 
     if (paymentActionRequirePassword && !paymentActionPassword.trim()) {
-      showMessage('كلمة مرور المدير مطلوبة')
-      return
+      showMessage('كلمة مرور المدير مطلوبة');
+      return;
     }
 
-    setSavingPaymentAction(true)
+    setSavingPaymentAction(true);
 
     try {
       const result =
@@ -698,13 +1239,11 @@ export default function SuppliersPage() {
               batch_id: batchId,
 
               amount: Number(paymentActionAmount),
-
+              settle_full_balance: paymentActionSettleFullBalance,
               payment_method: paymentActionMethod,
 
               notes: paymentActionNotes.trim() || null,
-
-              actor_id: currentUser?.id,
-
+              reason: paymentActionReason.trim(),
               admin_password: paymentActionRequirePassword
                 ? paymentActionPassword
                 : undefined,
@@ -713,55 +1252,52 @@ export default function SuppliersPage() {
               batch_id: batchId,
 
               reason: paymentActionReason.trim(),
-
-              actor_id: currentUser?.id,
-
               admin_password: paymentActionRequirePassword
                 ? paymentActionPassword
                 : undefined,
-            })
+            });
 
       if (!result.success) {
         const errorMessage =
           result.message ||
           (paymentAction.mode === 'edit'
             ? 'تعذر تعديل دفعة المورد'
-            : 'تعذر إلغاء دفعة المورد')
+            : 'تعذر إلغاء دفعة المورد');
 
         if (errorMessage.includes('كلمة مرور')) {
-          setPaymentActionRequirePassword(true)
+          setPaymentActionRequirePassword(true);
         }
 
-        showMessage(errorMessage)
+        showMessage(errorMessage);
 
-        return
+        return;
       }
 
-      const supplierId = Number(statementData?.supplier?.id || 0)
+      const supplierId = Number(statementData?.supplier?.id || 0);
 
-      setPaymentAction(null)
-      setPaymentActionAmount('')
-      setPaymentActionNotes('')
-      setPaymentActionReason('')
-      setPaymentActionPassword('')
+      setPaymentAction(null);
+      setPaymentActionAmount('');
+      setPaymentActionNotes('');
+      setPaymentActionReason('');
+      setPaymentActionPassword('');
 
-      setPaymentActionRequirePassword(false)
+      setPaymentActionRequirePassword(false);
 
-      await loadSuppliers(supplierPage)
+      await loadSuppliers(supplierPage);
 
       if (supplierId) {
-        const data = await window.api.getSupplierStatement(supplierId)
+        const data = await window.api.getSupplierStatement(supplierId);
 
-        setStatementData(data)
+        setStatementData(data);
       }
 
       showMessage(
         paymentAction.mode === 'edit'
           ? 'تم تعديل دفعة المورد'
           : 'تم إلغاء دفعة المورد',
-      )
+      );
     } catch (error) {
-      console.error('Failed to process supplier payment:', error)
+      console.error('Failed to process supplier payment:', error);
 
       showMessage(
         getErrorMessage(
@@ -770,9 +1306,9 @@ export default function SuppliersPage() {
             ? 'حدث خطأ أثناء تعديل الدفعة'
             : 'حدث خطأ أثناء إلغاء الدفعة',
         ),
-      )
+      );
     } finally {
-      setSavingPaymentAction(false)
+      setSavingPaymentAction(false);
     }
   }
 
@@ -792,15 +1328,15 @@ export default function SuppliersPage() {
         <span style={{ color: '#94a3b8', fontWeight: 800 }}>{title}</span>
         <strong style={{ color: '#fff', fontSize: '18px' }}>{value}</strong>
       </div>
-    )
+    );
   }
 
   function formatDate(value?: string) {
-    if (!value) return '—'
+    if (!value) return '—';
 
     try {
-      const raw = String(value)
-      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z'
+      const raw = String(value);
+      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
 
       return new Date(normalized).toLocaleString('ar-EG', {
         year: 'numeric',
@@ -808,9 +1344,9 @@ export default function SuppliersPage() {
         day: '2-digit',
         hour: '2-digit',
         minute: '2-digit',
-      })
+      });
     } catch {
-      return value
+      return value;
     }
   }
 
@@ -820,17 +1356,38 @@ export default function SuppliersPage() {
         ? error.message
         : typeof error === 'string'
           ? error
-          : ''
+          : '';
 
     const match = raw.match(
       /Error invoking remote method '[^']+': Error: (.*)$/,
-    )
+    );
 
-    return match?.[1] || raw || fallback
+    return match?.[1] || raw || fallback;
   }
+
+  function formatDateOnly(value?: string | null) {
+    const raw = String(value || '').trim();
+
+    if (!raw) {
+      return '—';
+    }
+
+    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+    if (!match) {
+      return raw;
+    }
+
+    return `${match[3]}/${match[2]}/${match[1]}`;
+  }
+
+  const selectedFinancialTrace = (statementData?.financial_traces ?? []).find(
+    (item: any) => item.key === financialTraceKey,
+  );
 
   return (
     <div
+      className="suppliers-responsive-page"
       style={{
         display: 'grid',
         gap: '18px',
@@ -850,7 +1407,9 @@ export default function SuppliersPage() {
             zIndex: 1000001,
             padding: '12px 18px',
             borderRadius: '14px',
-            background: 'rgba(37,99,235,0.96)',
+            background: isErrorMessage(message)
+              ? 'rgba(239,68,68,0.95)'
+              : 'rgba(16,185,129,0.95)',
             color: '#fff',
             fontWeight: 800,
             boxShadow: '0 18px 40px rgba(0,0,0,0.35)',
@@ -861,7 +1420,7 @@ export default function SuppliersPage() {
         </div>
       )}
 
-      <div className="glass-card" style={cardStyle}>
+      <div className="glass-card supplier-filter-card" style={cardStyle}>
         <div
           style={{
             display: 'flex',
@@ -886,9 +1445,70 @@ export default function SuppliersPage() {
           onChange={(e) => setSearch(e.target.value)}
           style={inputStyle}
         />
+
+        <div
+          className="supplier-debt-summary"
+          style={{
+            display: 'grid',
+
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 145px), 1fr))',
+
+            gap: '8px',
+          }}
+        >
+          <InfoCard
+            title="إجمالي الفواتير المفتوحة"
+            value={money(supplierAging.total)}
+          />
+
+          <InfoCard
+            title="أرصدة دائنة للموردين"
+            value={money(supplierAging.supplier_credit)}
+          />
+
+          <InfoCard
+            title="صافي المستحق للموردين"
+            value={money(supplierAging.net_total)}
+          />
+
+          <InfoCard title="0 - 30 يوم" value={money(supplierAging.days_0_30)} />
+
+          <InfoCard
+            title="31 - 60 يوم"
+            value={money(supplierAging.days_31_60)}
+          />
+
+          <InfoCard
+            title="61 - 90 يوم"
+            value={money(supplierAging.days_61_90)}
+          />
+
+          <InfoCard
+            title="أكثر من 90 يوم"
+            value={money(supplierAging.days_90_plus)}
+          />
+
+          <InfoCard title="متأخر السداد" value={money(supplierDue.overdue)} />
+
+          <InfoCard
+            title="واجب السداد اليوم"
+            value={money(supplierDue.due_today)}
+          />
+
+          <InfoCard
+            title="واجب السداد خلال 7 أيام"
+            value={money(supplierDue.due_soon)}
+          />
+
+          <InfoCard
+            title="بدون موعد سداد"
+            value={money(supplierDue.without_due_date)}
+          />
+        </div>
       </div>
 
-      <div className="glass-card" style={cardStyle}>
+      <div className="glass-card supplier-form-card" style={cardStyle}>
         <h3 style={{ margin: 0, textAlign: 'right' }}>
           {editingId ? `تعديل: ${editingSupplier?.name || ''}` : 'إضافة مورد'}
         </h3>
@@ -896,7 +1516,8 @@ export default function SuppliersPage() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 230px), 1fr))',
             gap: '12px',
           }}
         >
@@ -925,6 +1546,22 @@ export default function SuppliersPage() {
           />
 
           <input
+            type="number"
+            min={0}
+            step={1}
+            placeholder="مدة الائتمان بالأيام - فارغ = بدون موعد سداد"
+            value={form.credit_days}
+            onChange={(e) =>
+              setForm((p) => ({
+                ...p,
+
+                credit_days: e.target.value,
+              }))
+            }
+            style={inputStyle}
+          />
+
+          <input
             placeholder="ملاحظات"
             value={form.notes}
             onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
@@ -936,6 +1573,7 @@ export default function SuppliersPage() {
         </div>
 
         <div
+          className="supplier-form-actions"
           style={{ display: 'flex', gap: '10px', justifyContent: 'flex-start' }}
         >
           <button
@@ -968,7 +1606,7 @@ export default function SuppliersPage() {
       </div>
 
       <div
-        className="glass-card table-scroll"
+        className="glass-card supplier-list-card"
         style={{
           padding: '18px',
           borderRadius: '18px',
@@ -979,39 +1617,48 @@ export default function SuppliersPage() {
           boxSizing: 'border-box',
         }}
       >
-        <PaginationBar
-          page={supplierPage}
-          totalItems={suppliersTotal}
-          loading={loading}
-          onPageChange={(page) => {
-            void loadSuppliers(page)
-          }}
-        />
-
         <table
+          className="supplier-responsive-table"
           style={{
             width: '100%',
-            minWidth: '980px',
+            minWidth: 0,
             borderCollapse: 'collapse',
             direction: 'rtl',
           }}
         >
           <thead>
             <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-              <th style={thStyle}>المورد</th>
-              <th style={thStyle}>الهاتف</th>
-              <th style={thStyle}>الإيميل</th>
-              <th style={thStyle}>العنوان</th>
-              <th style={thStyle}>إجمالي المشتريات</th>
-              <th style={thStyle}>الرصيد</th>
-              <th style={thStyle}>إجراءات</th>
+              <th data-column="supplier" style={thStyle}>
+                المورد
+              </th>
+              <th data-column="phone" style={thStyle}>
+                الهاتف
+              </th>
+              <th data-column="email" style={thStyle}>
+                الإيميل
+              </th>
+              <th data-column="address" style={thStyle}>
+                العنوان
+              </th>
+              <th data-column="purchased" style={thStyle}>
+                إجمالي المشتريات
+              </th>
+              <th data-column="balance" style={thStyle}>
+                الرصيد
+              </th>
+              <th data-column="days" style={thStyle}>
+                مدة الائتمان
+              </th>
+              <th data-column="actions" style={thStyle}>
+                إجراءات
+              </th>
             </tr>
           </thead>
 
           <tbody>
             {loading && (
               <tr>
-                <td colSpan={7} style={{ ...tdStyle, textAlign: 'center' }}>
+                <td colSpan={8} style={{ ...tdStyle, textAlign: 'center' }}>
                   جاري التحميل...
                 </td>
               </tr>
@@ -1023,7 +1670,11 @@ export default function SuppliersPage() {
                   key={supplier.id}
                   style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                 >
-                  <td style={tdStyle}>
+                  <td
+                    data-column="supplier"
+                    data-label="المورد"
+                    style={tdStyle}
+                  >
                     <strong>{supplier.name}</strong>
                     {supplier.notes && (
                       <div
@@ -1037,23 +1688,57 @@ export default function SuppliersPage() {
                       </div>
                     )}
                   </td>
-                  <td style={tdStyle}>{supplier.phone || '—'}</td>
-                  <td style={tdStyle}>{supplier.email || '—'}</td>
-                  <td style={tdStyle}>{supplier.address || '—'}</td>
-                  <td style={tdStyle}>{money(supplier.total_purchased)}</td>
+                  <td data-column="phone" data-label="الهاتف" style={tdStyle}>
+                    {supplier.phone || '—'}
+                  </td>
+                  <td data-column="email" data-label="الإيميل" style={tdStyle}>
+                    {supplier.email || '—'}
+                  </td>
                   <td
+                    data-column="address"
+                    data-label="العنوان"
+                    style={tdStyle}
+                  >
+                    {supplier.address || '—'}
+                  </td>
+                  <td
+                    data-column="purchased"
+                    data-label="إجمالي المشتريات"
+                    style={tdStyle}
+                  >
+                    {money(supplier.total_purchased)}
+                  </td>
+                  <td
+                    data-column="balance"
+                    data-label="الرصيد"
                     style={{
                       ...tdStyle,
-                      color:
-                        roundMoney(supplier.balance) > 0
-                          ? '#fca5a5'
+                      color: hasPositivePreciseAmount(supplier.balance)
+                        ? '#fca5a5'
+                        : hasPositivePreciseAmount(-supplier.balance)
+                          ? '#fbbf24'
                           : '#6ee7b7',
                       fontWeight: 900,
                     }}
                   >
                     {money(supplier.balance)}
                   </td>
-                  <td style={tdStyle}>
+                  <td
+                    data-column="days"
+                    data-label="مدة الائتمان"
+                    style={tdStyle}
+                  >
+                    {supplier.credit_days == null
+                      ? 'بدون موعد سداد'
+                      : supplier.credit_days === 0
+                        ? 'نفس اليوم'
+                        : `${supplier.credit_days} يوم`}
+                  </td>
+                  <td
+                    data-column="actions"
+                    data-label="إجراءات"
+                    style={tdStyle}
+                  >
                     <div
                       style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
                     >
@@ -1065,40 +1750,66 @@ export default function SuppliersPage() {
                         تعديل
                       </button>
 
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => requestDeleteSupplier(supplier)}
-                          style={{
-                            ...smallButtonStyle,
-                            borderColor: '#ef4444',
-                            color: '#fca5a5',
-                            background: 'rgba(239,68,68,0.10)',
-                          }}
-                        >
-                          حذف
-                        </button>
-                      )}
                       <button
                         type="button"
-                        onClick={() => openStatement(supplier)}
-                        style={smallButtonStyle}
+                        onClick={() => requestDeleteSupplier(supplier)}
+                        style={{
+                          ...smallButtonStyle,
+                          borderColor: '#ef4444',
+                          color: '#fca5a5',
+                          background: 'rgba(239,68,68,0.10)',
+                        }}
                       >
-                        كشف حساب
+                        حذف
                       </button>
 
-                      {roundMoney(supplier.balance) > 0 && (
+                      {canManagePurchases && (
                         <button
                           type="button"
-                          onClick={() => openSupplierPayment(supplier)}
+                          onClick={() => openStatement(supplier)}
+                          style={smallButtonStyle}
+                        >
+                          كشف حساب
+                        </button>
+                      )}
+
+                      {isAdmin && supplier.can_create_opening_balance === 1 && (
+                        <button
+                          type="button"
+                          onClick={() => openOpeningBalance(supplier)}
+                          style={smallButtonStyle}
+                        >
+                          رصيد افتتاحي
+                        </button>
+                      )}
+
+                      {canManagePurchases &&
+                        hasPositivePreciseAmount(supplier.balance) && (
+                          <button
+                            type="button"
+                            onClick={() => openSupplierPayment(supplier)}
+                            style={{
+                              ...smallButtonStyle,
+                              borderColor: '#22c55e',
+                              color: '#86efac',
+                              background: 'rgba(34,197,94,0.10)',
+                            }}
+                          >
+                            تسجيل دفعة
+                          </button>
+                        )}
+
+                      {canManagePurchases && (
+                        <button
+                          type="button"
+                          onClick={() => openSupplierAdvance(supplier)}
                           style={{
                             ...smallButtonStyle,
-                            borderColor: '#22c55e',
-                            color: '#86efac',
-                            background: 'rgba(34,197,94,0.10)',
+                            borderColor: '#38bdf8',
+                            color: '#7dd3fc',
                           }}
                         >
-                          تسجيل دفعة
+                          دفعة مقدمة
                         </button>
                       )}
                     </div>
@@ -1109,7 +1820,7 @@ export default function SuppliersPage() {
             {!loading && suppliers.length === 0 && (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   style={{
                     ...tdStyle,
                     textAlign: 'center',
@@ -1123,11 +1834,22 @@ export default function SuppliersPage() {
             )}
           </tbody>
         </table>
+        <PaginationBar
+          page={supplierPage}
+          totalItems={suppliersTotal}
+          loading={loading}
+          onPageChange={(page) => {
+            void loadSuppliers(page);
+          }}
+        />
       </div>
       {statementData && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card supplier-statement-modal"
+            className="theme-modal-card supplier-responsive-dialog supplier-statement-modal"
             style={{
               ...modalStyle,
 
@@ -1169,19 +1891,20 @@ export default function SuppliersPage() {
                   gap: '8px',
                 }}
               >
-                <button
-                  type="button"
-                  onClick={saveSupplierStatementPdf}
-                  disabled={statementLoading}
-                  style={{
-                    ...secondaryButtonStyle,
-                    opacity: statementLoading ? 0.6 : 1,
-                    cursor: statementLoading ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  حفظ PDF
-                </button>
-
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={saveSupplierStatementPdf}
+                    disabled={statementLoading}
+                    style={{
+                      ...secondaryButtonStyle,
+                      opacity: statementLoading ? 0.6 : 1,
+                      cursor: statementLoading ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    حفظ PDF
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setStatementData(null)}
@@ -1195,18 +1918,23 @@ export default function SuppliersPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 170px), 1fr))',
                 gap: '12px',
                 marginBottom: '18px',
               }}
             >
               <InfoCard
-                title="إجمالي المشتريات"
+                title="صافي المشتريات بعد المرتجعات"
                 value={money(statementData.summary.total_purchased)}
               />
               <InfoCard
-                title="إجمالي المدفوع"
+                title="المسدد بالدفعات (محاسبيًا)"
                 value={money(statementData.summary.total_paid)}
+              />
+              <InfoCard
+                title="إجمالي مرتجعات الشراء"
+                value={money(statementData.summary.total_returns)}
               />
               <InfoCard
                 title="الرصيد الحالي"
@@ -1218,7 +1946,132 @@ export default function SuppliersPage() {
               />
             </div>
 
-            {roundMoney(statementData.summary.balance) > 0 && (
+            <div
+              style={{
+                marginBottom: '18px',
+
+                display: 'grid',
+
+                gap: '10px',
+              }}
+            >
+              <strong
+                style={{
+                  color: '#cbd5e1',
+
+                  fontSize: '13px',
+
+                  textAlign: 'right',
+                }}
+              >
+                أعمار الفواتير المفتوحة قبل خصم الرصيد الدائن
+              </strong>
+
+              <div
+                style={{
+                  display: 'grid',
+
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
+
+                  gap: '10px',
+                }}
+              >
+                <InfoCard
+                  title="إجمالي الفواتير المفتوحة"
+                  value={money(statementData.summary?.aging?.total || 0)}
+                />
+
+                <InfoCard
+                  title="الرصيد الدائن المتاح من كل المصادر"
+                  value={money(
+                    statementData.summary?.aging?.supplier_credit || 0,
+                  )}
+                />
+
+                <InfoCard
+                  title="صافي المستحق"
+                  value={money(statementData.summary?.aging?.net_total || 0)}
+                />
+
+                <InfoCard
+                  title="0 - 30 يوم"
+                  value={money(statementData.summary?.aging?.days_0_30 || 0)}
+                />
+
+                <InfoCard
+                  title="31 - 60 يوم"
+                  value={money(statementData.summary?.aging?.days_31_60 || 0)}
+                />
+
+                <InfoCard
+                  title="61 - 90 يوم"
+                  value={money(statementData.summary?.aging?.days_61_90 || 0)}
+                />
+
+                <InfoCard
+                  title="أكثر من 90 يوم"
+                  value={money(statementData.summary?.aging?.days_90_plus || 0)}
+                />
+              </div>
+            </div>
+
+            <div
+              style={{
+                marginBottom: '18px',
+
+                display: 'grid',
+
+                gap: '10px',
+              }}
+            >
+              <strong
+                style={{
+                  color: '#cbd5e1',
+
+                  fontSize: '13px',
+
+                  textAlign: 'right',
+                }}
+              >
+                مواعيد سداد الموردين
+              </strong>
+
+              <div
+                style={{
+                  display: 'grid',
+
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
+
+                  gap: '10px',
+                }}
+              >
+                <InfoCard
+                  title="متأخر السداد"
+                  value={money(statementData.summary?.due?.overdue || 0)}
+                />
+
+                <InfoCard
+                  title="واجب السداد اليوم"
+                  value={money(statementData.summary?.due?.due_today || 0)}
+                />
+
+                <InfoCard
+                  title="واجب السداد خلال 7 أيام"
+                  value={money(statementData.summary?.due?.due_soon || 0)}
+                />
+
+                <InfoCard
+                  title="بدون موعد سداد"
+                  value={money(
+                    statementData.summary?.due?.without_due_date || 0,
+                  )}
+                />
+              </div>
+            </div>
+
+            {hasPositivePreciseAmount(statementData.summary.balance) && (
               <div
                 style={{
                   display: 'flex',
@@ -1238,6 +2091,10 @@ export default function SuppliersPage() {
                       notes: statementData.supplier.notes,
                       total_purchased: statementData.supplier.total_purchased,
                       balance: statementData.supplier.balance,
+                      credit_days:
+                        statementData.supplier.credit_days == null
+                          ? null
+                          : Number(statementData.supplier.credit_days),
                       created_at: statementData.supplier.created_at,
                     })
                   }
@@ -1248,21 +2105,15 @@ export default function SuppliersPage() {
               </div>
             )}
 
-            <PaginationBar
-              page={supplierStatementPage}
-              totalItems={statementData.entries?.length || 0}
-              pageSize={SUPPLIER_STATEMENT_PAGE_SIZE}
-              loading={statementLoading}
-              onPageChange={setSupplierStatementPage}
-            />
-
             <div
+              className="supplier-statement-table-wrap"
               style={{
                 width: '100%',
                 overflowX: 'hidden',
               }}
             >
               <table
+                className="supplier-statement-responsive-table"
                 style={{
                   width: '100%',
                   borderCollapse: 'collapse',
@@ -1272,13 +2123,30 @@ export default function SuppliersPage() {
               >
                 <thead>
                   <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                    <th style={statementThStyle}>التاريخ</th>
-                    <th style={statementThStyle}>البيان</th>
-                    <th style={statementThStyle}>مدين</th>
-                    <th style={statementThStyle}>دائن</th>
-                    <th style={statementThStyle}>طريقة الدفع</th>
-                    <th style={statementThStyle}>ملاحظات</th>
-                    <th style={statementThStyle}>إجراءات</th>
+                    <th data-column="date" style={statementThStyle}>
+                      التاريخ
+                    </th>
+                    <th data-column="due" style={statementThStyle}>
+                      الاستحقاق
+                    </th>
+                    <th data-column="description" style={statementThStyle}>
+                      البيان
+                    </th>
+                    <th data-column="debit" style={statementThStyle}>
+                      مدين
+                    </th>
+                    <th data-column="credit" style={statementThStyle}>
+                      دائن
+                    </th>
+                    <th data-column="method" style={statementThStyle}>
+                      طريقة الدفع
+                    </th>
+                    <th data-column="notes" style={statementThStyle}>
+                      ملاحظات
+                    </th>
+                    <th data-column="actions" style={statementThStyle}>
+                      إجراءات
+                    </th>
                   </tr>
                 </thead>
 
@@ -1286,7 +2154,7 @@ export default function SuppliersPage() {
                   {statementLoading && (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         style={{ ...statementTdStyle, textAlign: 'center' }}
                       >
                         جاري التحميل...
@@ -1309,11 +2177,64 @@ export default function SuppliersPage() {
                             borderTop: '1px solid rgba(255,255,255,0.06)',
                           }}
                         >
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="date"
+                            data-label="التاريخ"
+                            style={statementTdStyle}
+                          >
                             {formatDate(entry.created_at)}
                           </td>
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="due"
+                            data-label="الاستحقاق"
+                            style={{
+                              ...statementTdStyle,
+
+                              color: entry.due_date ? '#fde68a' : '#94a3b8',
+                            }}
+                          >
+                            {formatDateOnly(entry.due_date)}
+                          </td>
+                          <td
+                            data-column="description"
+                            data-label="البيان"
+                            style={statementTdStyle}
+                          >
                             <strong>{entry.title}</strong>
+
+                            {((entry.type === 'supplier_account_credit' &&
+                              entry.account_credit_id) ||
+                              (entry.type === 'payment' && entry.batch_id)) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setFinancialTraceKey(
+                                    entry.type === 'supplier_account_credit'
+                                      ? `credit-${entry.account_credit_id}`
+                                      : `payment-${entry.batch_id}`,
+                                  )
+                                }
+                                style={{
+                                  ...smallButtonStyle,
+                                  display: 'block',
+                                  marginTop: '7px',
+                                }}
+                              >
+                                سجل الحركة المالي
+                              </button>
+                            )}
+
+                            {entry.created_by_name && (
+                              <div
+                                style={{
+                                  color: '#94a3b8',
+                                  fontSize: '11px',
+                                  marginTop: '4px',
+                                }}
+                              >
+                                سُجّل بواسطة: {entry.created_by_name}
+                              </div>
+                            )}
 
                             {entry.allocations_text && (
                               <div
@@ -1330,6 +2251,8 @@ export default function SuppliersPage() {
                             )}
                           </td>
                           <td
+                            data-column="debit"
+                            data-label="مدين"
                             style={{
                               ...statementTdStyle,
                               color: entry.debit > 0 ? '#fca5a5' : '#e5e7eb',
@@ -1338,6 +2261,8 @@ export default function SuppliersPage() {
                             {entry.debit > 0 ? money(entry.debit) : '—'}
                           </td>
                           <td
+                            data-column="credit"
+                            data-label="دائن"
                             style={{
                               ...statementTdStyle,
                               color: entry.credit > 0 ? '#6ee7b7' : '#e5e7eb',
@@ -1345,14 +2270,29 @@ export default function SuppliersPage() {
                           >
                             {entry.credit > 0 ? money(entry.credit) : '—'}
                           </td>
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="method"
+                            data-label="طريقة الدفع"
+                            style={statementTdStyle}
+                          >
                             {paymentMethodLabel(entry.payment_method)}
                           </td>
 
-                          <td style={statementTdStyle}>{entry.notes || '—'}</td>
+                          <td
+                            data-column="notes"
+                            data-label="ملاحظات"
+                            style={statementTdStyle}
+                          >
+                            {entry.notes || '—'}
+                          </td>
 
-                          <td style={statementTdStyle}>
-                            {canManageStatementPayment(entry) ? (
+                          <td
+                            data-column="actions"
+                            data-label="إجراءات"
+                            style={statementTdStyle}
+                          >
+                            {canManageStatementPayment(entry) ||
+                            canManageBalanceAction(entry) ? (
                               <div
                                 style={{
                                   display: 'flex',
@@ -1362,7 +2302,11 @@ export default function SuppliersPage() {
                               >
                                 <button
                                   type="button"
-                                  onClick={() => openPaymentEdit(entry)}
+                                  onClick={() =>
+                                    canManageStatementPayment(entry)
+                                      ? openPaymentEdit(entry)
+                                      : openBalanceAction(entry, 'edit')
+                                  }
                                   style={{
                                     ...smallButtonStyle,
                                     color: '#fde68a',
@@ -1375,7 +2319,11 @@ export default function SuppliersPage() {
 
                                 <button
                                   type="button"
-                                  onClick={() => openPaymentCancel(entry)}
+                                  onClick={() =>
+                                    canManageStatementPayment(entry)
+                                      ? openPaymentCancel(entry)
+                                      : openBalanceAction(entry, 'cancel')
+                                  }
                                   style={{
                                     ...smallButtonStyle,
                                     color: '#fca5a5',
@@ -1396,7 +2344,7 @@ export default function SuppliersPage() {
                   {!statementLoading && statementData.entries.length === 0 && (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         style={{
                           ...tdStyle,
                           textAlign: 'center',
@@ -1411,13 +2359,200 @@ export default function SuppliersPage() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              page={supplierStatementPage}
+              totalItems={statementData.entries?.length || 0}
+              pageSize={SUPPLIER_STATEMENT_PAGE_SIZE}
+              loading={statementLoading}
+              onPageChange={setSupplierStatementPage}
+            />
+          </div>
+        </div>
+      )}
+
+      {financialTraceKey && (
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={{ ...modalOverlayStyle, zIndex: 1000002 }}
+        >
+          <div
+            className="theme-modal-card supplier-responsive-dialog supplier-financial-trace-modal"
+            role="dialog"
+            aria-label="سجل تتبع الحركة المالية"
+            style={{
+              ...modalStyle,
+              width: 'min(740px, calc(100vw - 24px))',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              direction: 'rtl',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '12px',
+              }}
+            >
+              <h3 style={{ margin: 0 }}>سجل تتبع الحركة المالية</h3>
+              <button
+                type="button"
+                style={secondaryButtonStyle}
+                onClick={() => setFinancialTraceKey(null)}
+              >
+                إغلاق
+              </button>
+            </div>
+
+            {selectedFinancialTrace ? (
+              <div
+                className="supplier-financial-trace-sections"
+                style={{
+                  display: 'grid',
+                  gap: '15px',
+                  marginTop: '18px',
+                  lineHeight: 1.9,
+                }}
+              >
+                <div>
+                  <strong>{selectedFinancialTrace.title}</strong>
+                  <div>
+                    القيمة المحاسبية الحالية:{' '}
+                    {money(selectedFinancialTrace.amount)}
+                  </div>
+                  {selectedFinancialTrace.cash_amount != null && (
+                    <div>
+                      النقدية الأصلية للدفعة:{' '}
+                      {money(selectedFinancialTrace.cash_amount)}
+                    </div>
+                  )}
+                  <div>
+                    الحساب المالي:{' '}
+                    {paymentMethodLabel(selectedFinancialTrace.payment_method)}
+                  </div>
+                  <div>
+                    تاريخ الإنشاء:{' '}
+                    {formatDate(selectedFinancialTrace.created_at)}
+                  </div>
+                  <div>
+                    سجّلها:{' '}
+                    {selectedFinancialTrace.created_by_name || 'غير محدد'}
+                  </div>
+                  <div>
+                    الحالة:{' '}
+                    {selectedFinancialTrace.cancelled_at
+                      ? 'ملغاة / مستبدلة'
+                      : 'فعالة'}
+                  </div>
+                  {selectedFinancialTrace.cancelled_at && (
+                    <div>
+                      تاريخ الإلغاء أو الاستبدال:{' '}
+                      {formatDate(selectedFinancialTrace.cancelled_at)}
+                      {' — '}بواسطة:{' '}
+                      {selectedFinancialTrace.cancelled_by_name || 'غير محدد'}
+                      {selectedFinancialTrace.cancel_reason
+                        ? ` — السبب: ${selectedFinancialTrace.cancel_reason}`
+                        : ''}
+                    </div>
+                  )}
+                  {selectedFinancialTrace.replacement_batch_id && (
+                    <div>
+                      رقم الدفعة البديلة: #
+                      {selectedFinancialTrace.replacement_batch_id}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <strong>الفواتير المرتبطة والتسويات</strong>
+                  {selectedFinancialTrace.allocations.length ? (
+                    selectedFinancialTrace.allocations.map((item: any) => (
+                      <div
+                        key={item.id}
+                        style={{
+                          borderTop: '1px solid rgba(255,255,255,0.08)',
+                          padding: '7px 0',
+                        }}
+                      >
+                        فاتورة #{item.purchase_id}: {money(item.amount)}
+                        {' — '}
+                        {formatDate(item.created_at)}
+                        {' — '}
+                        {item.cancelled_at ? 'تسوية معكوسة' : 'تسوية مسجلة'}
+                      </div>
+                    ))
+                  ) : (
+                    <div>لا توجد تسويات على فواتير.</div>
+                  )}
+                </div>
+
+                <div>
+                  <strong>حركة النقدية الفعلية</strong>
+                  {selectedFinancialTrace.cash_movements.length ? (
+                    selectedFinancialTrace.cash_movements.map((item: any) => (
+                      <div
+                        key={item.id}
+                        style={{
+                          borderTop: '1px solid rgba(255,255,255,0.08)',
+                          padding: '7px 0',
+                        }}
+                      >
+                        {item.direction === 'out' ? 'خارج' : 'داخل'}:{' '}
+                        {money(item.amount)}
+                        {' — '}
+                        {paymentMethodLabel(item.payment_method)}
+                        {' — '}
+                        {formatDate(item.created_at)}
+                        {' — '}
+                        {item.actor_name || 'غير محدد'}
+                      </div>
+                    ))
+                  ) : (
+                    <div>لا توجد حركة نقدية مباشرة مرتبطة بهذا الرصيد.</div>
+                  )}
+                </div>
+
+                <div>
+                  <strong>سجل الإنشاء والتعديلات والإلغاء</strong>
+                  {selectedFinancialTrace.events.length ? (
+                    selectedFinancialTrace.events.map((event: any) => (
+                      <div
+                        key={event.id}
+                        style={{
+                          borderTop: '1px solid rgba(255,255,255,0.08)',
+                          padding: '7px 0',
+                        }}
+                      >
+                        <strong>{event.title}</strong>
+                        {' — '}
+                        {formatDate(event.created_at)}
+                        {' — '}
+                        {event.actor_name || 'غير محدد'}
+                        {event.old_amount != null
+                          ? ` — قبل: ${money(event.old_amount)}`
+                          : ''}
+                        {event.new_amount != null
+                          ? ` — بعد: ${money(event.new_amount)}`
+                          : ''}
+                        {event.reason ? ` — السبب: ${event.reason}` : ''}
+                      </div>
+                    ))
+                  ) : (
+                    <div>لا توجد أحداث مراجعة إضافية مسجلة.</div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p>لم يتم العثور على سجل هذه العملية.</p>
+            )}
           </div>
         </div>
       )}
 
       {paymentAction && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay supplier-dialog-overlay"
           style={{
             ...modalOverlayStyle,
             zIndex: 999999,
@@ -1425,7 +2560,7 @@ export default function SuppliersPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card supplier-responsive-dialog supplier-payment-action-modal"
             style={{
               ...modalStyle,
               width: '500px',
@@ -1493,22 +2628,80 @@ export default function SuppliersPage() {
 
             {paymentAction.mode === 'edit' ? (
               <div
+                className="supplier-payment-edit-fields"
                 style={{
                   display: 'grid',
                   gap: '14px',
                 }}
               >
                 <div style={fieldStyle}>
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      cursor: 'pointer',
+                      fontWeight: 800,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={paymentActionSettleFullBalance}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+
+                        setPaymentActionSettleFullBalance(checked);
+
+                        if (checked) {
+                          const outstanding = getEditablePaymentOutstanding(
+                            paymentAction.entry,
+                          );
+
+                          setPaymentActionAmount(
+                            String(roundMoney(outstanding)),
+                          );
+                        }
+                      }}
+                    />
+                    تسوية كامل الرصيد بعد تعديل الدفعة
+                  </label>
                   <label style={labelStyle}>المبلغ الصحيح</label>
 
                   <input
                     type="number"
                     min={0}
+
                     value={paymentActionAmount}
+
+                    readOnly={paymentActionSettleFullBalance}
+
                     onChange={(e) => setPaymentActionAmount(e.target.value)}
+
                     style={inputStyle}
                     autoFocus
                   />
+                  {paymentActionSettleFullBalance && (
+                    <div
+                      style={{
+                        color: '#94a3b8',
+                        fontSize: '12px',
+                        lineHeight: 1.7,
+                      }}
+                    >
+                      المديونية التي سيتم إقفالها:{' '}
+                      {formatPreciseMoney(
+                        getEditablePaymentOutstanding(paymentAction.entry),
+                      )}
+                      {' — '}
+                      الكاش الفعلي:{' '}
+                      {formatPreciseMoney(
+                        roundMoney(
+                          getEditablePaymentOutstanding(paymentAction.entry),
+                        ),
+                      )}{' '}
+                      ج.م
+                    </div>
+                  )}
                 </div>
 
                 <div style={fieldStyle}>
@@ -1535,6 +2728,22 @@ export default function SuppliersPage() {
                     onChange={(e) => setPaymentActionNotes(e.target.value)}
                     placeholder="ملاحظات الدفعة"
                     style={inputStyle}
+                  />
+                </div>
+
+                <div style={fieldStyle}>
+                  <label style={labelStyle}>سبب التعديل *</label>
+
+                  <textarea
+                    value={paymentActionReason}
+                    onChange={(e) => setPaymentActionReason(e.target.value)}
+                    placeholder="وضح سبب تعديل الدفعة"
+                    maxLength={500}
+                    style={{
+                      ...inputStyle,
+                      minHeight: '90px',
+                      resize: 'vertical',
+                    }}
                   />
                 </div>
               </div>
@@ -1648,10 +2857,403 @@ export default function SuppliersPage() {
         </div>
       )}
 
-      {paymentSupplier && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+      {balanceAction && (
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={{
+            ...modalOverlayStyle,
+            zIndex: 999999,
+            background: 'rgba(2,6,23,0.72)',
+          }}
+        >
           <div
-            className="theme-modal-card supplier-payment-modal"
+            className="theme-modal-card supplier-responsive-dialog supplier-balance-action-modal"
+            style={{
+              ...modalStyle,
+              width: 'min(480px, calc(100vw - 32px))',
+              direction: 'rtl',
+            }}
+          >
+            <h3 style={{ margin: '0 0 8px' }}>
+              {balanceAction.mode === 'edit' ? 'تعديل' : 'إلغاء'}{' '}
+              {balanceAction.kind === 'advance' ? 'دفعة مقدمة' : 'رصيد افتتاحي'}
+            </h3>
+
+            <p style={{ color: '#94a3b8', marginBottom: '18px' }}>
+              القيمة الأصلية: {formatPreciseMoney(balanceAction.oldAmount)}
+            </p>
+
+            {balanceAction.mode === 'edit' && (
+              <div style={{ display: 'grid', gap: '14px' }}>
+                <div style={fieldStyle}>
+                  <label style={labelStyle}>المبلغ الصحيح</label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={balanceActionAmount}
+                    onChange={(e) => setBalanceActionAmount(e.target.value)}
+                    style={inputStyle}
+                    autoFocus
+                  />
+                </div>
+
+                {balanceAction.kind === 'advance' && (
+                  <div style={fieldStyle}>
+                    <label style={labelStyle}>الحساب المالي</label>
+                    <select
+                      value={balanceActionMethod}
+                      onChange={(e) => setBalanceActionMethod(e.target.value)}
+                      style={inputStyle}
+                    >
+                      {CASH_ACCOUNT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div style={fieldStyle}>
+                  <label style={labelStyle}>ملاحظات</label>
+                  <textarea
+                    value={balanceActionNotes}
+                    onChange={(e) => setBalanceActionNotes(e.target.value)}
+                    style={{
+                      ...inputStyle,
+                      minHeight: '70px',
+                      resize: 'vertical',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div style={{ ...fieldStyle, marginTop: '14px' }}>
+              <label style={labelStyle}>
+                سبب {balanceAction.mode === 'edit' ? 'التعديل' : 'الإلغاء'}
+              </label>
+
+              <textarea
+                value={balanceActionReason}
+                onChange={(e) => setBalanceActionReason(e.target.value)}
+                placeholder="اكتب سبب العملية"
+                style={{
+                  ...inputStyle,
+                  minHeight: '85px',
+                  resize: 'vertical',
+                }}
+                autoFocus={balanceAction.mode === 'cancel'}
+              />
+            </div>
+
+            <div
+              style={{
+                marginTop: '14px',
+                padding: '12px',
+                borderRadius: '10px',
+                background: 'rgba(245,158,11,0.08)',
+                border: '1px solid rgba(245,158,11,0.2)',
+                color: '#fde68a',
+                fontSize: '12px',
+                lineHeight: 1.8,
+              }}
+            >
+              {balanceAction.kind === 'advance'
+                ? 'تعديل الدفعة المقدمة يعكس الحركة النقدية القديمة ويسجل المبلغ الصحيح.'
+                : 'تعديل الرصيد الافتتاحي لا ينشئ حركة نقدية أو مخزنية.'}{' '}
+              يمكن تعديل المبلغ بعد استخدام جزء من الرصيد، بشرط ألا تقل القيمة
+              الجديدة عن المبلغ المستخدم بالفعل. الإلغاء الكامل يظل ممنوعًا حتى
+              تحرير كل التسويات المرتبطة.
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                gap: '10px',
+                marginTop: '20px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => void saveBalanceAction()}
+                disabled={savingBalanceAction}
+                style={{
+                  ...primaryButtonStyle,
+                  ...(balanceAction.mode === 'cancel'
+                    ? {
+                        background: 'rgba(239,68,68,0.18)',
+                        border: '1px solid rgba(239,68,68,0.35)',
+                        color: '#fca5a5',
+                      }
+                    : {}),
+                }}
+              >
+                {savingBalanceAction
+                  ? 'جاري الحفظ...'
+                  : balanceAction.mode === 'edit'
+                    ? 'حفظ التعديل'
+                    : 'تأكيد الإلغاء'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBalanceAction(null)}
+                disabled={savingBalanceAction}
+                style={secondaryButtonStyle}
+              >
+                رجوع
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {openingSupplier && (
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card supplier-responsive-dialog supplier-opening-modal"
+            style={{
+              ...modalStyle,
+              direction: 'rtl',
+              display: 'grid',
+              gap: '16px',
+              width: 'min(460px, calc(100vw - 32px))',
+            }}
+          >
+            <div>
+              <h3 style={{ margin: '0 0 6px' }}>تسجيل رصيد افتتاحي</h3>
+              <p style={{ margin: 0, color: '#94a3b8' }}>
+                المورد: {openingSupplier.name}
+              </p>
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>نوع الرصيد</label>
+              <select
+                value={openingDirection}
+                onChange={(e) =>
+                  setOpeningDirection(
+                    e.target.value as 'payable' | 'receivable',
+                  )
+                }
+                style={inputStyle}
+              >
+                <option value="payable">علينا فلوس للمورد</option>
+                <option value="receivable">لينا فلوس عند المورد</option>
+              </select>
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>المبلغ</label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={openingAmount}
+                onChange={(e) => setOpeningAmount(e.target.value)}
+                style={inputStyle}
+                placeholder="0.00"
+              />
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>السبب</label>
+              <textarea
+                value={openingNotes}
+                onChange={(e) => setOpeningNotes(e.target.value)}
+                style={{
+                  ...inputStyle,
+                  minHeight: '76px',
+                  resize: 'vertical',
+                }}
+                placeholder="مثال: رصيد سابق من قبل استخدام البرنامج"
+              />
+            </div>
+
+            <div
+              style={{
+                padding: '14px',
+                borderRadius: '12px',
+                background: 'rgba(59,130,246,0.08)',
+                border: '1px solid rgba(59,130,246,0.2)',
+                display: 'grid',
+                gap: '10px',
+              }}
+            >
+              <div>
+                الرصيد الحالي: <strong>{money(openingSupplier.balance)}</strong>
+              </div>
+              <div>
+                الرصيد بعد العملية:{' '}
+                <strong>
+                  {money(
+                    preciseAdd(
+                      openingSupplier.balance,
+                      openingDirection === 'payable'
+                        ? Number(openingAmount || 0)
+                        : -Number(openingAmount || 0),
+                    ),
+                  )}
+                </strong>
+              </div>
+              <small style={{ color: '#94a3b8' }}>
+                الرصيد الافتتاحي متاح فقط قبل تسجيل أي معاملات مالية على المورد.
+              </small>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                gap: '10px',
+              }}
+            >
+              <button
+                type="button"
+                style={primaryButtonStyle}
+                disabled={savingOpening}
+                onClick={() => void saveOpeningBalance()}
+              >
+                {savingOpening ? 'جاري الحفظ...' : 'حفظ الرصيد'}
+              </button>
+
+              <button
+                type="button"
+                style={secondaryButtonStyle}
+                disabled={savingOpening}
+                onClick={() => setOpeningSupplier(null)}
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {advanceSupplier && (
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card supplier-responsive-dialog supplier-advance-modal"
+            style={{
+              ...modalStyle,
+              direction: 'rtl',
+              display: 'grid',
+              gap: '16px',
+              width: 'min(460px, calc(100vw - 32px))',
+            }}
+          >
+            <div>
+              <h3 style={{ margin: '0 0 6px' }}>تسجيل دفعة مقدمة للمورد</h3>
+              <p style={{ margin: 0, color: '#94a3b8' }}>
+                {advanceSupplier.name}
+              </p>
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>المبلغ</label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={advanceAmount}
+                onChange={(e) => setAdvanceAmount(e.target.value)}
+                style={inputStyle}
+                placeholder="0.00"
+                autoFocus
+              />
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>الحساب المالي</label>
+              <select
+                value={advanceMethod}
+                onChange={(e) => setAdvanceMethod(e.target.value)}
+                style={inputStyle}
+              >
+                {CASH_ACCOUNT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>ملاحظات</label>
+              <textarea
+                value={advanceNotes}
+                onChange={(e) => setAdvanceNotes(e.target.value)}
+                style={{
+                  ...inputStyle,
+                  minHeight: '70px',
+                  resize: 'vertical',
+                }}
+                placeholder="مثال: دفعة مقدمة لتوريد بضاعة جديدة"
+              />
+            </div>
+
+            <div
+              style={{
+                padding: '14px',
+                borderRadius: '12px',
+                background: 'rgba(56,189,248,0.08)',
+                border: '1px solid rgba(56,189,248,0.2)',
+                display: 'grid',
+                gap: '8px',
+              }}
+            >
+              <strong>ملخص العملية</strong>
+              <span>الخارج من الخزنة: {money(Number(advanceAmount || 0))}</span>
+              <span>
+                الرصيد الحالي للمورد: {money(advanceSupplier.balance)}
+              </span>
+              <span>
+                صافي الرصيد المتوقع بعد العملية:{' '}
+                {money(advanceSupplier.balance - Number(advanceAmount || 0))}
+              </span>
+              <small style={{ color: '#94a3b8' }}>
+                لو فيه فواتير مفتوحة، سيتم استخدام الرصيد في سدادها أولًا،
+                والباقي يظل متاحًا.
+              </small>
+            </div>
+
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => void saveSupplierAdvance()}
+                disabled={savingAdvance}
+                style={primaryButtonStyle}
+              >
+                {savingAdvance ? 'جاري الحفظ...' : 'حفظ الدفعة'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAdvanceSupplier(null)}
+                disabled={savingAdvance}
+                style={secondaryButtonStyle}
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {paymentSupplier && (
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card supplier-responsive-dialog supplier-payment-modal"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 8px' }}>تسجيل دفعة للمورد</h3>
@@ -1671,18 +3273,87 @@ export default function SuppliersPage() {
                   style={{ ...inputStyle, opacity: 0.7 }}
                 />
               </div>
+              <label
+                style={{
+                  display: 'flex',
+                  gap: '10px',
+                  alignItems: 'center',
+                  cursor: 'pointer',
+                  fontWeight: 800,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={settleFullSupplierBalance}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+
+                    setSettleFullSupplierBalance(checked);
+
+                    if (checked) {
+                      setPaymentAmount(
+                        String(roundMoney(paymentSupplier.balance)),
+                      );
+                    } else {
+                      setPaymentAmount('');
+                    }
+                  }}
+                />
+                تسوية كامل رصيد المورد
+              </label>
 
               <div style={fieldStyle}>
                 <label style={labelStyle}>مبلغ الدفعة</label>
                 <input
                   type="number"
                   min={0}
-                  max={paymentSupplier.balance}
+
                   value={paymentAmount}
+
+                  readOnly={settleFullSupplierBalance}
+
                   onChange={(e) => setPaymentAmount(e.target.value)}
+
                   style={inputStyle}
                   autoFocus
                 />
+
+                {!settleFullSupplierBalance &&
+                  roundMoney(Number(paymentAmount || 0)) >
+                    paymentSupplier.balance && (
+                    <div
+                      style={{
+                        color: '#6ee7b7',
+                        fontSize: '13px',
+                        fontWeight: 800,
+                        marginTop: '8px',
+                      }}
+                    >
+                      سيتم ترحيل{' '}
+                      {money(
+                        preciseSubtract(
+                          roundMoney(Number(paymentAmount || 0)),
+                          paymentSupplier.balance,
+                        ),
+                      )}{' '}
+                      رصيدًا لصالحنا عند المورد، دون التأثير على الأرباح.
+                    </div>
+                  )}
+
+                {settleFullSupplierBalance && (
+                  <div
+                    style={{
+                      color: '#94a3b8',
+                      fontSize: '12px',
+                      lineHeight: 1.7,
+                    }}
+                  >
+                    سيتم إقفال الرصيد المحاسبي بالكامل بقيمة{' '}
+                    {formatPreciseMoney(paymentSupplier.balance)}، والكاش الفعلي
+                    سيكون{' '}
+                    {formatPreciseMoney(roundMoney(paymentSupplier.balance))}.
+                  </div>
+                )}
               </div>
 
               <div style={fieldStyle}>
@@ -1745,9 +3416,12 @@ export default function SuppliersPage() {
       )}
 
       {deleteTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay supplier-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card supplier-delete-modal"
+            className="theme-modal-card supplier-responsive-dialog supplier-delete-modal"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 10px' }}>تأكيد حذف المورد</h3>
@@ -1811,7 +3485,7 @@ export default function SuppliersPage() {
         </div>
       )}
     </div>
-  )
+  );
 }
 
 function Input({
@@ -1819,9 +3493,9 @@ function Input({
   value,
   onChange,
 }: {
-  placeholder: string
-  value: string
-  onChange: (value: string) => void
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
 }) {
   return (
     <input
@@ -1830,11 +3504,11 @@ function Input({
       onChange={(e) => onChange(e.target.value)}
       style={inputStyle}
     />
-  )
+  );
 }
 
 function money(value: unknown) {
-  return `${Number(value || 0).toFixed(2)} ج.م`
+  return formatPreciseMoney(value);
 }
 
 const cardStyle: React.CSSProperties = {
@@ -1843,7 +3517,7 @@ const cardStyle: React.CSSProperties = {
   display: 'grid',
   gap: '14px',
   overflow: 'visible',
-}
+};
 
 const inputStyle: React.CSSProperties = {
   height: '44px',
@@ -1856,7 +3530,7 @@ const inputStyle: React.CSSProperties = {
   textAlign: 'right',
   direction: 'rtl',
   boxSizing: 'border-box',
-}
+};
 
 const primaryButtonStyle: React.CSSProperties = {
   border: 'none',
@@ -1867,7 +3541,7 @@ const primaryButtonStyle: React.CSSProperties = {
   fontWeight: 800,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const secondaryButtonStyle: React.CSSProperties = {
   border: '1px solid #7c3aed',
@@ -1878,7 +3552,7 @@ const secondaryButtonStyle: React.CSSProperties = {
   fontWeight: 800,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const smallButtonStyle: React.CSSProperties = {
   border: '1px solid rgba(124,58,237,0.55)',
@@ -1888,25 +3562,25 @@ const smallButtonStyle: React.CSSProperties = {
   padding: '8px 10px',
   cursor: 'pointer',
   fontWeight: 700,
-}
+};
 
 const thStyle: React.CSSProperties = {
   padding: '12px',
   fontWeight: 800,
   whiteSpace: 'nowrap',
-}
+};
 
 const tdStyle: React.CSSProperties = {
   padding: '12px',
   color: '#e5e7eb',
   whiteSpace: 'nowrap',
-}
+};
 
 const statementThStyle: React.CSSProperties = {
   ...thStyle,
   whiteSpace: 'normal',
   overflowWrap: 'anywhere',
-}
+};
 
 const statementTdStyle: React.CSSProperties = {
   ...tdStyle,
@@ -1915,7 +3589,7 @@ const statementTdStyle: React.CSSProperties = {
   wordBreak: 'break-word',
   verticalAlign: 'top',
   lineHeight: 1.6,
-}
+};
 
 const modalOverlayStyle: React.CSSProperties = {
   position: 'fixed',
@@ -1926,7 +3600,7 @@ const modalOverlayStyle: React.CSSProperties = {
   alignItems: 'center',
   justifyContent: 'center',
   padding: '20px',
-}
+};
 
 const modalStyle: React.CSSProperties = {
   width: '480px',
@@ -1939,17 +3613,17 @@ const modalStyle: React.CSSProperties = {
   padding: '22px',
   direction: 'rtl',
   boxShadow: '0 24px 70px rgba(0,0,0,0.55)',
-}
+};
 
 const fieldStyle: React.CSSProperties = {
   display: 'grid',
   gap: '8px',
-}
+};
 
 const labelStyle: React.CSSProperties = {
   color: '#cbd5e1',
   fontWeight: 800,
-}
+};
 
 const closeButtonStyle: React.CSSProperties = {
   width: '34px',
@@ -1960,4 +3634,4 @@ const closeButtonStyle: React.CSSProperties = {
   color: '#fff',
   cursor: 'pointer',
   fontSize: '20px',
-}
+};

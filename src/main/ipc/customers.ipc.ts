@@ -1,6 +1,10 @@
-import { ipcMain } from 'electron'
-import { requireAdmin, requireAnyAdminPassword } from './permission-helper'
-import { logAction } from './activity-helper'
+import { ipcMain } from 'electron';
+import { getCustomerPaymentAuditSnapshot } from '../database/repositories/financial-audit';
+import {
+  requireAdmin,
+  requireAdminApprovalForActor,
+} from './permission-helper';
+import { pickAuditFields, runCriticalActionWithAudit } from './activity-helper';
 import {
   adjustCustomerPoints,
   createCustomer,
@@ -16,269 +20,554 @@ import {
   cancelCustomerPaymentBatch,
   getCustomerPaymentBatchAccess,
   updateCustomerPaymentBatch,
-} from '../database/repositories/customers.repo'
+} from '../database/repositories/customers.repo';
+import { requireAuthenticatedAdmin, requirePermission } from '../auth-session';
 import {
-  requireAuthenticatedAdmin,
-  requireAuthenticatedUser,
-} from '../auth-session'
+  optionalNonNegativeInteger,
+  optionalNonNegativeMoney,
+  optionalPositiveInteger,
+  optionalStringValue,
+  optionalTrimmedString,
+  requireEnumValue,
+  requireNonZeroInteger,
+  requireObjectInput,
+  requirePositiveInteger,
+  requirePositiveMoney,
+  requireTrimmedString,
+  optionalBooleanValue,
+} from './input-validation';
+
+const CUSTOMER_AUDIT_FIELDS = [
+  'name',
+  'phone',
+  'email',
+  'address',
+  'notes',
+  'credit_limit',
+  'credit_days',
+] as const;
+
+const CUSTOMER_PAYMENT_METHODS = [
+  'cash',
+  'card',
+  'wallet',
+  'bank',
+  'bank_transfer',
+
+  'store_cash',
+  'store_safe',
+
+  'owner_cash',
+  'owner_bank',
+  'owner_vodafone',
+  'fawry_machine',
+] as const;
+
+function normalizeCustomerInput(input: unknown, withId = false) {
+  const payload = requireObjectInput(input, 'بيانات العميل');
+
+  return {
+    ...(withId
+      ? {
+          id: requirePositiveInteger(payload.id, 'رقم العميل'),
+        }
+      : {}),
+
+    name: requireTrimmedString(payload.name, 'اسم العميل', 200),
+
+    phone: optionalTrimmedString(payload.phone, 'رقم هاتف العميل', 50),
+
+    email: optionalTrimmedString(payload.email, 'البريد الإلكتروني', 320),
+
+    address: optionalTrimmedString(payload.address, 'عنوان العميل', 500),
+
+    notes: optionalTrimmedString(payload.notes, 'ملاحظات العميل', 2000),
+
+    credit_limit: optionalNonNegativeMoney(
+      payload.credit_limit,
+      'الحد الائتماني',
+    ),
+
+    credit_days: optionalNonNegativeInteger(
+      payload.credit_days,
+      'مدة الائتمان',
+    ),
+  };
+}
 
 export function registerCustomersIpc(): void {
   ipcMain.handle('customers:list', (event) => {
-    requireAuthenticatedUser(event)
+    requirePermission(event, 'customers.view');
 
-    return getCustomers()
-  })
+    return getCustomers();
+  });
 
   ipcMain.handle('customers:list-page', (event, input) => {
-    requireAuthenticatedUser(event)
+    requirePermission(event, 'customers.view');
 
-    return listCustomers(input)
-  })
+    const payload = requireObjectInput(input ?? {}, 'فلتر العملاء');
 
-  ipcMain.handle('customers:search', (event, query: string) => {
-    requireAuthenticatedUser(event)
+    return listCustomers({
+      search: optionalTrimmedString(payload.search, 'بحث العملاء', 500) ?? '',
 
-    return searchCustomers(query ?? '')
-  })
+      debtors_only:
+        optionalBooleanValue(
+          payload.debtors_only,
+          'عرض العملاء المدينين فقط',
+        ) ?? false,
 
-  ipcMain.handle('customers:get-by-id', (event, id: number) => {
-    requireAuthenticatedUser(event)
+      include_summary:
+        optionalBooleanValue(payload.include_summary, 'تحميل ملخص العملاء') ??
+        true,
 
-    return getCustomerById(Number(id))
-  })
+      limit: optionalPositiveInteger(payload.limit, 'عدد النتائج') ?? undefined,
+
+      offset:
+        optionalNonNegativeInteger(payload.offset, 'بداية النتائج') ??
+        undefined,
+    });
+  });
+
+  ipcMain.handle('customers:search', (event, query: unknown) => {
+    requirePermission(event, 'customers.view');
+
+    return searchCustomers(
+      optionalTrimmedString(query, 'بحث العملاء', 500) ?? '',
+    );
+  });
+
+  ipcMain.handle('customers:get-by-id', (event, id: unknown) => {
+    requirePermission(event, 'customers.view');
+
+    return getCustomerById(requirePositiveInteger(id, 'رقم العميل'));
+  });
 
   ipcMain.handle('customers:create', (event, input) => {
-    const actorId = requireAuthenticatedUser(event).id
+    const actorId = requirePermission(event, 'customers.manage').id;
+    input = normalizeCustomerInput(input);
 
-    const customer = createCustomer(input) as any
+    return runCriticalActionWithAudit(
+      () => createCustomer(input) as any,
 
-    logAction({
-      actor_id: actorId,
-      action: 'customer_created',
-      entity: 'customers',
-      entity_id: Number(customer?.id || 0) || null,
-      details: {
-        name: customer?.name || input?.name,
-        phone: customer?.phone || input?.phone,
-      },
-    })
+      (customer) => ({
+        actor_id: actorId,
 
-    return customer
-  })
+        action: 'customer_created',
+
+        entity: 'customers',
+
+        entity_id: Number(customer?.id || 0) || null,
+
+        details: {
+          name: customer?.name || input?.name,
+
+          phone: customer?.phone || input?.phone,
+        },
+      }),
+    );
+  });
 
   ipcMain.handle('customers:update', (event, input) => {
-    const actorId = requireAuthenticatedUser(event).id
+    const actorId = requirePermission(event, 'customers.manage').id;
+    input = normalizeCustomerInput(input, true);
 
-    const customer = updateCustomer(input) as any
+    let before: Record<string, unknown> | null = null;
 
-    logAction({
-      actor_id: actorId,
-      action: 'customer_updated',
-      entity: 'customers',
-      entity_id: Number(input?.id),
-      details: {
-        name: customer?.name || input?.name,
-        phone: customer?.phone || input?.phone,
+    return runCriticalActionWithAudit(
+      () => {
+        before = pickAuditFields(
+          getCustomerById(Number(input.id)),
+          CUSTOMER_AUDIT_FIELDS,
+        );
+
+        return updateCustomer(input) as any;
       },
-    })
 
-    return customer
-  })
+      (customer) => ({
+        actor_id: actorId,
 
-  ipcMain.handle('customers:delete', (event, id: number) => {
-    const actorId = requireAuthenticatedAdmin(event)
+        action: 'customer_updated',
 
-    const customer = getCustomerById(Number(id)) as any
+        entity: 'customers',
 
-    const result = deleteCustomer(Number(id))
+        entity_id: Number(input?.id),
 
-    logAction({
-      actor_id: actorId,
-      action: 'customer_deactivated',
-      entity: 'customers',
-      entity_id: Number(id),
-      details: {
-        name: customer?.name || '',
-        phone: customer?.phone || '',
-        balance: Number(customer?.balance || 0),
-      },
-    })
+        details: {
+          name: customer?.name || input?.name,
+          before,
+          after: pickAuditFields(customer, CUSTOMER_AUDIT_FIELDS),
+        },
+      }),
+    );
+  });
 
-    return result
-  })
+  ipcMain.handle('customers:delete', (event, id: unknown) => {
+    const actorId = requireAuthenticatedAdmin(event);
 
-  ipcMain.handle('customers:history', (event, customerId: number) => {
-    requireAuthenticatedUser(event)
+    const customerId = requirePositiveInteger(id, 'رقم العميل');
 
-    return getCustomerHistory(Number(customerId))
-  })
+    const customer = getCustomerById(customerId) as any;
+
+    return runCriticalActionWithAudit(
+      () => deleteCustomer(customerId),
+
+      () => ({
+        actor_id: actorId,
+
+        action: 'customer_deactivated',
+
+        entity: 'customers',
+
+        entity_id: customerId,
+
+        details: {
+          name: customer?.name || '',
+
+          phone: customer?.phone || '',
+
+          balance: Number(customer?.balance || 0),
+        },
+      }),
+    );
+  });
+
+  ipcMain.handle('customers:history', (event, customerId: unknown) => {
+    requirePermission(event, 'customers.view');
+
+    return getCustomerHistory(requirePositiveInteger(customerId, 'رقم العميل'));
+  });
 
   ipcMain.handle('customers:adjust-points', (event, input) => {
-    const actorId = requireAuthenticatedAdmin(event)
+    const actorId = requireAuthenticatedAdmin(event);
+    const payload = requireObjectInput(input, 'بيانات تعديل النقاط');
 
-    const result = adjustCustomerPoints(input)
+    input = {
+      customer_id: requirePositiveInteger(payload.customer_id, 'رقم العميل'),
 
-    logAction({
-      actor_id: actorId,
-      action: 'customer_points_adjusted',
-      entity: 'customers',
-      entity_id: Number(input?.customer_id),
-      details: {
-        customer_id: Number(input?.customer_id),
-        points: Number(input?.points || 0),
-        notes: input?.notes || '',
-      },
-    })
+      points: requireNonZeroInteger(payload.points, 'عدد النقاط'),
 
-    return result
-  })
+      notes: optionalTrimmedString(payload.notes, 'ملاحظات تعديل النقاط', 1000),
+    };
+
+    return runCriticalActionWithAudit(
+      () => adjustCustomerPoints(input),
+
+      () => ({
+        actor_id: actorId,
+
+        action: 'customer_points_adjusted',
+
+        entity: 'customers',
+
+        entity_id: Number(input?.customer_id),
+
+        details: {
+          customer_id: Number(input?.customer_id),
+
+          points: Number(input?.points || 0),
+
+          notes: input?.notes || '',
+        },
+      }),
+    );
+  });
 
   ipcMain.handle('customers:record-payment', (event, input) => {
-    const actorId = requireAuthenticatedUser(event).id
+    const actor = requirePermission(event, 'customers.payments');
 
-    const result = recordCustomerPayment({
-      ...input,
-      actor_id: actorId,
-    })
+    const actorId = actor.id;
 
-    logAction({
-      actor_id: actorId,
-      action: 'customer_payment_created',
-      entity: 'customer_payment_batches',
-      entity_id: result.payment_batch_id,
-      details: {
-        customer_id: result.customer_id,
-        amount: result.paid_amount,
-        payment_method: input?.payment_method || 'cash',
-        allocations: result.allocations,
-        shift_id: result.shift_id,
-      },
-    })
+    const payload = requireObjectInput(input, 'بيانات دفعة العميل');
 
-    return result
-  })
+    const paymentMethod = requireEnumValue(
+      payload.payment_method ?? 'cash',
+      CUSTOMER_PAYMENT_METHODS,
+      'طريقة دفع العميل',
+    );
 
-  ipcMain.handle('customers:cancel-payment', (event, input) => {
-    try {
-      const actorId = requireAuthenticatedUser(event).id
+    if (actor.role !== 'admin' && paymentMethod === 'store_safe') {
+      throw new Error('الخزنة الآمنة متاحة لمدير النظام فقط');
+    }
 
-      const access = getCustomerPaymentBatchAccess(
-        Number(input?.batch_id),
-        actorId,
-      )
+    input = {
+      customer_id: requirePositiveInteger(payload.customer_id, 'رقم العميل'),
 
-      if (Number(access.created_by || 0) !== Number(actorId || 0)) {
-        requireAdmin(actorId)
-      }
+      sale_id: optionalPositiveInteger(payload.sale_id, 'رقم فاتورة البيع'),
 
-      if (access.requires_admin_password) {
-        requireAnyAdminPassword(input?.admin_password)
-      }
+      amount: requirePositiveMoney(payload.amount, 'مبلغ دفعة العميل'),
 
-      const result = cancelCustomerPaymentBatch({
-        batch_id: Number(input?.batch_id),
+      payment_method: paymentMethod,
 
-        reason: input?.reason,
+      notes: optionalTrimmedString(payload.notes, 'ملاحظات دفعة العميل', 1000),
+    };
 
-        actor_id: actorId,
-      })
+    return runCriticalActionWithAudit(
+      () =>
+        recordCustomerPayment({
+          ...input,
 
-      logAction({
+          actor_id: actorId,
+        }),
+
+      (result) => ({
         actor_id: actorId,
 
-        action: 'customer_payment_cancelled',
+        action: 'customer_payment_created',
 
         entity: 'customer_payment_batches',
 
-        entity_id: Number(input?.batch_id),
+        entity_id: result.payment_batch_id,
 
         details: {
+          payment: getCustomerPaymentAuditSnapshot(result.payment_batch_id),
           customer_id: result.customer_id,
 
-          amount: result.cancelled_amount,
+          amount: result.paid_amount,
 
-          reason: input?.reason,
-          shift_id: result.cancelled_shift_id,
+          payment_method: input?.payment_method || 'cash',
+
+          allocations: result.allocations,
+
+          shift_id: result.shift_id,
         },
-      })
+      }),
+    );
+  });
 
-      return result
+  ipcMain.handle('customers:cancel-payment', (event, input) => {
+    try {
+      const actor = requirePermission(event, 'customers.payments');
+
+      const actorId = actor.id;
+
+      const payload = requireObjectInput(input, 'بيانات إلغاء دفعة العميل');
+
+      input = {
+        batch_id: requirePositiveInteger(payload.batch_id, 'رقم دفعة العميل'),
+
+        reason: optionalTrimmedString(
+          payload.reason,
+          'سبب إلغاء دفعة العميل',
+          500,
+        ),
+
+        admin_username: optionalTrimmedString(
+          payload.admin_username,
+          'اسم مستخدم المدير',
+          128,
+        ),
+
+        admin_password: optionalStringValue(
+          payload.admin_password,
+          'كلمة مرور المدير',
+          256,
+        ),
+      };
+
+      let approvedBy: number | null = null;
+
+      const access = getCustomerPaymentBatchAccess(input.batch_id, actorId);
+
+      if (Number(access.created_by || 0) !== Number(actorId || 0)) {
+        requireAdmin(actorId);
+      }
+
+      if (access.requires_admin_password) {
+        const approval = requireAdminApprovalForActor(
+          actor,
+
+          input?.admin_username,
+
+          input?.admin_password,
+        );
+
+        approvedBy = approval.id;
+      }
+
+      const batchId = input.batch_id;
+
+      let before: ReturnType<typeof getCustomerPaymentAuditSnapshot> | null =
+        null;
+
+      const result = runCriticalActionWithAudit(
+        () => {
+          before = getCustomerPaymentAuditSnapshot(batchId);
+          return cancelCustomerPaymentBatch({
+            batch_id: batchId,
+
+            reason: input?.reason,
+
+            actor_id: actorId,
+          });
+        },
+
+        (result) => ({
+          actor_id: actorId,
+
+          approved_by: approvedBy,
+
+          action: 'customer_payment_cancelled',
+
+          entity: 'customer_payment_batches',
+
+          entity_id: batchId,
+
+          details: {
+            before,
+            after: getCustomerPaymentAuditSnapshot(batchId),
+            customer_id: result.customer_id,
+
+            amount: result.cancelled_amount,
+
+            reason: input?.reason,
+
+            shift_id: result.cancelled_shift_id,
+          },
+        }),
+      );
+
+      return result;
     } catch (error) {
       return {
         success: false,
 
         message:
           error instanceof Error ? error.message : 'تعذر إلغاء دفعة العميل',
-      }
+      };
     }
-  })
+  });
 
   ipcMain.handle('customers:update-payment', (event, input) => {
     try {
-      const actorId = requireAuthenticatedUser(event).id
+      const actor = requirePermission(event, 'customers.payments');
 
-      const access = getCustomerPaymentBatchAccess(
-        Number(input?.batch_id),
-        actorId,
-      )
+      const actorId = actor.id;
+
+      const payload = requireObjectInput(input, 'بيانات تعديل دفعة العميل');
+
+      const paymentMethod = requireEnumValue(
+        payload.payment_method,
+        CUSTOMER_PAYMENT_METHODS,
+        'طريقة دفع العميل',
+      );
+
+      if (actor.role !== 'admin' && paymentMethod === 'store_safe') {
+        throw new Error('الخزنة الآمنة متاحة لمدير النظام فقط');
+      }
+
+      input = {
+        batch_id: requirePositiveInteger(payload.batch_id, 'رقم دفعة العميل'),
+
+        amount: requirePositiveMoney(payload.amount, 'مبلغ دفعة العميل'),
+
+        payment_method: paymentMethod,
+
+        notes: optionalTrimmedString(
+          payload.notes,
+          'ملاحظات دفعة العميل',
+          1000,
+        ),
+
+        admin_username: optionalTrimmedString(
+          payload.admin_username,
+          'اسم مستخدم المدير',
+          128,
+        ),
+
+        admin_password: optionalStringValue(
+          payload.admin_password,
+          'كلمة مرور المدير',
+          256,
+        ),
+      };
+
+      let approvedBy: number | null = null;
+
+      const access = getCustomerPaymentBatchAccess(input.batch_id, actorId);
 
       if (Number(access.created_by || 0) !== Number(actorId || 0)) {
-        requireAdmin(actorId)
+        requireAdmin(actorId);
       }
 
       if (access.requires_admin_password) {
-        requireAnyAdminPassword(input?.admin_password)
+        const approval = requireAdminApprovalForActor(
+          actor,
+
+          input?.admin_username,
+
+          input?.admin_password,
+        );
+
+        approvedBy = approval.id;
       }
 
-      const result = updateCustomerPaymentBatch({
-        batch_id: Number(input?.batch_id),
+      const batchId = input.batch_id;
 
-        amount: Number(input?.amount),
+      let before: ReturnType<typeof getCustomerPaymentAuditSnapshot> | null =
+        null;
 
-        payment_method: input?.payment_method,
+      const result = runCriticalActionWithAudit(
+        () => {
+          before = getCustomerPaymentAuditSnapshot(batchId);
+          return updateCustomerPaymentBatch({
+            batch_id: batchId,
 
-        notes: input?.notes,
+            amount: input.amount,
 
-        actor_id: actorId,
-      })
+            payment_method: input?.payment_method,
 
-      logAction({
-        actor_id: actorId,
+            notes: input?.notes,
 
-        action: 'customer_payment_updated',
-
-        entity: 'customer_payment_batches',
-
-        entity_id: Number(input?.batch_id),
-
-        details: {
-          customer_id: result.customer_id,
-
-          replacement_batch_id: result.batch_id,
-
-          old_amount: result.old_amount,
-
-          new_amount: result.new_amount,
-
-          payment_method: result.payment_method,
-          shift_id: result.shift_id,
+            actor_id: actorId,
+          });
         },
-      })
 
-      return result
+        (result) => ({
+          actor_id: actorId,
+
+          approved_by: approvedBy,
+
+          action: 'customer_payment_updated',
+
+          entity: 'customer_payment_batches',
+
+          entity_id: batchId,
+
+          details: {
+            before,
+            after: getCustomerPaymentAuditSnapshot(result.batch_id),
+            customer_id: result.customer_id,
+
+            replacement_batch_id: result.batch_id,
+
+            old_amount: result.old_amount,
+
+            new_amount: result.new_amount,
+
+            payment_method: result.payment_method,
+
+            shift_id: result.shift_id,
+          },
+        }),
+      );
+
+      return result;
     } catch (error) {
       return {
         success: false,
 
         message:
           error instanceof Error ? error.message : 'تعذر تعديل دفعة العميل',
-      }
+      };
     }
-  })
+  });
 
-  ipcMain.handle('customers:statement', (event, customerId: number) => {
-    const actorId = requireAuthenticatedUser(event).id
+  ipcMain.handle('customers:statement', (event, customerId: unknown) => {
+    const actorId = requirePermission(event, 'customers.payments').id;
 
-    return getCustomerStatement(Number(customerId), actorId)
-  })
+    return getCustomerStatement(
+      requirePositiveInteger(customerId, 'رقم العميل'),
+      actorId,
+    );
+  });
 }

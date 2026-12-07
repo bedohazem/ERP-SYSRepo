@@ -1,160 +1,189 @@
-import { useEffect, useMemo, useState } from 'react'
-import { printShiftCloseReceipt } from '../../utils/shiftReceiptPrint'
+import { useEffect, useMemo, useState } from 'react';
+import {
+  getStoredShiftCloseReceiptData,
+  printShiftCloseReceipt,
+} from '../../utils/shiftReceiptPrint';
+import { formatMoney } from '../../../shared/money';
+
 type ShiftUser = {
-  id: number
-  name: string
-  role: string
-}
+  id: number;
+  name: string;
+  role: string;
+};
 
 type CashShift = {
-  id: number
-  status: 'open' | 'closed'
+  id: number;
+  status: 'open' | 'closed';
 
-  opened_by: number
-  opened_by_name?: string | null
-  opened_at: string
-  closed_at?: string | null
-  opening_counted_amount: number
-  opening_difference: number
+  opened_by: number;
+  opened_by_name?: string | null;
+  opened_at: string;
+  closed_at?: string | null;
+  opening_counted_amount: number;
+  opening_difference: number;
 
-  expected_closing_amount?: number | null
-  closing_counted_amount?: number | null
-  closing_difference?: number | null
+  expected_closing_amount?: number | null;
+  closing_counted_amount?: number | null;
+  closing_difference?: number | null;
 
-  left_for_next_shift?: number | null
-  safe_transfer_amount?: number | null
-}
+  left_for_next_shift?: number | null;
+  safe_transfer_amount?: number | null;
+};
 
 type ClosingPreview = {
-  shift_id: number
-  opening_counted_amount: number
-  cash_in: number
-  cash_out: number
-  expected_closing_amount: number
+  shift_id: number;
+  opening_counted_amount: number;
+  cash_in: number;
+  cash_out: number;
+  expected_closing_amount: number;
 
   breakdown: Array<{
-    type: string
-    direction: 'in' | 'out'
-    total: number
-  }>
-}
+    type: string;
+    direction: 'in' | 'out';
+    total: number;
+  }>;
+};
 
 type OpeningPreview = {
-  can_open: boolean
-  open_shift: CashShift | null
-  previous_shift_id: number | null
-  expected_opening_amount: number | null
-  previous_closed_at?: string | null
-}
+  can_open: boolean;
+
+  open_shift: CashShift | null;
+  has_previous_shift: boolean;
+  previous_shift_id: number | null;
+
+  expected_opening_amount: number | null;
+
+  previous_closed_at?: string | null;
+
+  previous_business_date?: string | null;
+  previous_continuity_date?: string | null;
+  suggested_business_date: string;
+
+  business_date_gap_days: number;
+
+  clock_moved_backward: boolean;
+
+  requires_date_confirmation: boolean;
+};
 
 type Props = {
-  user: ShiftUser | null
-  isLight: boolean
-  isMobile: boolean
-}
+  user: ShiftUser | null;
+  isLight: boolean;
+  isMobile: boolean;
+};
 
-function money(value?: number | null) {
-  return `${Number(value || 0).toFixed(2)} ج.م`
+function money(value: unknown) {
+  return formatMoney(value);
 }
 
 function formatShiftTime(value?: string | null) {
   if (!value) {
-    return ''
+    return '';
   }
 
-  const normalized = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`
+  const normalized = value.includes('T')
+    ? value
+    : `${value.replace(' ', 'T')}Z`;
 
-  const date = new Date(normalized)
+  const date = new Date(normalized);
 
   if (Number.isNaN(date.getTime())) {
-    return value
+    return value;
   }
 
   return date.toLocaleTimeString('ar-EG', {
     hour: '2-digit',
     minute: '2-digit',
-  })
+  });
 }
 
 export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
-  const [openShift, setOpenShift] = useState<CashShift | null>(null)
+  const [openShift, setOpenShift] = useState<CashShift | null>(null);
 
-  const [modal, setModal] = useState<'open' | 'close' | null>(null)
+  const [modal, setModal] = useState<'open' | 'close' | null>(null);
 
   const [openingPreview, setOpeningPreview] = useState<OpeningPreview | null>(
     null,
-  )
+  );
 
   const [closingPreview, setClosingPreview] = useState<ClosingPreview | null>(
     null,
-  )
+  );
 
-  const [openingAmount, setOpeningAmount] = useState('')
+  const [openingAmount, setOpeningAmount] = useState('');
 
-  const [closingAmount, setClosingAmount] = useState('')
+  const [closingAmount, setClosingAmount] = useState('');
 
-  const [leftForNextShift, setLeftForNextShift] = useState('')
+  const [leftForNextShift, setLeftForNextShift] = useState('');
 
-  const [closeReason, setCloseReason] = useState('')
+  const [closeReason, setCloseReason] = useState('');
 
-  const [adminPassword, setAdminPassword] = useState('')
+  const [adminPassword, setAdminPassword] = useState('');
+  const [openingAdminUsername, setOpeningAdminUsername] = useState('');
 
-  const [busy, setBusy] = useState(false)
+  const [openingAdminPassword, setOpeningAdminPassword] = useState('');
+  const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{
-    id: number
-    type: 'success' | 'error'
-    message: string
-  } | null>(null)
+    id: number;
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
-  function showToast(type: 'success' | 'error', message: string) {
+  function showToast(
+    type: 'success' | 'error',
+
+    message: string,
+
+    duration = 2600,
+  ) {
     const nextToast = {
       id: Date.now() + Math.random(),
 
       type,
       message,
-    }
+    };
 
-    setToast(nextToast)
+    setToast(nextToast);
 
     window.setTimeout(() => {
-      setToast((current) => (current?.id === nextToast.id ? null : current))
-    }, 2600)
+      setToast((current) => (current?.id === nextToast.id ? null : current));
+    }, duration);
   }
 
   async function refreshShift() {
     try {
-      const shift = await window.api.getOpenCashShift()
+      const shift = await window.api.getOpenCashShift();
 
-      setOpenShift(shift || null)
+      setOpenShift(shift || null);
     } catch (err) {
-      console.error('Failed to load open cash shift:', err)
+      console.error('Failed to load open cash shift:', err);
     }
   }
 
   useEffect(() => {
     if (!user?.id) {
-      setOpenShift(null)
-      return
+      setOpenShift(null);
+      return;
     }
 
-    void refreshShift()
-  }, [user?.id])
+    void refreshShift();
+  }, [user?.id]);
 
   const canCloseShift = useMemo(() => {
     if (!openShift || !user) {
-      return false
+      return false;
     }
 
     return (
       user.role === 'admin' || Number(openShift.opened_by) === Number(user.id)
-    )
-  }, [openShift, user])
+    );
+  }, [openShift, user]);
 
   const adminClosingOtherShift = Boolean(
     openShift &&
     user?.role === 'admin' &&
     Number(openShift.opened_by) !== Number(user.id),
-  )
+  );
 
   const closingDifference =
     user?.role === 'admin' &&
@@ -162,7 +191,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
     closingAmount.trim() !== '' &&
     Number.isFinite(Number(closingAmount))
       ? Number(closingAmount) - Number(closingPreview.expected_closing_amount)
-      : null
+      : null;
 
   const safeTransferAmount =
     closingAmount.trim() !== '' &&
@@ -170,38 +199,72 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
     Number.isFinite(Number(closingAmount)) &&
     Number.isFinite(Number(leftForNextShift))
       ? Number(closingAmount) - Number(leftForNextShift)
-      : null
+      : null;
 
   async function openOpeningModal() {
-    setBusy(true)
+    setBusy(true);
 
     try {
-      const preview = await window.api.getCashShiftOpeningPreview()
+      const preview = await window.api.getCashShiftOpeningPreview();
 
       if (!preview.can_open) {
-        setOpenShift(preview.open_shift || null)
+        setOpenShift(preview.open_shift || null);
 
-        return
+        return;
       }
 
-      setOpeningPreview(preview)
-      setOpeningAmount('')
-      setModal('open')
+      if (preview.clock_moved_backward) {
+        showToast(
+          'error',
+
+          `تاريخ الجهاز أقدم من آخر شفت${
+            preview.previous_continuity_date || preview.previous_business_date
+              ? ` بتاريخ ${
+                  preview.previous_continuity_date ||
+                  preview.previous_business_date
+                }`
+              : ''
+          }. اضبط تاريخ الجهاز الصحيح أولًا.`,
+
+          6500,
+        );
+
+        return;
+      }
+
+      setOpeningPreview(preview);
+
+      setOpeningAmount('');
+
+      setOpeningAdminUsername('');
+
+      setOpeningAdminPassword('');
+
+      setModal('open');
     } catch (err) {
-      showToast('error', 'تعذر تحميل بيانات فتح الشفت')
+      showToast(
+        'error',
+
+        err instanceof Error && err.message
+          ? err.message
+          : 'تعذر تحميل بيانات فتح الشفت',
+
+        6500,
+      );
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
   async function openClosingModal() {
     if (!openShift) {
-      return
+      return;
     }
 
-    setBusy(true)
+    setBusy(true);
 
     try {
+      await window.api.checkCashShiftClock();
       /*
        * الأدمن فقط يرى preview المالي.
        *
@@ -211,79 +274,110 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
       if (user?.role === 'admin') {
         const preview = await window.api.getCashShiftExpectedBalance(
           openShift.id,
-        )
+        );
 
-        setClosingPreview(preview)
+        setClosingPreview(preview);
       } else {
-        setClosingPreview(null)
+        setClosingPreview(null);
       }
 
-      setClosingAmount('')
-      setLeftForNextShift('')
-      setCloseReason('')
-      setAdminPassword('')
+      setClosingAmount('');
+      setLeftForNextShift('');
+      setCloseReason('');
+      setAdminPassword('');
 
-      setModal('close')
+      setModal('close');
     } catch (err) {
       showToast(
         'error',
         err instanceof Error ? err.message : 'تعذر تحميل بيانات إغلاق الشفت',
-      )
+      );
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
   async function submitOpenShift() {
-    const amount = Number(openingAmount)
+    const amount = Number(openingAmount);
 
     if (openingAmount.trim() === '' || !Number.isFinite(amount) || amount < 0) {
-      showToast('error', 'اكتب المبلغ الموجود فعليًا في الدرج')
+      showToast('error', 'اكتب المبلغ الموجود فعليًا في الدرج');
 
-      return
+      return;
     }
 
-    setBusy(true)
+    if (openingPreview?.requires_date_confirmation) {
+      if (user?.role !== 'admin' && !openingAdminUsername.trim()) {
+        showToast('error', 'اكتب اسم مستخدم المدير لتأكيد تاريخ الشفت');
+
+        return;
+      }
+
+      if (!openingAdminPassword.trim()) {
+        showToast('error', 'اكتب كلمة مرور المدير لتأكيد تاريخ الشفت');
+
+        return;
+      }
+    }
+
+    setBusy(true);
 
     try {
       const shift = await window.api.openCashShift({
         opening_counted_amount: amount,
-      })
 
-      setOpenShift(shift)
-      setModal(null)
+        admin_username:
+          openingPreview?.requires_date_confirmation && user?.role !== 'admin'
+            ? openingAdminUsername.trim()
+            : undefined,
+
+        admin_password: openingPreview?.requires_date_confirmation
+          ? openingAdminPassword
+          : undefined,
+      });
+
+      setOpenShift(shift);
+      setModal(null);
 
       window.dispatchEvent(
         new CustomEvent('cash-shift-changed', {
           detail: shift,
         }),
-      )
+      );
 
-      showToast('success', 'تم فتح الشفت وتسجيل جرد الافتتاح')
+      showToast('success', 'تم فتح الشفت وتسجيل جرد الافتتاح');
     } catch (err) {
-      showToast('error', 'تعذر فتح الشفت')
+      showToast(
+        'error',
+
+        err instanceof Error && err.message
+          ? err.message
+          : 'تعذر فتح الشفت. لم يتم تطبيق أي تغييرات.',
+
+        4500,
+      );
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
   async function submitCloseShift() {
     if (!openShift) {
-      return
+      return;
     }
 
-    const counted = Number(closingAmount)
+    const counted = Number(closingAmount);
 
-    const leftAmount = Number(leftForNextShift)
+    const leftAmount = Number(leftForNextShift);
 
     if (
       closingAmount.trim() === '' ||
       !Number.isFinite(counted) ||
       counted < 0
     ) {
-      showToast('error', 'اكتب المبلغ الفعلي بعد عد الدرج')
+      showToast('error', 'اكتب المبلغ الفعلي بعد عد الدرج');
 
-      return
+      return;
     }
 
     if (
@@ -291,30 +385,30 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
       !Number.isFinite(leftAmount) ||
       leftAmount < 0
     ) {
-      showToast('error', 'اكتب المبلغ المتروك للشفت التالي')
+      showToast('error', 'اكتب المبلغ المتروك للشفت التالي');
 
-      return
+      return;
     }
 
     if (leftAmount > counted) {
-      showToast('error', 'المبلغ المتروك أكبر من الموجود في الدرج')
+      showToast('error', 'المبلغ المتروك أكبر من الموجود في الدرج');
 
-      return
+      return;
     }
 
     if (adminClosingOtherShift && !closeReason.trim()) {
-      showToast('error', 'اكتب سبب إغلاق المدير للشفت')
+      showToast('error', 'اكتب سبب إغلاق المدير للشفت');
 
-      return
+      return;
     }
 
     if (adminClosingOtherShift && !adminPassword.trim()) {
-      showToast('error', 'اكتب كلمة مرور المدير')
+      showToast('error', 'اكتب كلمة مرور المدير');
 
-      return
+      return;
     }
 
-    setBusy(true)
+    setBusy(true);
 
     try {
       const closedShift = await window.api.closeCashShift({
@@ -326,55 +420,131 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
 
         close_reason: closeReason.trim() || null,
         admin_password: adminClosingOtherShift ? adminPassword : undefined,
-      })
+      });
 
-      setOpenShift(null)
-      setModal(null)
+      setOpenShift(null);
+      setModal(null);
 
       window.dispatchEvent(
         new CustomEvent('cash-shift-changed', {
           detail: null,
         }),
-      )
+      );
 
       if (user?.role === 'cashier') {
-        const printResult = await printShiftCloseReceipt({
-          shift_id: openShift.id,
+        const receiptData = getStoredShiftCloseReceiptData(
+          closedShift,
+          openShift.opened_by_name || user.name || 'الكاشير',
+        );
 
-          cashier_name: openShift.opened_by_name || user.name || 'الكاشير',
-
-          opened_at: openShift.opened_at,
-
-          closed_at: closedShift?.closed_at || new Date().toISOString(),
-
-          closing_counted_amount: counted,
-
-          left_for_next_shift: leftAmount,
-        })
-
-        if (printResult.ok) {
-          showToast('success', 'تم إغلاق الشفت وطباعة إيصال الإغلاق')
-        } else {
+        if (!receiptData) {
           showToast(
             'error',
-            `تم إغلاق الشفت لكن ${printResult.message || 'تعذر طباعة الإيصال'}`,
-          )
+            'تم إغلاق الشفت لكن بيانات إيصال الإغلاق غير مكتملة',
+          );
+          return;
+        }
+
+        try {
+          const printResult = await printShiftCloseReceipt(
+            receiptData,
+            'shift_close',
+          );
+
+          if (printResult.canceled) {
+            showToast('success', 'تم إغلاق الشفت بدون طباعة إيصال الإغلاق');
+          } else if (printResult.ok) {
+            showToast('success', 'تم إغلاق الشفت وطباعة إيصال الإغلاق');
+          } else {
+            showToast(
+              'error',
+              `تم إغلاق الشفت لكن ${printResult.message || 'تعذر طباعة الإيصال'}`,
+            );
+          }
+        } catch {
+          showToast('error', 'تم إغلاق الشفت لكن تعذر طباعة إيصال الإغلاق');
         }
       } else {
-        showToast('success', 'تم إغلاق الشفت وتسجيل نتيجة الجرد')
+        showToast('success', 'تم إغلاق الشفت وتسجيل نتيجة الجرد');
       }
     } catch (err) {
-      showToast('error', 'تعذر إغلاق الشفت')
+      showToast(
+        'error',
+
+        err instanceof Error && err.message
+          ? err.message
+          : 'تعذر إغلاق الشفت. لم يتم تطبيق أي تغييرات.',
+
+        4500,
+      );
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
-  const panelBackground = isLight ? '#ffffff' : '#111827'
+  async function submitEmergencyForceClose() {
+    if (!openShift || !adminClosingOtherShift) {
+      return;
+    }
 
-  const textColor = isLight ? '#0f172a' : '#f8fafc'
+    if (!closeReason.trim()) {
+      showToast('error', 'اكتب سبب الإغلاق الطارئ');
 
-  const mutedColor = isLight ? '#64748b' : '#94a3b8'
+      return;
+    }
+
+    if (!adminPassword.trim()) {
+      showToast('error', 'اكتب كلمة مرور المدير');
+
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      await window.api.forceCloseCashShift({
+        shift_id: openShift.id,
+
+        reason: closeReason.trim(),
+
+        admin_password: adminPassword,
+      });
+
+      setOpenShift(null);
+
+      setModal(null);
+
+      window.dispatchEvent(
+        new CustomEvent('cash-shift-changed', {
+          detail: null,
+        }),
+      );
+
+      showToast(
+        'success',
+        'تم الإغلاق الطارئ بدون تسجيل جرد وهمي. أي فرق فعلي سيظهر عند افتتاح الشفت التالي.',
+        4500,
+      );
+    } catch (err) {
+      showToast(
+        'error',
+
+        err instanceof Error && err.message
+          ? err.message
+          : 'تعذر تنفيذ الإغلاق الطارئ. لم يتم تطبيق أي تغييرات.',
+
+        4500,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const panelBackground = isLight ? '#ffffff' : '#111827';
+
+  const textColor = isLight ? '#0f172a' : '#f8fafc';
+
+  const mutedColor = isLight ? '#64748b' : '#94a3b8';
 
   const inputStyle: React.CSSProperties = {
     width: '100%',
@@ -387,7 +557,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
     padding: '0 12px',
     fontSize: '16px',
     outline: 'none',
-  }
+  };
 
   const secondaryButtonStyle: React.CSSProperties = {
     minHeight: '42px',
@@ -398,7 +568,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
     color: textColor,
     fontWeight: 800,
     cursor: 'pointer',
-  }
+  };
 
   const primaryButtonStyle: React.CSSProperties = {
     minHeight: '42px',
@@ -409,7 +579,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
     color: '#ffffff',
     fontWeight: 900,
     cursor: 'pointer',
-  }
+  };
 
   return (
     <>
@@ -449,6 +619,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
         </div>
       )}
       <div
+        className="shift-header-responsive-control"
         style={{
           minHeight: '42px',
           display: 'flex',
@@ -539,7 +710,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
 
       {modal === 'open' && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay shift-header-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -552,7 +723,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card shift-header-dialog shift-header-open-dialog"
             dir="rtl"
             style={{
               width: 'min(520px, 100%)',
@@ -596,7 +767,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
                 type="button"
                 data-escape-close="true"
                 onClick={() => {
-                  setModal(null)
+                  setModal(null);
                 }}
                 style={{
                   ...secondaryButtonStyle,
@@ -607,6 +778,144 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
                 ✕
               </button>
             </div>
+            <div
+              style={{
+                marginTop: '18px',
+                padding: '14px',
+                borderRadius: '14px',
+                background: isLight ? '#eff6ff' : '#172554',
+                border: isLight ? '1px solid #bfdbfe' : '1px solid #1e40af',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: '13px',
+                  color: mutedColor,
+                }}
+              >
+                تاريخ الشفت
+              </div>
+
+              <strong
+                style={{
+                  display: 'block',
+                  marginTop: '5px',
+                  fontSize: '20px',
+                }}
+              >
+                {openingPreview?.suggested_business_date || '—'}
+              </strong>
+            </div>
+
+            {openingPreview?.has_previous_shift === false && (
+              <div
+                style={{
+                  marginTop: '12px',
+                  padding: '13px',
+                  borderRadius: '12px',
+                  background: isLight ? '#fff7ed' : '#431407',
+                  border: isLight ? '1px solid #fdba74' : '1px solid #9a3412',
+                  fontWeight: 800,
+                  lineHeight: 1.7,
+                }}
+              >
+                ⚠️ هذا أول شفت بالنظام. تأكد أن تاريخ ووقت الجهاز صحيحان قبل
+                الفتح، لأن هذا التاريخ سيكون نقطة بداية تسلسل الشفتات.
+              </div>
+            )}
+
+            {openingPreview?.requires_date_confirmation && (
+              <div
+                style={{
+                  marginTop: '12px',
+                  padding: '14px',
+                  borderRadius: '14px',
+                  background: isLight ? '#fff7ed' : '#431407',
+                  border: isLight ? '1px solid #fb923c' : '1px solid #c2410c',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 900,
+                    lineHeight: 1.7,
+                  }}
+                >
+                  يوجد فرق {openingPreview.business_date_gap_days} أيام عن آخر
+                  شفت
+                  {openingPreview.previous_continuity_date ||
+                  openingPreview.previous_business_date
+                    ? ` بتاريخ ${
+                        openingPreview.previous_continuity_date ||
+                        openingPreview.previous_business_date
+                      }`
+                    : ''}
+                  .
+                </div>
+
+                <div
+                  style={{
+                    marginTop: '5px',
+                    fontSize: '13px',
+                    color: mutedColor,
+                    lineHeight: 1.7,
+                  }}
+                >
+                  إذا كان المحل مغلقًا خلال هذه المدة، أكّد التاريخ ببيانات
+                  المدير.
+                </div>
+
+                {user?.role !== 'admin' && (
+                  <>
+                    <label
+                      style={{
+                        display: 'block',
+                        marginTop: '14px',
+                        fontWeight: 800,
+                      }}
+                    >
+                      اسم مستخدم المدير
+                    </label>
+
+                    <input
+                      type="text"
+                      value={openingAdminUsername}
+                      onChange={(event) =>
+                        setOpeningAdminUsername(event.target.value)
+                      }
+                      autoComplete="username"
+                      style={{
+                        ...inputStyle,
+                        marginTop: '7px',
+                      }}
+                    />
+                  </>
+                )}
+
+                <label
+                  style={{
+                    display: 'block',
+                    marginTop: '14px',
+                    fontWeight: 800,
+                  }}
+                >
+                  كلمة مرور المدير
+                </label>
+
+                <input
+                  type="password"
+                  value={openingAdminPassword}
+                  onChange={(event) =>
+                    setOpeningAdminPassword(event.target.value)
+                  }
+                  autoComplete="current-password"
+                  style={{
+                    ...inputStyle,
+                    marginTop: '7px',
+                  }}
+                />
+              </div>
+            )}
+
             {user?.role === 'admin' && (
               <div
                 style={{
@@ -622,7 +931,9 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
                       color: mutedColor,
                     }}
                   >
-                    أول شفت بالنظام — لا يوجد مبلغ تسليم سابق
+                    {openingPreview?.has_previous_shift === false
+                      ? 'أول شفت بالنظام — لا يوجد مبلغ تسليم سابق'
+                      : 'يوجد شفت سابق — لا يوجد مبلغ تسليم مسجل'}
                   </div>
                 ) : (
                   <>
@@ -662,7 +973,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
               autoFocus
               type="number"
               min="0"
-              step="0.01"
+              step="1"
               value={openingAmount}
               onChange={(event) => setOpeningAmount(event.target.value)}
               style={{
@@ -691,6 +1002,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
               )}
 
             <div
+              className="shift-header-dialog-actions"
               style={{
                 display: 'flex',
                 justifyContent: 'flex-end',
@@ -721,7 +1033,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
 
       {modal === 'close' && openShift && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay shift-header-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -734,7 +1046,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card shift-header-dialog shift-header-close-dialog"
             dir="rtl"
             style={{
               width: 'min(580px, 100%)',
@@ -780,7 +1092,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
                 type="button"
                 data-escape-close="true"
                 onClick={() => {
-                  setModal(null)
+                  setModal(null);
                 }}
                 style={{
                   ...secondaryButtonStyle,
@@ -795,6 +1107,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
             {user?.role === 'admin' && closingPreview ? (
               <>
                 <div
+                  className="shift-header-summary-grid"
                   style={{
                     marginTop: '20px',
                     display: 'grid',
@@ -886,7 +1199,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
               autoFocus
               type="number"
               min="0"
-              step="0.01"
+              step="1"
               value={closingAmount}
               onChange={(event) => setClosingAmount(event.target.value)}
               style={{
@@ -908,7 +1221,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
             <input
               type="number"
               min="0"
-              step="0.01"
+              step="1"
               value={leftForNextShift}
               onChange={(event) => setLeftForNextShift(event.target.value)}
               style={{
@@ -975,10 +1288,68 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
                     marginTop: '8px',
                   }}
                 />
+
+                <div
+                  style={{
+                    marginTop: '16px',
+
+                    padding: '14px',
+
+                    borderRadius: '14px',
+
+                    border: '1px solid rgba(239,68,68,0.40)',
+
+                    background: isLight ? '#fef2f2' : 'rgba(127,29,29,0.20)',
+
+                    display: 'grid',
+
+                    gap: '10px',
+                  }}
+                >
+                  <strong
+                    style={{
+                      color: '#f87171',
+                    }}
+                  >
+                    إغلاق طارئ بدون جرد
+                  </strong>
+
+                  <div
+                    style={{
+                      fontSize: '12px',
+
+                      lineHeight: 1.7,
+
+                      color: mutedColor,
+                    }}
+                  >
+                    استخدمه فقط لو صاحب الشفت غير متاح ولا يمكن عد الدرج الآن.
+                    لن يتم تسجيل مبلغ جرد وهمي، وسيتم كشف الفرق عند افتتاح الشفت
+                    التالي.
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void submitEmergencyForceClose()}
+                    style={{
+                      ...secondaryButtonStyle,
+
+                      color: '#fca5a5',
+
+                      border: '1px solid rgba(239,68,68,0.50)',
+
+                      background: 'rgba(239,68,68,0.10)',
+                    }}
+                  >
+                    {busy ? 'جاري الإغلاق...' : 'إغلاق الشفت طارئًا بدون جرد'}
+                  </button>
+                </div>
               </>
             )}
 
             <div
+              className="shift-header-dialog-actions"
               style={{
                 display: 'flex',
                 justifyContent: 'flex-end',
@@ -1010,7 +1381,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
         </div>
       )}
     </>
-  )
+  );
 }
 
 function SummaryBox({
@@ -1018,9 +1389,9 @@ function SummaryBox({
   value,
   isLight,
 }: {
-  label: string
-  value: string
-  isLight: boolean
+  label: string;
+  value: string;
+  isLight: boolean;
 }) {
   return (
     <div
@@ -1048,5 +1419,5 @@ function SummaryBox({
         {value}
       </strong>
     </div>
-  )
+  );
 }

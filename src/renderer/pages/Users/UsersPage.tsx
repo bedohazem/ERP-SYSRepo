@@ -1,18 +1,26 @@
-import { useEffect, useState } from 'react'
-import PaginationBar, { SYSTEM_PAGE_SIZE } from '../../components/PaginationBar'
-import type { CSSProperties } from 'react'
-import { useAuthStore } from '../../store/auth.store'
+import { useEffect, useState } from 'react';
+import PaginationBar, {
+  SYSTEM_PAGE_SIZE,
+} from '../../components/PaginationBar';
+import type { CSSProperties } from 'react';
+import { useAuthStore } from '../../store/auth.store';
+import { getPasswordPolicyError } from '../../../shared/password-policy';
+import {
+  PERMISSION_DEFINITIONS,
+  normalizePermissions,
+  type PermissionKey,
+} from '../../../shared/permissions';
 
-type Role = 'admin' | 'cashier'
+type Role = 'admin' | 'cashier';
 
 type UserForm = {
-  id?: number
-  name: string
-  username: string
-  password: string
-  role: Role
-  is_active: number
-}
+  id?: number;
+  name: string;
+  username: string;
+  password: string;
+  role: Role;
+  is_active: number;
+};
 
 const emptyForm: UserForm = {
   name: '',
@@ -20,93 +28,120 @@ const emptyForm: UserForm = {
   password: '',
   role: 'cashier',
   is_active: 1,
-}
+};
 
 export default function UsersPage() {
-  const currentUser = useAuthStore((s) => s.user)
-  const [users, setUsers] = useState<SystemUser[]>([])
-  const [usersTotal, setUsersTotal] = useState(0)
-  const [usersPage, setUsersPage] = useState(1)
-  const [form, setForm] = useState<UserForm>(emptyForm)
-  const [search, setSearch] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [passwordUser, setPasswordUser] = useState<SystemUser | null>(null)
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [savingPassword, setSavingPassword] = useState(false)
+  const currentUser = useAuthStore((s) => s.user);
+  const [users, setUsers] = useState<SystemUser[]>([]);
+  const [usersTotal, setUsersTotal] = useState(0);
+  const [usersPage, setUsersPage] = useState(1);
+  const [form, setForm] = useState<UserForm>(emptyForm);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [passwordUser, setPasswordUser] = useState<SystemUser | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
   const [activeConfirmUser, setActiveConfirmUser] = useState<SystemUser | null>(
     null,
-  )
-  const [savingActive, setSavingActive] = useState(false)
+  );
+  const [savingActive, setSavingActive] = useState(false);
   const [pageMessage, setPageMessage] = useState<{
-    type: 'success' | 'error'
-    text: string
-  } | null>(null)
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
-  function showMessage(type: 'success' | 'error', text: string) {
-    setPageMessage({ type, text })
+  const [permissionUser, setPermissionUser] = useState<SystemUser | null>(null);
+
+  const [permissionSelection, setPermissionSelection] = useState<
+    PermissionKey[]
+  >([]);
+
+  const [permissionDefaults, setPermissionDefaults] = useState<PermissionKey[]>(
+    [],
+  );
+
+  const [permissionLoading, setPermissionLoading] = useState(false);
+
+  const [savingPermissions, setSavingPermissions] = useState(false);
+
+  function showMessage(
+    type: 'success' | 'error',
+
+    text: string,
+
+    duration = type === 'error' ? 4500 : 1800,
+  ) {
+    setPageMessage({
+      type,
+      text,
+    });
 
     setTimeout(() => {
-      setPageMessage(null)
-    }, 1800)
+      setPageMessage(null);
+    }, duration);
   }
 
-  const isAdmin = currentUser?.role === 'admin'
-  const editing = Boolean(form.id)
+  const isAdmin = currentUser?.role === 'admin';
+  const editing = Boolean(form.id);
 
   async function loadUsers(page = usersPage) {
-    setLoading(true)
+    setLoading(true);
 
     try {
-      const safePage = Math.max(1, Number(page || 1))
+      const safePage = Math.max(1, Number(page || 1));
 
       const result = await window.api.getUsersPage({
         search,
-        actor_id: currentUser?.id,
         limit: SYSTEM_PAGE_SIZE,
         offset: (safePage - 1) * SYSTEM_PAGE_SIZE,
-      })
+      });
 
       if (!result.success) {
-        showMessage('error', result.message || 'غير مصرح بتحميل المستخدمين')
+        showMessage('error', result.message || 'غير مصرح بتحميل المستخدمين');
 
-        setUsers([])
-        setUsersTotal(0)
-        return
+        setUsers([]);
+        setUsersTotal(0);
+        return;
       }
 
-      setUsers(Array.isArray(result.users) ? result.users : [])
+      setUsers(Array.isArray(result.users) ? result.users : []);
 
-      setUsersTotal(Number(result.total || 0))
+      setUsersTotal(Number(result.total || 0));
 
-      setUsersPage(safePage)
+      setUsersPage(safePage);
     } catch (error) {
-      console.error('Failed to load users:', error)
+      console.error('Failed to load users:', error);
 
-      showMessage('error', 'حدث خطأ أثناء تحميل المستخدمين')
+      showMessage('error', 'حدث خطأ أثناء تحميل المستخدمين');
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
   async function handleSave() {
     if (!form.name.trim()) {
-      showMessage('error', 'اكتب اسم المستخدم')
-      return
+      showMessage('error', 'اكتب اسم المستخدم');
+      return;
     }
 
     if (!form.username.trim()) {
-      showMessage('error', 'اكتب اسم الدخول')
-      return
+      showMessage('error', 'اكتب اسم الدخول');
+      return;
     }
 
-    if (!editing && form.password.trim().length < 4) {
-      showMessage('error', 'كلمة المرور يجب ألا تقل عن 4 أحرف')
-      return
+    if (!editing) {
+      const passwordError = getPasswordPolicyError(form.password);
+
+      if (passwordError) {
+        showMessage('error', passwordError);
+
+        return;
+      }
     }
 
-    setSaving(true)
+    setSaving(true);
 
     try {
       const result = editing
@@ -116,135 +151,134 @@ export default function UsersPage() {
             username: form.username,
             role: form.role,
             is_active: form.is_active,
-            actor_id: currentUser?.id,
           })
         : await window.api.createSystemUser({
             name: form.name,
             username: form.username,
             password: form.password,
             role: form.role,
-            actor_id: currentUser?.id,
-          })
+          });
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل حفظ المستخدم')
-        return
+        showMessage('error', result.message || 'فشل حفظ المستخدم');
+        return;
       }
 
       showMessage(
         'success',
         editing ? 'تم حفظ تعديل المستخدم بنجاح' : 'تم إضافة المستخدم بنجاح',
-      )
-      setForm(emptyForm)
-      await loadUsers(usersPage)
+      );
+      setForm(emptyForm);
+      await loadUsers(usersPage);
     } catch (error) {
-      console.error('Failed to save user:', error)
-      showMessage('error', 'حدث خطأ أثناء حفظ المستخدم')
+      console.error('Failed to save user:', error);
+      showMessage('error', 'حدث خطأ أثناء حفظ المستخدم');
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
   }
 
   function openActiveConfirm(user: SystemUser) {
-    const nextActive = user.is_active ? 0 : 1
+    const nextActive = user.is_active ? 0 : 1;
 
     if (user.id === currentUser?.id && nextActive === 0) {
-      showMessage('error', 'لا يمكنك تعطيل حسابك الحالي')
-      return
+      showMessage('error', 'لا يمكنك تعطيل حسابك الحالي');
+      return;
     }
 
-    setActiveConfirmUser(user)
+    setActiveConfirmUser(user);
   }
 
   function closeActiveConfirm() {
-    if (savingActive) return
-    setActiveConfirmUser(null)
+    if (savingActive) return;
+    setActiveConfirmUser(null);
   }
 
   async function confirmToggleActive() {
-    if (!activeConfirmUser) return
-    if (savingActive) return
+    if (!activeConfirmUser) return;
+    if (savingActive) return;
 
-    const nextActive = activeConfirmUser.is_active ? 0 : 1
+    const nextActive = activeConfirmUser.is_active ? 0 : 1;
 
-    setSavingActive(true)
+    setSavingActive(true);
 
     try {
       const result = await window.api.setUserActive(
         activeConfirmUser.id,
         nextActive,
-        currentUser?.id,
-      )
+      );
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل تحديث حالة المستخدم')
-        return
+        showMessage('error', result.message || 'فشل تحديث حالة المستخدم');
+        return;
       }
 
       showMessage(
         'success',
         nextActive ? 'تم تفعيل المستخدم بنجاح' : 'تم تعطيل المستخدم بنجاح',
-      )
+      );
 
-      setActiveConfirmUser(null)
-      await loadUsers(usersPage)
+      setActiveConfirmUser(null);
+      await loadUsers(usersPage);
     } catch (error) {
-      console.error('Failed to update user active state:', error)
-      showMessage('error', 'حدث خطأ أثناء تحديث حالة المستخدم')
+      console.error('Failed to update user active state:', error);
+      showMessage('error', 'حدث خطأ أثناء تحديث حالة المستخدم');
     } finally {
-      setSavingActive(false)
+      setSavingActive(false);
     }
   }
 
   function openPasswordModal(user: SystemUser) {
-    setPasswordUser(user)
-    setNewPassword('')
-    setConfirmPassword('')
+    setPasswordUser(user);
+    setNewPassword('');
+    setConfirmPassword('');
   }
 
   function closePasswordModal() {
-    setPasswordUser(null)
-    setNewPassword('')
-    setConfirmPassword('')
+    setPasswordUser(null);
+    setNewPassword('');
+    setConfirmPassword('');
   }
 
   async function saveNewPassword() {
-    if (!passwordUser) return
-    if (savingPassword) return
+    if (!passwordUser) return;
+    if (savingPassword) return;
 
-    const password = newPassword.trim()
+    const password = newPassword;
 
-    if (password.length < 4) {
-      showMessage('error', 'كلمة المرور يجب ألا تقل عن 4 أحرف')
-      return
+    const passwordError = getPasswordPolicyError(password);
+
+    if (passwordError) {
+      showMessage('error', passwordError);
+
+      return;
     }
 
-    if (password !== confirmPassword.trim()) {
-      showMessage('error', 'كلمة المرور وتأكيدها غير متطابقين')
-      return
+    if (password !== confirmPassword) {
+      showMessage('error', 'كلمة المرور وتأكيدها غير متطابقين');
+      return;
     }
 
-    setSavingPassword(true)
+    setSavingPassword(true);
 
     try {
       const result = await window.api.resetUserPassword(
         passwordUser.id,
         password,
-        currentUser?.id,
-      )
+      );
 
       if (!result.success) {
-        showMessage('error', result.message || 'فشل تغيير كلمة المرور')
-        return
+        showMessage('error', result.message || 'فشل تغيير كلمة المرور');
+        return;
       }
 
-      closePasswordModal()
-      showMessage('success', 'تم تغيير كلمة المرور بنجاح')
+      closePasswordModal();
+      showMessage('success', 'تم تغيير كلمة المرور بنجاح');
     } catch (error) {
-      console.error('Failed to reset password:', error)
-      showMessage('error', 'حدث خطأ أثناء تغيير كلمة المرور')
+      console.error('Failed to reset password:', error);
+      showMessage('error', 'حدث خطأ أثناء تغيير كلمة المرور');
     } finally {
-      setSavingPassword(false)
+      setSavingPassword(false);
     }
   }
 
@@ -256,33 +290,128 @@ export default function UsersPage() {
       password: '',
       role: user.role === 'admin' ? 'admin' : 'cashier',
       is_active: user.is_active ? 1 : 0,
-    })
+    });
+
+    document.getElementById('users-entry-form')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
   }
 
   function resetForm() {
-    setForm(emptyForm)
+    setForm(emptyForm);
+  }
+
+  async function openPermissions(user: SystemUser) {
+    if (user.role === 'admin') {
+      showMessage('error', 'مدير النظام لديه جميع الصلاحيات تلقائيًا');
+
+      return;
+    }
+
+    setPermissionLoading(true);
+
+    try {
+      const result = await window.api.getUserPermissions(user.id);
+
+      if (!result.success || !result.settings) {
+        showMessage('error', result.message || 'تعذر تحميل الصلاحيات');
+
+        return;
+      }
+
+      setPermissionUser(user);
+
+      setPermissionDefaults(result.settings.default_permissions);
+
+      setPermissionSelection(result.settings.effective_permissions);
+    } catch (error) {
+      console.error('Failed to load permissions:', error);
+
+      showMessage('error', 'تعذر تحميل الصلاحيات');
+    } finally {
+      setPermissionLoading(false);
+    }
+  }
+
+  function togglePermission(permission: PermissionKey) {
+    setPermissionSelection((current) => {
+      const exists = current.includes(permission);
+
+      const next = exists
+        ? current.filter((item) => item !== permission)
+        : [...current, permission];
+
+      return normalizePermissions(next);
+    });
+  }
+
+  async function savePermissions() {
+    if (!permissionUser || savingPermissions) {
+      return;
+    }
+
+    setSavingPermissions(true);
+
+    try {
+      const result = await window.api.setUserPermissions({
+        user_id: permissionUser.id,
+
+        permissions: permissionSelection,
+      });
+
+      if (!result.success || !result.settings) {
+        showMessage('error', result.message || 'فشل حفظ الصلاحيات');
+
+        return;
+      }
+
+      setPermissionSelection(result.settings.effective_permissions);
+
+      setPermissionUser(null);
+
+      showMessage('success', 'تم حفظ صلاحيات المستخدم');
+    } catch (error) {
+      console.error('Failed to save permissions:', error);
+
+      showMessage('error', 'حدث خطأ أثناء حفظ الصلاحيات');
+    } finally {
+      setSavingPermissions(false);
+    }
   }
 
   useEffect(() => {
-    if (isAdmin) {
-      void loadUsers(1)
+    if (!isAdmin) {
+      return;
     }
-  }, [isAdmin])
+
+    const handle = window.setTimeout(() => {
+      setUsersPage(1);
+      void loadUsers(1);
+    }, 150);
+
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [isAdmin, search]);
 
   if (!isAdmin) {
     return (
-      <div className="glass-card" style={accessDeniedStyle}>
+      <div className="glass-card users-access-denied" style={accessDeniedStyle}>
         <div style={{ fontSize: '42px' }}>🔒</div>
         <h2 style={{ margin: 0 }}>غير مصرح</h2>
         <p style={{ margin: 0, color: '#94a3b8', fontWeight: 700 }}>
           هذه الصفحة متاحة لمدير النظام فقط.
         </p>
       </div>
-    )
+    );
   }
 
   return (
-    <div className="fade-slide-in" style={{ display: 'grid', gap: '18px' }}>
+    <div
+      className="fade-slide-in users-responsive-page"
+      style={{ display: 'grid', gap: '18px' }}
+    >
       {pageMessage && (
         <div
           style={{
@@ -290,7 +419,7 @@ export default function UsersPage() {
             top: '24px',
             left: '50%',
             transform: 'translateX(-50%)',
-            zIndex: 99999,
+            zIndex: 2147483647,
             padding: '12px 18px',
             borderRadius: '14px',
             background:
@@ -306,7 +435,15 @@ export default function UsersPage() {
           {pageMessage.text}
         </div>
       )}
-      <section className="glass-card" style={headerStyle}>
+      <section
+        className="glass-card users-header-card"
+        style={{
+          ...headerStyle,
+          display: 'grid',
+          gap: '12px',
+          direction: 'rtl',
+        }}
+      >
         <div>
           <h2 style={{ margin: '0 0 8px' }}>إدارة المستخدمين</h2>
           <p style={{ margin: 0, color: '#94a3b8', fontWeight: 700 }}>
@@ -314,34 +451,35 @@ export default function UsersPage() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+        <div
+          style={{
+            width: '100%',
+            maxWidth: '420px',
+          }}
+        >
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="بحث بالاسم أو username"
-            style={inputStyle}
-          />
-
-          <button
-            type="button"
-            onClick={() => {
-              setUsersPage(1)
-              void loadUsers(1)
+            placeholder="بحث بالاسم أو Username"
+            style={{
+              ...inputStyle,
+              width: '100%',
             }}
-            style={secondaryButtonStyle}
-          >
-            {loading ? 'جاري التحميل...' : 'بحث'}
-          </button>
+          />
         </div>
       </section>
 
-      <section style={layoutStyle}>
-        <div className="glass-card" style={cardStyle}>
+      <section className="users-management-layout" style={layoutStyle}>
+        <div
+          id="users-entry-form"
+          className="glass-card users-entry-card"
+          style={cardStyle}
+        >
           <h3 style={{ margin: 0 }}>
             {editing ? 'تعديل مستخدم' : 'إضافة مستخدم جديد'}
           </h3>
 
-          <div style={formGridStyle}>
+          <div className="users-entry-fields" style={formGridStyle}>
             <Field label="الاسم">
               <input
                 value={form.name}
@@ -372,7 +510,7 @@ export default function UsersPage() {
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, password: e.target.value }))
                   }
-                  placeholder="4 أحرف على الأقل"
+                  placeholder="8 أحرف على الأقل، تتضمن حرفًا ورقمًا"
                   style={inputStyle}
                 />
               </Field>
@@ -410,7 +548,10 @@ export default function UsersPage() {
             ) : null}
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div
+            className="users-entry-actions"
+            style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}
+          >
             <button
               type="button"
               onClick={handleSave}
@@ -436,28 +577,34 @@ export default function UsersPage() {
           </div>
         </div>
 
-        <div className="glass-card" style={cardStyle}>
+        <div className="glass-card users-register-card" style={cardStyle}>
           <h3 style={{ margin: 0 }}>قائمة المستخدمين</h3>
 
-          <PaginationBar
-            page={usersPage}
-            totalItems={usersTotal}
-            loading={loading}
-            onPageChange={(page) => {
-              void loadUsers(page)
-            }}
-          />
-
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <div className="users-table-wrap">
+            <table
+              className="users-responsive-table"
+              style={{ width: '100%', borderCollapse: 'collapse' }}
+            >
               <thead>
                 <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                  <th style={thStyle}>#</th>
-                  <th style={thStyle}>الاسم</th>
-                  <th style={thStyle}>Username</th>
-                  <th style={thStyle}>الصلاحية</th>
-                  <th style={thStyle}>الحالة</th>
-                  <th style={thStyle}>إجراءات</th>
+                  <th data-column="id" style={thStyle}>
+                    #
+                  </th>
+                  <th data-column="name" style={thStyle}>
+                    الاسم
+                  </th>
+                  <th data-column="username" style={thStyle}>
+                    Username
+                  </th>
+                  <th data-column="role" style={thStyle}>
+                    الصلاحية
+                  </th>
+                  <th data-column="status" style={thStyle}>
+                    الحالة
+                  </th>
+                  <th data-column="actions" style={thStyle}>
+                    إجراءات
+                  </th>
                 </tr>
               </thead>
 
@@ -482,10 +629,24 @@ export default function UsersPage() {
                       key={user.id}
                       style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
                     >
-                      <td style={tdStyle}>{user.id}</td>
-                      <td style={tdStyle}>{user.name}</td>
-                      <td style={tdStyle}>{user.username}</td>
-                      <td style={tdStyle}>
+                      <td data-column="id" data-label="#" style={tdStyle}>
+                        {user.id}
+                      </td>
+                      <td data-column="name" data-label="الاسم" style={tdStyle}>
+                        {user.name}
+                      </td>
+                      <td
+                        data-column="username"
+                        data-label="Username"
+                        style={tdStyle}
+                      >
+                        {user.username}
+                      </td>
+                      <td
+                        data-column="role"
+                        data-label="الصلاحية"
+                        style={tdStyle}
+                      >
                         <span
                           style={
                             user.role === 'admin'
@@ -496,7 +657,11 @@ export default function UsersPage() {
                           {user.role === 'admin' ? 'مدير' : 'كاشير'}
                         </span>
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="status"
+                        data-label="الحالة"
+                        style={tdStyle}
+                      >
                         <span
                           style={
                             user.is_active
@@ -507,8 +672,13 @@ export default function UsersPage() {
                           {user.is_active ? 'مفعل' : 'متوقف'}
                         </span>
                       </td>
-                      <td style={tdStyle}>
+                      <td
+                        data-column="actions"
+                        data-label="إجراءات"
+                        style={tdStyle}
+                      >
                         <div
+                          className="users-row-actions"
                           style={{
                             display: 'flex',
                             gap: '8px',
@@ -522,6 +692,17 @@ export default function UsersPage() {
                           >
                             تعديل
                           </button>
+
+                          {user.role !== 'admin' && (
+                            <button
+                              type="button"
+                              disabled={permissionLoading}
+                              onClick={() => void openPermissions(user)}
+                              style={smallButtonStyle}
+                            >
+                              الصلاحيات
+                            </button>
+                          )}
 
                           <button
                             type="button"
@@ -550,13 +731,202 @@ export default function UsersPage() {
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            page={usersPage}
+            totalItems={usersTotal}
+            loading={loading}
+            onPageChange={(page) => {
+              void loadUsers(page);
+            }}
+          />
         </div>
       </section>
 
-      {passwordUser && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+      {permissionUser && (
+        <div
+          className="theme-modal-overlay users-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card user-password-modal"
+            className="theme-modal-card users-responsive-dialog users-permissions-dialog"
+            style={{
+              ...modalStyle,
+
+              width: '760px',
+
+              maxHeight: '85vh',
+
+              overflowY: 'auto',
+            }}
+          >
+            <h3
+              style={{
+                margin: '0 0 6px',
+              }}
+            >
+              صلاحيات المستخدم
+            </h3>
+
+            <p
+              style={{
+                margin: '0 0 18px',
+
+                color: '#94a3b8',
+
+                fontWeight: 700,
+              }}
+            >
+              {permissionUser.name}
+              {' - '}
+              {permissionUser.username}
+            </p>
+
+            <div
+              style={{
+                padding: '12px',
+
+                borderRadius: '12px',
+
+                background: 'rgba(59,130,246,0.08)',
+
+                color: '#bfdbfe',
+
+                fontSize: '13px',
+
+                fontWeight: 700,
+
+                lineHeight: 1.7,
+
+                marginBottom: '16px',
+              }}
+            >
+              بعض عمليات التصحيح والإلغاء الحساسة تظل بحاجة لاعتماد مدير حتى لو
+              كان المستخدم لديه صلاحية الصفحة.
+            </div>
+
+            {Array.from(
+              new Set(PERMISSION_DEFINITIONS.map((item) => item.group)),
+            ).map((group) => (
+              <section
+                className="users-permission-group"
+                key={group}
+                style={{
+                  marginBottom: '18px',
+                }}
+              >
+                <h4
+                  style={{
+                    margin: '0 0 10px',
+                  }}
+                >
+                  {group}
+                </h4>
+
+                <div
+                  className="users-permission-grid"
+                  style={{
+                    display: 'grid',
+
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+
+                    gap: '10px',
+                  }}
+                >
+                  {PERMISSION_DEFINITIONS.filter(
+                    (item) => item.group === group,
+                  ).map((item) => (
+                    <label
+                      className="users-permission-option"
+                      key={item.key}
+                      style={{
+                        display: 'flex',
+
+                        alignItems: 'center',
+
+                        gap: '9px',
+
+                        padding: '10px 12px',
+
+                        borderRadius: '12px',
+
+                        background: 'rgba(255,255,255,0.04)',
+
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={permissionSelection.includes(item.key)}
+                        disabled={item.key === 'dashboard.view'}
+                        onChange={() => togglePermission(item.key)}
+                      />
+
+                      <span
+                        style={{
+                          fontWeight: 800,
+                        }}
+                      >
+                        {item.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </section>
+            ))}
+
+            <div
+              style={{
+                display: 'flex',
+
+                gap: '10px',
+
+                flexWrap: 'wrap',
+
+                marginTop: '18px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => void savePermissions()}
+                disabled={savingPermissions}
+                style={primaryButtonStyle}
+              >
+                {savingPermissions ? 'جاري الحفظ...' : 'حفظ الصلاحيات'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setPermissionSelection(
+                    normalizePermissions(permissionDefaults),
+                  )
+                }
+                disabled={savingPermissions}
+                style={secondaryButtonStyle}
+              >
+                استرجاع الافتراضي
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPermissionUser(null)}
+                disabled={savingPermissions}
+                style={secondaryButtonStyle}
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {passwordUser && (
+        <div
+          className="theme-modal-overlay users-dialog-overlay"
+          style={modalOverlayStyle}
+        >
+          <div
+            className="theme-modal-card user-password-modal users-responsive-dialog"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 8px' }}>تغيير كلمة المرور</h3>
@@ -573,7 +943,7 @@ export default function UsersPage() {
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="4 أحرف على الأقل"
+                  placeholder="8 أحرف على الأقل، تتضمن حرفًا ورقمًا"
                   style={inputStyle}
                   autoFocus
                 />
@@ -588,7 +958,7 @@ export default function UsersPage() {
                   style={inputStyle}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
-                      void saveNewPassword()
+                      void saveNewPassword();
                     }
                   }}
                 />
@@ -629,9 +999,12 @@ export default function UsersPage() {
       )}
 
       {activeConfirmUser && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay users-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card user-active-modal"
+            className="theme-modal-card user-active-modal users-responsive-dialog"
             style={modalStyle}
           >
             <h3
@@ -701,22 +1074,22 @@ export default function UsersPage() {
         </div>
       )}
     </div>
-  )
+  );
 }
 
 function Field({
   label,
   children,
 }: {
-  label: string
-  children: React.ReactNode
+  label: string;
+  children: React.ReactNode;
 }) {
   return (
     <label style={{ display: 'grid', gap: '8px' }}>
       <span style={{ color: '#cbd5e1', fontWeight: 800 }}>{label}</span>
       {children}
     </label>
-  )
+  );
 }
 
 const accessDeniedStyle: CSSProperties = {
@@ -727,7 +1100,7 @@ const accessDeniedStyle: CSSProperties = {
   placeItems: 'center',
   textAlign: 'center',
   gap: '12px',
-}
+};
 
 const headerStyle: CSSProperties = {
   padding: '20px',
@@ -737,26 +1110,26 @@ const headerStyle: CSSProperties = {
   gap: '16px',
   alignItems: 'center',
   flexWrap: 'wrap',
-}
+};
 
 const layoutStyle: CSSProperties = {
   display: 'grid',
   gridTemplateColumns: 'minmax(300px, 420px) minmax(420px, 1fr)',
   gap: '18px',
   alignItems: 'start',
-}
+};
 
 const cardStyle: CSSProperties = {
   padding: '18px',
   borderRadius: '20px',
   display: 'grid',
   gap: '16px',
-}
+};
 
 const formGridStyle: CSSProperties = {
   display: 'grid',
   gap: '14px',
-}
+};
 
 const inputStyle: CSSProperties = {
   height: '44px',
@@ -769,8 +1142,8 @@ const inputStyle: CSSProperties = {
   textAlign: 'right',
   direction: 'rtl',
   boxSizing: 'border-box',
-  minWidth: '220px',
-}
+  minWidth: 0,
+};
 
 const primaryButtonStyle: CSSProperties = {
   border: 'none',
@@ -781,7 +1154,7 @@ const primaryButtonStyle: CSSProperties = {
   fontWeight: 900,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const secondaryButtonStyle: CSSProperties = {
   border: '1px solid rgba(255,255,255,0.12)',
@@ -792,7 +1165,7 @@ const secondaryButtonStyle: CSSProperties = {
   fontWeight: 900,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const smallButtonStyle: CSSProperties = {
   border: '1px solid rgba(96,165,250,0.28)',
@@ -803,33 +1176,33 @@ const smallButtonStyle: CSSProperties = {
   fontWeight: 900,
   padding: '0 10px',
   cursor: 'pointer',
-}
+};
 
 const dangerButtonStyle: CSSProperties = {
   ...smallButtonStyle,
   border: '1px solid rgba(239,68,68,0.32)',
   background: 'rgba(239,68,68,0.12)',
   color: '#fca5a5',
-}
+};
 
 const successButtonStyle: CSSProperties = {
   ...smallButtonStyle,
   border: '1px solid rgba(16,185,129,0.32)',
   background: 'rgba(16,185,129,0.12)',
   color: '#6ee7b7',
-}
+};
 
 const thStyle: CSSProperties = {
   padding: '12px',
   fontWeight: 900,
   whiteSpace: 'nowrap',
-}
+};
 
 const tdStyle: CSSProperties = {
   padding: '12px',
   color: '#e5e7eb',
   whiteSpace: 'nowrap',
-}
+};
 
 const adminBadgeStyle: CSSProperties = {
   padding: '5px 10px',
@@ -837,7 +1210,7 @@ const adminBadgeStyle: CSSProperties = {
   background: 'rgba(139,92,246,0.16)',
   color: '#c4b5fd',
   fontWeight: 900,
-}
+};
 
 const cashierBadgeStyle: CSSProperties = {
   padding: '5px 10px',
@@ -845,7 +1218,7 @@ const cashierBadgeStyle: CSSProperties = {
   background: 'rgba(59,130,246,0.16)',
   color: '#93c5fd',
   fontWeight: 900,
-}
+};
 
 const activeBadgeStyle: CSSProperties = {
   padding: '5px 10px',
@@ -853,7 +1226,7 @@ const activeBadgeStyle: CSSProperties = {
   background: 'rgba(16,185,129,0.16)',
   color: '#6ee7b7',
   fontWeight: 900,
-}
+};
 
 const inactiveBadgeStyle: CSSProperties = {
   padding: '5px 10px',
@@ -861,7 +1234,7 @@ const inactiveBadgeStyle: CSSProperties = {
   background: 'rgba(239,68,68,0.16)',
   color: '#fca5a5',
   fontWeight: 900,
-}
+};
 
 const modalOverlayStyle: CSSProperties = {
   position: 'fixed',
@@ -872,7 +1245,7 @@ const modalOverlayStyle: CSSProperties = {
   alignItems: 'center',
   justifyContent: 'center',
   padding: '20px',
-}
+};
 
 const modalStyle: CSSProperties = {
   width: '460px',
@@ -883,4 +1256,4 @@ const modalStyle: CSSProperties = {
   padding: '22px',
   direction: 'rtl',
   boxShadow: '0 24px 70px rgba(0,0,0,0.55)',
-}
+};

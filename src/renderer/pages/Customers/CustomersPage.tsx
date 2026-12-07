@@ -1,25 +1,38 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useAuthStore } from '../../store/auth.store'
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useAuthStore } from '../../store/auth.store';
 import {
   CUSTOMER_PAYMENT_METHOD_OPTIONS,
   getPaymentMethodLabel,
-} from '../../utils/payment-method'
-
-import PaginationBar, { SYSTEM_PAGE_SIZE } from '../../components/PaginationBar'
+  ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS,
+} from '../../utils/payment-method';
+import { hasUserPermission } from '../../utils/permissions';
+import PaginationBar, {
+  SYSTEM_PAGE_SIZE,
+} from '../../components/PaginationBar';
+import { formatMoney } from '../../../shared/money';
+import { canUseRecordAction } from '../../utils/action-visibility';
+import { useOpenShiftId } from '../../utils/use-open-shift-id';
 
 type CustomerRow = {
-  id: number
-  name: string
-  phone?: string | null
-  email?: string | null
-  address?: string | null
-  notes?: string | null
-  points_balance: number
-  total_spent: number
-  balance: number
-  sales_count?: number
-  last_sale_at?: string | null
-}
+  id: number;
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  notes?: string | null;
+
+  points_balance: number;
+
+  total_spent: number;
+
+  balance: number;
+
+  credit_limit: number | null;
+  credit_days: number | null;
+  sales_count?: number;
+
+  last_sale_at?: string | null;
+};
 
 const emptyForm = {
   name: '',
@@ -27,114 +40,191 @@ const emptyForm = {
   email: '',
   address: '',
   notes: '',
+  credit_limit: '',
+  credit_days: '',
+};
+
+const CUSTOMER_HISTORY_PAGE_SIZE = 10;
+const CUSTOMER_STATEMENT_PAGE_SIZE = 20;
+
+function getErrorMessage(error: unknown, fallback: string) {
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : '';
+
+  const match = raw.match(/Error invoking remote method '[^']+': Error: (.*)$/);
+
+  return match?.[1] || raw || fallback;
 }
 
-const CUSTOMER_HISTORY_PAGE_SIZE = 10
-const CUSTOMER_STATEMENT_PAGE_SIZE = 20
+function isErrorMessage(text: string) {
+  return /خطأ|تعذر|فشل|لم يتم|لا يمكن|غير صحيح|مطلوب/.test(text);
+}
 
 export default function CustomersPage() {
-  const currentUser = useAuthStore((s) => s.user)
-  const isAdmin = currentUser?.role === 'admin'
-  const [customers, setCustomers] = useState<CustomerRow[]>([])
-  const [customersTotal, setCustomersTotal] = useState(0)
+  const currentUser = useAuthStore((s) => s.user);
+  const openShiftId = useOpenShiftId();
+  const isAdmin = currentUser?.role === 'admin';
+  const canManageCustomers = hasUserPermission(currentUser, 'customers.manage');
 
-  const [customerPage, setCustomerPage] = useState(1)
+  const canManageCustomerPayments = hasUserPermission(
+    currentUser,
+    'customers.payments',
+  );
+  const [customers, setCustomers] = useState<CustomerRow[]>([]);
+  const [customersTotal, setCustomersTotal] = useState(0);
+
+  const [customerPage, setCustomerPage] = useState(1);
 
   const [debtSummary, setDebtSummary] = useState<{
-    totalDebt: number
-    debtorsCount: number
+    totalDebt: number;
+
+    debtorsCount: number;
+
     topDebtor: {
-      id: number
-      name: string
-      balance: number
-    } | null
+      id: number;
+      name: string;
+      balance: number;
+    } | null;
+
+    aging: {
+      days_0_30: number;
+
+      days_31_60: number;
+
+      days_61_90: number;
+
+      days_90_plus: number;
+
+      total: number;
+    };
   }>({
     totalDebt: 0,
+
     debtorsCount: 0,
+
     topDebtor: null,
-  })
-  const [query, setQuery] = useState('')
-  const [showDebtorsOnly, setShowDebtorsOnly] = useState(false)
-  const [form, setForm] = useState(emptyForm)
-  const [editingId, setEditingId] = useState<number | null>(null)
-  const [selectedCustomer, setSelectedCustomer] = useState<any>(null)
-  const [pointsAdjust, setPointsAdjust] = useState('')
-  const [pointsNotes, setPointsNotes] = useState('')
-  const [message, setMessage] = useState('')
 
-  const [loadingCustomers, setLoadingCustomers] = useState(false)
-  const [savingCustomer, setSavingCustomer] = useState(false)
-  const [historyLoading, setHistoryLoading] = useState(false)
+    aging: {
+      days_0_30: 0,
 
-  const [historySalesPage, setHistorySalesPage] = useState(1)
+      days_31_60: 0,
 
-  const [historyLoyaltyPage, setHistoryLoyaltyPage] = useState(1)
+      days_61_90: 0,
 
-  const [statementPage, setStatementPage] = useState(1)
+      days_90_plus: 0,
 
-  const [statementData, setStatementData] = useState<any | null>(null)
-  const [statementLoading, setStatementLoading] = useState(false)
+      total: 0,
+    },
+  });
+
+  const [dueSummary, setDueSummary] = useState({
+    overdue: 0,
+
+    due_today: 0,
+
+    due_soon: 0,
+
+    without_due_date: 0,
+
+    total_open: 0,
+  });
+  const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const customersRequestIdRef = useRef(0);
+  const [showDebtorsOnly, setShowDebtorsOnly] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+  const [pointsAdjust, setPointsAdjust] = useState('');
+  const [pointsNotes, setPointsNotes] = useState('');
+  const [message, setMessage] = useState('');
+
+  const [loadingCustomers, setLoadingCustomers] = useState(false);
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const [historySalesPage, setHistorySalesPage] = useState(1);
+
+  const [historyLoyaltyPage, setHistoryLoyaltyPage] = useState(1);
+
+  const [statementPage, setStatementPage] = useState(1);
+
+  const [statementData, setStatementData] = useState<any | null>(null);
+  const [statementLoading, setStatementLoading] = useState(false);
 
   const [paymentCustomer, setPaymentCustomer] = useState<CustomerRow | null>(
     null,
-  )
-  const [paymentAmount, setPaymentAmount] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('cash')
-  const [paymentNotes, setPaymentNotes] = useState('')
-  const [savingPayment, setSavingPayment] = useState(false)
+  );
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [paymentNotes, setPaymentNotes] = useState('');
+  const [savingPayment, setSavingPayment] = useState(false);
 
   const [paymentAction, setPaymentAction] = useState<{
-    mode: 'edit' | 'cancel'
-    entry: any
-  } | null>(null)
+    mode: 'edit' | 'cancel';
+    entry: any;
+  } | null>(null);
 
-  const [paymentActionAmount, setPaymentActionAmount] = useState('')
-  const [paymentActionMethod, setPaymentActionMethod] = useState('cash')
-  const [paymentActionNotes, setPaymentActionNotes] = useState('')
-  const [paymentActionReason, setPaymentActionReason] = useState('')
-  const [paymentActionPassword, setPaymentActionPassword] = useState('')
+  const [paymentActionAmount, setPaymentActionAmount] = useState('');
+  const [paymentActionMethod, setPaymentActionMethod] = useState('cash');
+  const [paymentActionNotes, setPaymentActionNotes] = useState('');
+  const [paymentActionReason, setPaymentActionReason] = useState('');
+  const [paymentActionPassword, setPaymentActionPassword] = useState('');
+
+  const [paymentActionAdminUsername, setPaymentActionAdminUsername] =
+    useState('');
+
   const [paymentActionRequirePassword, setPaymentActionRequirePassword] =
-    useState(false)
-  const [savingPaymentAction, setSavingPaymentAction] = useState(false)
+    useState(false);
+  const [savingPaymentAction, setSavingPaymentAction] = useState(false);
 
-  const [deleteTarget, setDeleteTarget] = useState<CustomerRow | null>(null)
-  const [deletingCustomer, setDeletingCustomer] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<CustomerRow | null>(null);
+  const [deletingCustomer, setDeletingCustomer] = useState(false);
 
   const editingCustomer = useMemo(
     () => customers.find((c) => c.id === editingId),
     [customers, editingId],
-  )
+  );
 
   async function loadCustomers(
     page = customerPage,
-    searchValue = query,
+    searchValue = debouncedQuery,
     debtorsOnly = showDebtorsOnly,
   ) {
-    setLoadingCustomers(true)
+    const requestId = ++customersRequestIdRef.current;
+    setLoadingCustomers(true);
 
     try {
-      const safePage = Math.max(1, Number(page || 1))
+      const safePage = Math.max(1, Number(page || 1));
 
       const result = await window.api.listCustomers({
         search: searchValue.trim() || undefined,
 
         debtors_only: debtorsOnly,
-
+        include_summary: false,
         limit: SYSTEM_PAGE_SIZE,
 
         offset: (safePage - 1) * SYSTEM_PAGE_SIZE,
-      })
+      });
 
-      const total = Number(result.total || 0)
+      if (requestId !== customersRequestIdRef.current) {
+        return;
+      }
 
-      const totalPages = Math.max(1, Math.ceil(total / SYSTEM_PAGE_SIZE))
+      const total = Number(result.total || 0);
+
+      const totalPages = Math.max(1, Math.ceil(total / SYSTEM_PAGE_SIZE));
 
       if (safePage > totalPages) {
-        setCustomerPage(totalPages)
+        setCustomerPage(totalPages);
 
-        await loadCustomers(totalPages, searchValue, debtorsOnly)
+        await loadCustomers(totalPages, searchValue, debtorsOnly);
 
-        return
+        return;
       }
 
       const normalizedRows = Array.isArray(result.rows)
@@ -151,195 +241,306 @@ export default function CustomersPage() {
             total_spent: Number(customer.total_spent || 0),
 
             balance: Number(customer.balance || 0),
-
+            credit_limit:
+              customer.credit_limit == null
+                ? null
+                : Number(customer.credit_limit),
+            credit_days:
+              customer.credit_days == null
+                ? null
+                : Number(customer.credit_days),
             sales_count: Number(customer.sales_count || 0),
 
             last_sale_at: customer.last_sale_at || null,
           }))
-        : []
+        : [];
 
-      setCustomers(normalizedRows)
-      setCustomersTotal(total)
-      setCustomerPage(safePage)
-
-      setDebtSummary({
-        totalDebt: Number(result.summary?.total_debt || 0),
-
-        debtorsCount: Number(result.summary?.debtors_count || 0),
-
-        topDebtor: result.summary?.top_debtor || null,
-      })
+      setCustomers(normalizedRows);
+      setCustomersTotal(total);
+      setCustomerPage(safePage);
     } catch (error) {
-      console.error('Failed to load customers:', error)
+      if (requestId !== customersRequestIdRef.current) {
+        return;
+      }
 
-      setMessage('حدث خطأ أثناء تحميل العملاء')
+      console.error('Failed to load customers:', error);
 
-      setCustomers([])
-      setCustomersTotal(0)
+      setMessage('حدث خطأ أثناء تحميل العملاء');
+
+      setCustomers([]);
+      setCustomersTotal(0);
+    } finally {
+      if (requestId === customersRequestIdRef.current) {
+        setLoadingCustomers(false);
+      }
+    }
+  }
+
+  async function loadCustomerSummary() {
+    try {
+      const result = await window.api.listCustomers({
+        limit: 1,
+        offset: 0,
+        include_summary: true,
+      });
+
+      if (!result.summary) {
+        return;
+      }
 
       setDebtSummary({
-        totalDebt: 0,
-        debtorsCount: 0,
-        topDebtor: null,
-      })
-    } finally {
-      setLoadingCustomers(false)
+        totalDebt: Number(result.summary.total_debt || 0),
+
+        debtorsCount: Number(result.summary.debtors_count || 0),
+
+        topDebtor: result.summary.top_debtor || null,
+
+        aging: {
+          days_0_30: Number(result.summary.aging?.days_0_30 || 0),
+          days_31_60: Number(result.summary.aging?.days_31_60 || 0),
+          days_61_90: Number(result.summary.aging?.days_61_90 || 0),
+          days_90_plus: Number(result.summary.aging?.days_90_plus || 0),
+          total: Number(result.summary.aging?.total || 0),
+        },
+      });
+
+      setDueSummary({
+        overdue: Number(result.summary.due?.overdue || 0),
+        due_today: Number(result.summary.due?.due_today || 0),
+        due_soon: Number(result.summary.due?.due_soon || 0),
+        without_due_date: Number(result.summary.due?.without_due_date || 0),
+        total_open: Number(result.summary.due?.total_open || 0),
+      });
+    } catch (error) {
+      console.error('Failed to load customer summary:', error);
     }
   }
 
   useEffect(() => {
-    const handle = setTimeout(() => {
-      setCustomerPage(1)
+    const handle = window.setTimeout(() => {
+      setDebouncedQuery(query.trim());
+    }, 150);
 
-      void loadCustomers(1, query, showDebtorsOnly)
-    }, 250)
-
-    return () => clearTimeout(handle)
-  }, [query, showDebtorsOnly])
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [query]);
 
   useEffect(() => {
-    if (!message) return
+    setCustomerPage(1);
+    void loadCustomers(1, debouncedQuery, showDebtorsOnly);
+  }, [debouncedQuery, showDebtorsOnly]);
 
-    const timer = window.setTimeout(() => {
-      setMessage('')
-    }, 1800)
+  useEffect(() => {
+    void loadCustomerSummary();
+  }, []);
 
-    return () => window.clearTimeout(timer)
-  }, [message])
+  useEffect(() => {
+    if (!message) return;
+
+    const timer = window.setTimeout(
+      () => {
+        setMessage('');
+      },
+
+      isErrorMessage(message) ? 4500 : 1800,
+    );
+
+    return () => window.clearTimeout(timer);
+  }, [message]);
 
   function startCreate() {
-    setEditingId(null)
-    setForm(emptyForm)
+    setEditingId(null);
+    setForm(emptyForm);
   }
 
   function startEdit(customer: CustomerRow) {
-    setEditingId(customer.id)
+    setEditingId(customer.id);
     setForm({
       name: customer.name || '',
+
       phone: customer.phone || '',
+
       email: customer.email || '',
+
       address: customer.address || '',
+
       notes: customer.notes || '',
-    })
+
+      credit_limit:
+        customer.credit_limit == null ? '' : String(customer.credit_limit),
+      credit_days:
+        customer.credit_days == null ? '' : String(customer.credit_days),
+    });
   }
 
   async function saveCustomer() {
-    if (savingCustomer) return
+    if (savingCustomer) return;
 
     if (!form.name.trim()) {
-      setMessage('اسم العميل مطلوب')
-      return
+      setMessage('اسم العميل مطلوب');
+      return;
     }
 
-    setSavingCustomer(true)
+    const creditLimit =
+      form.credit_limit.trim() === '' ? null : Number(form.credit_limit);
+
+    if (
+      creditLimit !== null &&
+      (!Number.isFinite(creditLimit) || creditLimit < 0)
+    ) {
+      setMessage('الحد الائتماني يجب أن يكون صفر أو رقمًا موجبًا');
+
+      return;
+    }
+
+    const creditDays =
+      form.credit_days.trim() === '' ? null : Number(form.credit_days);
+
+    if (
+      creditDays !== null &&
+      (!Number.isInteger(creditDays) || creditDays < 0)
+    ) {
+      setMessage('مدة الائتمان يجب أن تكون صفر أو عدد أيام صحيح موجب');
+
+      return;
+    }
+
+    setSavingCustomer(true);
 
     try {
       if (editingId) {
         await window.api.updateCustomer({
           id: editingId,
-          ...form,
-        })
-        setMessage('تم تعديل العميل')
+
+          name: form.name,
+
+          phone: form.phone,
+
+          email: form.email,
+
+          address: form.address,
+
+          notes: form.notes,
+
+          credit_limit: creditLimit,
+          credit_days: creditDays,
+        });
+        setMessage('تم تعديل العميل');
       } else {
-        await window.api.createCustomer(form)
-        setMessage('تم إضافة العميل')
+        await window.api.createCustomer({
+          name: form.name,
+
+          phone: form.phone,
+
+          email: form.email,
+
+          address: form.address,
+
+          notes: form.notes,
+
+          credit_limit: creditLimit,
+          credit_days: creditDays,
+        });
+        setMessage('تم إضافة العميل');
       }
 
-      setForm(emptyForm)
-      setEditingId(null)
-      await loadCustomers(customerPage)
+      setForm(emptyForm);
+      setEditingId(null);
+      await Promise.all([loadCustomers(customerPage), loadCustomerSummary()]);
     } catch (error) {
-      console.error('Failed to save customer:', error)
-      setMessage('حدث خطأ أثناء حفظ العميل، تأكد أن رقم الهاتف غير مكرر')
+      console.error('Failed to save customer:', error);
+
+      setMessage(getErrorMessage(error, 'حدث خطأ أثناء حفظ العميل'));
     } finally {
-      setSavingCustomer(false)
+      setSavingCustomer(false);
     }
   }
 
   function requestDeleteCustomer(customer: CustomerRow) {
-    setDeleteTarget(customer)
+    setDeleteTarget(customer);
   }
 
   async function confirmDeleteCustomer() {
-    if (!deleteTarget || deletingCustomer) return
+    if (!deleteTarget || deletingCustomer) return;
 
-    const deletedId = deleteTarget.id
+    const deletedId = deleteTarget.id;
 
-    setDeletingCustomer(true)
+    setDeletingCustomer(true);
 
     try {
-      await window.api.deleteCustomer(deletedId, currentUser?.id)
+      await window.api.deleteCustomer(deletedId);
 
       if (selectedCustomer?.customer?.id === deletedId) {
-        setSelectedCustomer(null)
-        setPointsAdjust('')
-        setPointsNotes('')
+        setSelectedCustomer(null);
+        setPointsAdjust('');
+        setPointsNotes('');
       }
 
       if (statementData?.customer?.id === deletedId) {
-        setStatementData(null)
+        setStatementData(null);
       }
 
       if (paymentCustomer?.id === deletedId) {
-        setPaymentCustomer(null)
-        setPaymentAmount('')
-        setPaymentNotes('')
+        setPaymentCustomer(null);
+        setPaymentAmount('');
+        setPaymentNotes('');
       }
 
       if (editingId === deletedId) {
-        setEditingId(null)
-        setForm(emptyForm)
+        setEditingId(null);
+        setForm(emptyForm);
       }
 
-      setDeleteTarget(null)
-      setMessage('تم حذف العميل')
-      await loadCustomers(customerPage)
+      setDeleteTarget(null);
+      setMessage('تم حذف العميل');
+      await Promise.all([loadCustomers(customerPage), loadCustomerSummary()]);
     } catch (error: any) {
-      console.error('Failed to delete customer:', error)
+      console.error('Failed to delete customer:', error);
 
-      setMessage(error?.message || 'حدث خطأ أثناء حذف العميل')
+      setMessage(error?.message || 'حدث خطأ أثناء حذف العميل');
     } finally {
-      setDeletingCustomer(false)
+      setDeletingCustomer(false);
     }
   }
 
   function cancelDeleteCustomer() {
-    if (deletingCustomer) return
-    setDeleteTarget(null)
+    if (deletingCustomer) return;
+    setDeleteTarget(null);
   }
 
   async function openHistory(customerId: number) {
-    setHistoryLoading(true)
+    setHistoryLoading(true);
 
     try {
-      const data = await window.api.getCustomerHistory(customerId)
+      const data = await window.api.getCustomerHistory(customerId);
 
       setSelectedCustomer({
         customer: data?.customer ?? null,
         sales: Array.isArray(data?.sales) ? data.sales : [],
         loyalty: Array.isArray(data?.loyalty) ? data.loyalty : [],
-      })
+      });
 
-      setPointsAdjust('')
-      setPointsNotes('')
+      setPointsAdjust('');
+      setPointsNotes('');
     } catch (error) {
-      console.error('Failed to load customer history:', error)
-      setMessage('حدث خطأ أثناء تحميل هيستوري العميل')
+      console.error('Failed to load customer history:', error);
+      setMessage('حدث خطأ أثناء تحميل هيستوري العميل');
     } finally {
-      setHistoryLoading(false)
-      setHistorySalesPage(1)
-      setHistoryLoyaltyPage(1)
+      setHistoryLoading(false);
+      setHistorySalesPage(1);
+      setHistoryLoyaltyPage(1);
     }
   }
 
   async function savePointsAdjust() {
-    if (!selectedCustomer?.customer?.id) return
+    if (!selectedCustomer?.customer?.id) return;
 
-    const points = Number(pointsAdjust)
+    const points = Number(pointsAdjust);
 
     if (!Number.isFinite(points) || points === 0) {
-      setMessage('اكتب عدد نقاط صحيح، مثال: 10 أو -5')
-      return
+      setMessage('اكتب عدد نقاط صحيح، مثال: 10 أو -5');
+      return;
     }
 
     try {
@@ -347,53 +548,53 @@ export default function CustomersPage() {
         customer_id: selectedCustomer.customer.id,
         points,
         notes: pointsNotes.trim() || null,
-        actor_id: currentUser?.id,
-      })
+      });
 
-      await openHistory(selectedCustomer.customer.id)
-      await loadCustomers(customerPage)
-      setMessage('تم تعديل النقاط')
+      await openHistory(selectedCustomer.customer.id);
+      await Promise.all([loadCustomers(customerPage), loadCustomerSummary()]);
+      setMessage('تم تعديل النقاط');
     } catch (error) {
-      console.error('Failed to adjust points:', error)
-      setMessage('حدث خطأ أثناء تعديل النقاط')
+      console.error('Failed to adjust points:', error);
+
+      setMessage(getErrorMessage(error, 'حدث خطأ أثناء تعديل النقاط'));
     }
   }
 
   async function openStatement(customer: CustomerRow) {
-    setStatementLoading(true)
-    setStatementPage(1)
+    setStatementLoading(true);
+    setStatementPage(1);
 
     try {
-      const data = await window.api.getCustomerStatement(customer.id)
+      const data = await window.api.getCustomerStatement(customer.id);
 
-      setStatementData(data)
+      setStatementData(data);
     } catch (error) {
-      console.error('Failed to load customer statement:', error)
+      console.error('Failed to load customer statement:', error);
 
-      setMessage('حدث خطأ أثناء تحميل كشف الحساب')
+      setMessage('حدث خطأ أثناء تحميل كشف الحساب');
     } finally {
-      setStatementLoading(false)
+      setStatementLoading(false);
     }
   }
 
   function openCustomerPayment(customer: CustomerRow) {
-    setPaymentCustomer(customer)
-    setPaymentAmount(String(Number(customer.balance || 0)))
-    setPaymentMethod('cash')
-    setPaymentNotes('')
+    setPaymentCustomer(customer);
+    setPaymentAmount(String(Number(customer.balance || 0)));
+    setPaymentMethod('cash');
+    setPaymentNotes('');
   }
 
   async function saveCustomerPayment() {
-    if (!paymentCustomer || savingPayment) return
+    if (!paymentCustomer || savingPayment) return;
 
-    const amount = Number(paymentAmount || 0)
+    const amount = Number(paymentAmount || 0);
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      setMessage('اكتب مبلغ صحيح')
-      return
+      setMessage('اكتب مبلغ صحيح');
+      return;
     }
 
-    setSavingPayment(true)
+    setSavingPayment(true);
 
     try {
       const result = await window.api.recordCustomerPayment({
@@ -401,129 +602,158 @@ export default function CustomersPage() {
         amount,
         payment_method: paymentMethod,
         notes: paymentNotes.trim() || null,
-        actor_id: currentUser?.id,
-      })
+      });
 
-      setMessage(`تم تسجيل دفعة ${money(result.paid_amount)}`)
+      setMessage(`تم تسجيل دفعة ${money(result.paid_amount)}`);
 
-      setPaymentCustomer(null)
-      setPaymentAmount('')
-      setPaymentNotes('')
+      setPaymentCustomer(null);
+      setPaymentAmount('');
+      setPaymentNotes('');
 
-      await loadCustomers(customerPage)
+      await Promise.all([loadCustomers(customerPage), loadCustomerSummary()]);
 
       if (statementData?.customer?.id === paymentCustomer.id) {
-        const data = await window.api.getCustomerStatement(paymentCustomer.id)
-        setStatementData(data)
+        const data = await window.api.getCustomerStatement(paymentCustomer.id);
+        setStatementData(data);
       }
     } catch (error) {
-      console.error('Failed to save customer payment:', error)
-      setMessage('حدث خطأ أثناء تسجيل الدفعة')
+      console.error('Failed to save customer payment:', error);
+
+      setMessage(
+        getErrorMessage(
+          error,
+          'حدث خطأ أثناء تسجيل الدفعة. لم يتم تطبيق أي تغييرات.',
+        ),
+      );
     } finally {
-      setSavingPayment(false)
+      setSavingPayment(false);
     }
   }
 
   function canManageStatementPayment(entry: any) {
+    if (!canManageCustomerPayments) {
+      return false;
+    }
+
     if (!entry?.batch_id) {
-      return false
+      return false;
     }
 
-    if (entry.cancelled_at || entry.replacement_batch_id) {
-      return false
+    if (
+      entry.cancelled_at ||
+      entry.replacement_batch_id ||
+      !entry.is_latest_mutable_batch
+    ) {
+      return false;
     }
 
-    return (
-      isAdmin ||
-      Number(entry.batch_created_by || 0) === Number(currentUser?.id || 0)
-    )
+    return canUseRecordAction({
+      user: currentUser,
+      recordOwnerId: entry.batch_created_by,
+      recordShiftId: entry.batch_shift_id,
+      openShiftId,
+    });
   }
 
   function openPaymentEdit(entry: any) {
     if (!canManageStatementPayment(entry)) {
-      return
+      return;
     }
 
     setPaymentAction({
       mode: 'edit',
       entry,
-    })
+    });
 
-    setPaymentActionAmount(String(Number(entry.credit || 0)))
+    setPaymentActionAmount(String(Number(entry.credit || 0)));
 
-    setPaymentActionMethod(String(entry.payment_method || 'cash'))
+    setPaymentActionMethod(String(entry.payment_method || 'cash'));
 
-    setPaymentActionNotes(String(entry.notes || ''))
+    setPaymentActionNotes(String(entry.notes || ''));
 
-    setPaymentActionReason('')
-    setPaymentActionPassword('')
+    setPaymentActionReason('');
+    setPaymentActionPassword('');
+    setPaymentActionAdminUsername('');
 
-    setPaymentActionRequirePassword(Boolean(entry.requires_admin_password))
+    setPaymentActionRequirePassword(Boolean(entry.requires_admin_password));
   }
 
   function openPaymentCancel(entry: any) {
     if (!canManageStatementPayment(entry)) {
-      return
+      return;
     }
 
     setPaymentAction({
       mode: 'cancel',
       entry,
-    })
+    });
 
-    setPaymentActionAmount('')
-    setPaymentActionMethod('cash')
-    setPaymentActionNotes('')
-    setPaymentActionReason('')
-    setPaymentActionPassword('')
+    setPaymentActionAmount('');
+    setPaymentActionMethod('cash');
+    setPaymentActionNotes('');
+    setPaymentActionReason('');
+    setPaymentActionPassword('');
+    setPaymentActionAdminUsername('');
 
-    setPaymentActionRequirePassword(Boolean(entry.requires_admin_password))
+    setPaymentActionRequirePassword(Boolean(entry.requires_admin_password));
   }
 
   function closePaymentAction() {
     if (savingPaymentAction) {
-      return
+      return;
     }
 
-    setPaymentAction(null)
-    setPaymentActionAmount('')
-    setPaymentActionMethod('cash')
-    setPaymentActionNotes('')
-    setPaymentActionReason('')
-    setPaymentActionPassword('')
-    setPaymentActionRequirePassword(false)
+    setPaymentAction(null);
+    setPaymentActionAmount('');
+    setPaymentActionMethod('cash');
+    setPaymentActionNotes('');
+    setPaymentActionReason('');
+    setPaymentActionPassword('');
+    setPaymentActionAdminUsername('');
+    setPaymentActionRequirePassword(false);
   }
 
   async function savePaymentAction() {
     if (!paymentAction || savingPaymentAction) {
-      return
+      return;
     }
 
-    const batchId = Number(paymentAction.entry?.batch_id || 0)
+    const batchId = Number(paymentAction.entry?.batch_id || 0);
 
     if (!batchId) {
-      setMessage('رقم دفعة العميل غير صحيح')
-      return
+      setMessage('رقم دفعة العميل غير صحيح');
+      return;
     }
 
     if (paymentAction.mode === 'edit') {
-      const amount = Number(paymentActionAmount || 0)
+      const amount = Number(paymentActionAmount || 0);
 
       if (!Number.isFinite(amount) || amount <= 0) {
-        setMessage('اكتب مبلغ دفعة صحيح')
-        return
+        setMessage('اكتب مبلغ دفعة صحيح');
+        return;
       }
     } else if (!paymentActionReason.trim()) {
-      setMessage('سبب الإلغاء مطلوب')
-      return
+      setMessage('سبب الإلغاء مطلوب');
+      return;
+    }
+
+    if (
+      paymentActionRequirePassword &&
+      !isAdmin &&
+      !paymentActionAdminUsername.trim()
+    ) {
+      setMessage('اسم مستخدم المدير مطلوب');
+
+      return;
     }
 
     if (paymentActionRequirePassword && !paymentActionPassword.trim()) {
-      setMessage('كلمة مرور المدير مطلوبة')
-      return
+      setMessage('كلمة مرور المدير مطلوبة');
+
+      return;
     }
 
-    setSavingPaymentAction(true)
+    setSavingPaymentAction(true);
 
     try {
       const result =
@@ -536,8 +766,10 @@ export default function CustomersPage() {
               payment_method: paymentActionMethod,
 
               notes: paymentActionNotes.trim() || null,
-
-              actor_id: currentUser?.id,
+              admin_username:
+                paymentActionRequirePassword && !isAdmin
+                  ? paymentActionAdminUsername
+                  : undefined,
 
               admin_password: paymentActionRequirePassword
                 ? paymentActionPassword
@@ -547,66 +779,73 @@ export default function CustomersPage() {
               batch_id: batchId,
 
               reason: paymentActionReason.trim(),
-
-              actor_id: currentUser?.id,
+              admin_username:
+                paymentActionRequirePassword && !isAdmin
+                  ? paymentActionAdminUsername
+                  : undefined,
 
               admin_password: paymentActionRequirePassword
                 ? paymentActionPassword
                 : undefined,
-            })
+            });
 
       if (!result.success) {
         const errorMessage =
           result.message ||
           (paymentAction.mode === 'edit'
             ? 'تعذر تعديل دفعة العميل'
-            : 'تعذر إلغاء دفعة العميل')
+            : 'تعذر إلغاء دفعة العميل');
 
-        if (errorMessage.includes('كلمة مرور المدير')) {
-          setPaymentActionRequirePassword(true)
+        if (errorMessage.includes('المدير')) {
+          setPaymentActionRequirePassword(true);
         }
 
-        setMessage(errorMessage)
-        return
+        setMessage(errorMessage);
+        return;
       }
 
-      const customerId = Number(statementData?.customer?.id || 0)
+      const customerId = Number(statementData?.customer?.id || 0);
 
-      setPaymentAction(null)
-      setPaymentActionAmount('')
-      setPaymentActionNotes('')
-      setPaymentActionReason('')
-      setPaymentActionPassword('')
-      setPaymentActionRequirePassword(false)
+      setPaymentAction(null);
+      setPaymentActionAmount('');
+      setPaymentActionNotes('');
+      setPaymentActionReason('');
+      setPaymentActionPassword('');
+      setPaymentActionAdminUsername('');
+      setPaymentActionRequirePassword(false);
 
-      await loadCustomers(customerPage)
+      await Promise.all([loadCustomers(customerPage), loadCustomerSummary()]);
 
       if (customerId) {
-        const data = await window.api.getCustomerStatement(customerId)
+        const data = await window.api.getCustomerStatement(customerId);
 
-        setStatementData(data)
+        setStatementData(data);
       }
 
       setMessage(
         paymentAction.mode === 'edit'
           ? 'تم تعديل دفعة العميل'
           : 'تم إلغاء دفعة العميل',
-      )
+      );
     } catch (error) {
-      console.error('Failed to process customer payment:', error)
+      console.error('Failed to process customer payment:', error);
 
       setMessage(
-        paymentAction.mode === 'edit'
-          ? 'حدث خطأ أثناء تعديل الدفعة'
-          : 'حدث خطأ أثناء إلغاء الدفعة',
-      )
+        getErrorMessage(
+          error,
+
+          paymentAction.mode === 'edit'
+            ? 'حدث خطأ أثناء تعديل الدفعة. لم يتم تطبيق أي تغييرات.'
+            : 'حدث خطأ أثناء إلغاء الدفعة. لم يتم تطبيق أي تغييرات.',
+        ),
+      );
     } finally {
-      setSavingPaymentAction(false)
+      setSavingPaymentAction(false);
     }
   }
 
   function money(value: unknown) {
-    return `${Number(value || 0).toFixed(2)} ج.م`
+    return formatMoney(value);
   }
 
   function InfoCard({ title, value }: { title: string; value: string }) {
@@ -625,12 +864,13 @@ export default function CustomersPage() {
         <span style={{ color: '#94a3b8', fontWeight: 800 }}>{title}</span>
         <strong style={{ color: '#fff', fontSize: '18px' }}>{value}</strong>
       </div>
-    )
+    );
   }
 
   function MiniDebtCard({ title, value }: { title: string; value: string }) {
     return (
       <div
+        className="customer-debt-card"
         style={{
           padding: '10px 12px',
           borderRadius: '12px',
@@ -658,15 +898,15 @@ export default function CustomersPage() {
           {value}
         </strong>
       </div>
-    )
+    );
   }
 
   function formatDate(value?: string) {
-    if (!value) return '—'
+    if (!value) return '—';
 
     try {
-      const raw = String(value)
-      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z'
+      const raw = String(value);
+      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
 
       return new Date(normalized).toLocaleString('ar-EG', {
         year: 'numeric',
@@ -674,14 +914,32 @@ export default function CustomersPage() {
         day: '2-digit',
         hour: '2-digit',
         minute: '2-digit',
-      })
+      });
     } catch {
-      return value
+      return value;
     }
+  }
+
+  function formatDateOnly(value?: string | null) {
+    const raw = String(value || '').trim();
+
+    if (!raw) {
+      return '—';
+    }
+
+    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+    if (!match) {
+      return raw;
+    }
+
+    return `${match[3]}/${match[2]}/${match[1]}`;
   }
 
   return (
     <div
+      className="customers-responsive-page"
+      data-manage={canManageCustomers}
       style={{
         display: 'grid',
         gap: '18px',
@@ -701,10 +959,9 @@ export default function CustomersPage() {
             zIndex: 1000001,
             padding: '12px 18px',
             borderRadius: '14px',
-            background:
-              message.includes('خطأ') || message.includes('مطلوب')
-                ? 'rgba(239,68,68,0.95)'
-                : 'rgba(16,185,129,0.95)',
+            background: isErrorMessage(message)
+              ? 'rgba(239,68,68,0.95)'
+              : 'rgba(16,185,129,0.95)',
             color: '#fff',
             fontWeight: 900,
             boxShadow: '0 18px 40px rgba(0,0,0,0.35)',
@@ -716,7 +973,7 @@ export default function CustomersPage() {
       )}
 
       <div
-        className="glass-card table-scroll"
+        className="glass-card customer-filter-card"
         style={{
           padding: '16px',
           borderRadius: '18px',
@@ -746,9 +1003,10 @@ export default function CustomersPage() {
         </div>
 
         <div
+          className="customer-filter-layout"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'minmax(260px, 1fr) auto minmax(520px, 2fr)',
+            gridTemplateColumns: 'minmax(0, 1fr) auto',
             gap: '12px',
             alignItems: 'stretch',
             direction: 'rtl',
@@ -775,9 +1033,11 @@ export default function CustomersPage() {
           </button>
 
           <div
+            className="customer-debt-summary"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(3, minmax(150px, 1fr))',
+              gridTemplateColumns:
+                'repeat(auto-fit, minmax(min(100%, 145px), 1fr))',
               gap: '8px',
             }}
           >
@@ -799,16 +1059,53 @@ export default function CustomersPage() {
                   : 'لا يوجد'
               }
             />
+
+            <MiniDebtCard
+              title="حديثة 0 - 30 يوم"
+              value={money(debtSummary.aging.days_0_30)}
+            />
+
+            <MiniDebtCard
+              title="31 - 60 يوم"
+              value={money(debtSummary.aging.days_31_60)}
+            />
+
+            <MiniDebtCard
+              title="61 - 90 يوم"
+              value={money(debtSummary.aging.days_61_90)}
+            />
+
+            <MiniDebtCard
+              title="أكثر من 90 يوم"
+              value={money(debtSummary.aging.days_90_plus)}
+            />
+
+            <MiniDebtCard title="متأخر" value={money(dueSummary.overdue)} />
+
+            <MiniDebtCard
+              title="مستحق اليوم"
+              value={money(dueSummary.due_today)}
+            />
+
+            <MiniDebtCard
+              title="خلال 7 أيام"
+              value={money(dueSummary.due_soon)}
+            />
+
+            <MiniDebtCard
+              title="بدون موعد استحقاق"
+              value={money(dueSummary.without_due_date)}
+            />
           </div>
         </div>
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card customer-form-card"
         style={{
           padding: '18px',
           borderRadius: '18px',
-          display: 'grid',
+          display: canManageCustomers ? 'grid' : 'none',
           gap: '12px',
           overflow: 'visible',
         }}
@@ -820,7 +1117,8 @@ export default function CustomersPage() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
             gap: '12px',
           }}
         >
@@ -855,6 +1153,38 @@ export default function CustomersPage() {
           />
 
           <input
+            type="number"
+            min={0}
+            step="0.01"
+            placeholder="الحد الائتماني - فارغ = بدون حد"
+            value={form.credit_limit}
+            onChange={(e) =>
+              setForm((p) => ({
+                ...p,
+
+                credit_limit: e.target.value,
+              }))
+            }
+            style={inputStyle}
+          />
+
+          <input
+            type="number"
+            min={0}
+            step={1}
+            placeholder="مدة الائتمان بالأيام - فارغ = بدون موعد"
+            value={form.credit_days}
+            onChange={(e) =>
+              setForm((p) => ({
+                ...p,
+
+                credit_days: e.target.value,
+              }))
+            }
+            style={inputStyle}
+          />
+
+          <input
             placeholder="ملاحظات"
             value={form.notes}
             onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
@@ -863,6 +1193,7 @@ export default function CustomersPage() {
         </div>
 
         <div
+          className="customer-form-actions"
           style={{ display: 'flex', gap: '10px', justifyContent: 'flex-start' }}
         >
           <button
@@ -895,40 +1226,54 @@ export default function CustomersPage() {
       </div>
 
       <div
-        className="glass-card"
+        className="glass-card customer-list-card"
         style={{
           padding: '18px',
           borderRadius: '18px',
-          overflowX: 'auto',
+          overflowX: 'visible',
         }}
       >
-        <PaginationBar
-          page={customerPage}
-          totalItems={customersTotal}
-          loading={loadingCustomers}
-          onPageChange={(page) => {
-            void loadCustomers(page)
-          }}
-        />
-
         <table
+          className="customer-responsive-table"
           style={{
             width: '100%',
-            minWidth: '980px',
+            minWidth: 0,
             borderCollapse: 'collapse',
             direction: 'rtl',
           }}
         >
           <thead>
             <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-              <th style={thStyle}>العميل</th>
-              <th style={thStyle}>الهاتف</th>
-              <th style={thStyle}>النقاط</th>
-              <th style={thStyle}>إجمالي المشتريات</th>
-              <th style={thStyle}>الرصيد</th>
-              <th style={thStyle}>عدد الفواتير</th>
-              <th style={thStyle}>آخر شراء</th>
-              <th style={thStyle}>إجراءات</th>
+              <th data-column="customer" style={thStyle}>
+                العميل
+              </th>
+              <th data-column="phone" style={thStyle}>
+                الهاتف
+              </th>
+              <th data-column="points" style={thStyle}>
+                النقاط
+              </th>
+              <th data-column="spent" style={thStyle}>
+                إجمالي المشتريات
+              </th>
+              <th data-column="balance" style={thStyle}>
+                الرصيد
+              </th>
+              <th data-column="limit" style={thStyle}>
+                الحد الائتماني
+              </th>
+              <th data-column="days" style={thStyle}>
+                مدة الائتمان
+              </th>
+              <th data-column="invoices" style={thStyle}>
+                عدد الفواتير
+              </th>
+              <th data-column="date" style={thStyle}>
+                آخر شراء
+              </th>
+              <th data-column="actions" style={thStyle}>
+                إجراءات
+              </th>
             </tr>
           </thead>
 
@@ -938,13 +1283,49 @@ export default function CustomersPage() {
                 key={customer.id}
                 style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
               >
-                <td style={tdStyle}>{customer.name}</td>
-                <td style={tdStyle}>{customer.phone || '—'}</td>
-                <td style={tdStyle}>{customer.points_balance || 0}</td>
-                <td style={tdStyle}>
-                  {Number(customer.total_spent || 0).toFixed(2)} ج.م
+                <td data-column="customer" data-label="العميل" style={tdStyle}>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gap: '5px',
+                      minWidth: 0,
+                    }}
+                  >
+                    <strong>{customer.name}</strong>
+
+                    {customer.notes?.trim() && (
+                      <span
+                        title={customer.notes}
+                        style={{
+                          color: '#94a3b8',
+                          fontSize: '11px',
+                          lineHeight: 1.5,
+                          maxWidth: '220px',
+                          whiteSpace: 'normal',
+                          wordBreak: 'break-word',
+                        }}
+                      >
+                        ملاحظة: {customer.notes}
+                      </span>
+                    )}
+                  </div>
+                </td>
+                <td data-column="phone" data-label="الهاتف" style={tdStyle}>
+                  {customer.phone || '—'}
+                </td>
+                <td data-column="points" data-label="النقاط" style={tdStyle}>
+                  {customer.points_balance || 0}
                 </td>
                 <td
+                  data-column="spent"
+                  data-label="إجمالي المشتريات"
+                  style={tdStyle}
+                >
+                  {money(customer.total_spent)}
+                </td>
+                <td
+                  data-column="balance"
+                  data-label="الرصيد"
                   style={{
                     ...tdStyle,
                     color:
@@ -954,18 +1335,48 @@ export default function CustomersPage() {
                 >
                   {money(customer.balance || 0)}
                 </td>
-                <td style={tdStyle}>{customer.sales_count || 0}</td>
-                <td style={tdStyle}>{customer.last_sale_at || '—'}</td>
-                <td style={tdStyle}>
+                <td
+                  data-column="limit"
+                  data-label="الحد الائتماني"
+                  style={tdStyle}
+                >
+                  {customer.credit_limit == null
+                    ? 'بدون حد'
+                    : `${money(customer.credit_limit)} ج.م`}
+                </td>
+                <td
+                  data-column="days"
+                  data-label="مدة الائتمان"
+                  style={tdStyle}
+                >
+                  {customer.credit_days == null
+                    ? 'بدون موعد'
+                    : customer.credit_days === 0
+                      ? 'نفس اليوم'
+                      : `${customer.credit_days} يوم`}
+                </td>
+                <td
+                  data-column="invoices"
+                  data-label="عدد الفواتير"
+                  style={tdStyle}
+                >
+                  {customer.sales_count || 0}
+                </td>
+                <td data-column="date" data-label="آخر شراء" style={tdStyle}>
+                  {customer.last_sale_at || '—'}
+                </td>
+                <td data-column="actions" data-label="إجراءات" style={tdStyle}>
                   <div
                     style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
                   >
-                    <button
-                      onClick={() => startEdit(customer)}
-                      style={smallButtonStyle}
-                    >
-                      تعديل
-                    </button>
+                    {canManageCustomers && (
+                      <button
+                        onClick={() => startEdit(customer)}
+                        style={smallButtonStyle}
+                      >
+                        تعديل
+                      </button>
+                    )}
                     <button
                       onClick={() => openHistory(customer.id)}
                       style={smallButtonStyle}
@@ -973,28 +1384,31 @@ export default function CustomersPage() {
                       الهيستوري
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => openStatement(customer)}
-                      style={smallButtonStyle}
-                    >
-                      كشف حساب
-                    </button>
-
-                    {Number(customer.balance || 0) > 0 && (
+                    {canManageCustomerPayments && (
                       <button
                         type="button"
-                        onClick={() => openCustomerPayment(customer)}
-                        style={{
-                          ...smallButtonStyle,
-                          borderColor: '#22c55e',
-                          color: '#86efac',
-                          background: 'rgba(34,197,94,0.10)',
-                        }}
+                        onClick={() => openStatement(customer)}
+                        style={smallButtonStyle}
                       >
-                        تسجيل دفعة
+                        كشف حساب
                       </button>
                     )}
+
+                    {canManageCustomerPayments &&
+                      Number(customer.balance || 0) > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => openCustomerPayment(customer)}
+                          style={{
+                            ...smallButtonStyle,
+                            borderColor: '#22c55e',
+                            color: '#86efac',
+                            background: 'rgba(34,197,94,0.10)',
+                          }}
+                        >
+                          تسجيل دفعة
+                        </button>
+                      )}
                     {isAdmin && (
                       <button
                         type="button"
@@ -1016,7 +1430,7 @@ export default function CustomersPage() {
             {customers.length === 0 && (
               <tr>
                 <td
-                  colSpan={8}
+                  colSpan={10}
                   style={{ ...tdStyle, textAlign: 'center', color: '#94a3b8' }}
                 >
                   لا يوجد عملاء
@@ -1025,11 +1439,19 @@ export default function CustomersPage() {
             )}
           </tbody>
         </table>
+        <PaginationBar
+          page={customerPage}
+          totalItems={customersTotal}
+          loading={loadingCustomers}
+          onPageChange={(page) => {
+            void loadCustomers(page);
+          }}
+        />
       </div>
 
       {selectedCustomer && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay customer-dialog-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1042,7 +1464,7 @@ export default function CustomersPage() {
           }}
         >
           <div
-            className="theme-modal-card customer-history-modal"
+            className="theme-modal-card customer-responsive-dialog customer-history-modal"
             style={{
               width: '850px',
               maxWidth: '100%',
@@ -1062,7 +1484,8 @@ export default function CustomersPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
                 gap: '12px',
                 marginBottom: '18px',
               }}
@@ -1082,8 +1505,10 @@ export default function CustomersPage() {
                 </strong>
               </div>
               <div style={statCardStyle}>
-                عدد الفواتير
-                <strong>{selectedCustomer.sales?.length || 0}</strong>
+                عدد الفواتير الفعالة
+                <strong>
+                  {Number(selectedCustomer.customer?.sales_count || 0)}
+                </strong>
               </div>
             </div>
 
@@ -1091,6 +1516,7 @@ export default function CustomersPage() {
               <>
                 <h4>تعديل النقاط يدويًا</h4>
                 <div
+                  className="customer-points-adjustment"
                   style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}
                 >
                   <input
@@ -1114,14 +1540,6 @@ export default function CustomersPage() {
 
             <h4>الفواتير</h4>
 
-            <PaginationBar
-              page={historySalesPage}
-              totalItems={selectedCustomer.sales?.length || 0}
-              pageSize={CUSTOMER_HISTORY_PAGE_SIZE}
-              loading={historyLoading}
-              onPageChange={setHistorySalesPage}
-            />
-
             <div style={{ display: 'grid', gap: '8px' }}>
               {(selectedCustomer.sales ?? [])
                 .slice(
@@ -1132,27 +1550,63 @@ export default function CustomersPage() {
                 .map((sale: any) => (
                   <div
                     key={sale.id}
-                    className="customer-history-row"
-                    style={historyRowStyle}
+                    className="customer-history-row customer-sales-history-row"
+                    title={
+                      sale.cancelled_at
+                        ? `فاتورة ملغاة${
+                            sale.cancel_reason ? ` - ${sale.cancel_reason}` : ''
+                          }`
+                        : undefined
+                    }
+                    style={{
+                      ...historyRowStyle,
+
+                      ...(sale.cancelled_at
+                        ? {
+                            background: 'rgba(239,68,68,0.08)',
+
+                            border: '1px solid rgba(239,68,68,0.35)',
+
+                            opacity: 0.78,
+                          }
+                        : {}),
+                    }}
                   >
-                    <strong>فاتورة #{sale.id}</strong>
-                    <span>{Number(sale.grand_total || 0).toFixed(2)} ج.م</span>
+                    <strong>
+                      فاتورة #{sale.id}
+                      {sale.cancelled_at && (
+                        <span
+                          style={{
+                            marginRight: '7px',
+                            color: '#fca5a5',
+                            fontSize: '11px',
+                            fontWeight: 900,
+                          }}
+                        >
+                          (ملغاة)
+                        </span>
+                      )}
+                    </strong>
+
+                    <span>{money(sale.grand_total)}</span>
+
                     <span>+{sale.loyalty_points_earned || 0} نقطة</span>
+
                     <span>-{sale.loyalty_points_redeemed || 0} نقطة</span>
+
                     <span>{sale.created_at}</span>
                   </div>
                 ))}
             </div>
-
-            <h4>حركات النقاط</h4>
-
             <PaginationBar
-              page={historyLoyaltyPage}
-              totalItems={selectedCustomer.loyalty?.length || 0}
+              page={historySalesPage}
+              totalItems={selectedCustomer.sales?.length || 0}
               pageSize={CUSTOMER_HISTORY_PAGE_SIZE}
               loading={historyLoading}
-              onPageChange={setHistoryLoyaltyPage}
+              onPageChange={setHistorySalesPage}
             />
+
+            <h4>حركات النقاط</h4>
 
             <div style={{ display: 'grid', gap: '8px' }}>
               {(selectedCustomer.loyalty ?? [])
@@ -1164,7 +1618,7 @@ export default function CustomersPage() {
                 .map((tx: any) => (
                   <div
                     key={tx.id}
-                    className="customer-history-row"
+                    className="customer-history-row customer-loyalty-history-row"
                     style={historyRowStyle}
                   >
                     <strong>{tx.type}</strong>
@@ -1175,6 +1629,13 @@ export default function CustomersPage() {
                   </div>
                 ))}
             </div>
+            <PaginationBar
+              page={historyLoyaltyPage}
+              totalItems={selectedCustomer.loyalty?.length || 0}
+              pageSize={CUSTOMER_HISTORY_PAGE_SIZE}
+              loading={historyLoading}
+              onPageChange={setHistoryLoyaltyPage}
+            />
 
             <button
               type="button"
@@ -1188,9 +1649,12 @@ export default function CustomersPage() {
       )}
 
       {statementData && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay customer-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card customer-statement-modal"
+            className="theme-modal-card customer-responsive-dialog customer-statement-modal"
             style={{
               ...modalStyle,
 
@@ -1236,7 +1700,8 @@ export default function CustomersPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 170px), 1fr))',
                 gap: '12px',
                 marginBottom: '18px',
               }}
@@ -1259,6 +1724,114 @@ export default function CustomersPage() {
               />
             </div>
 
+            <div
+              style={{
+                marginBottom: '18px',
+
+                display: 'grid',
+
+                gap: '10px',
+              }}
+            >
+              <strong
+                style={{
+                  color: '#cbd5e1',
+
+                  fontSize: '13px',
+
+                  textAlign: 'right',
+                }}
+              >
+                أعمار المديونية
+              </strong>
+
+              <div
+                style={{
+                  display: 'grid',
+
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
+
+                  gap: '10px',
+                }}
+              >
+                <InfoCard
+                  title="0 - 30 يوم"
+                  value={money(statementData.summary?.aging?.days_0_30 || 0)}
+                />
+
+                <InfoCard
+                  title="31 - 60 يوم"
+                  value={money(statementData.summary?.aging?.days_31_60 || 0)}
+                />
+
+                <InfoCard
+                  title="61 - 90 يوم"
+                  value={money(statementData.summary?.aging?.days_61_90 || 0)}
+                />
+
+                <InfoCard
+                  title="أكثر من 90 يوم"
+                  value={money(statementData.summary?.aging?.days_90_plus || 0)}
+                />
+              </div>
+
+              <div
+                style={{
+                  marginBottom: '18px',
+
+                  display: 'grid',
+
+                  gap: '10px',
+                }}
+              >
+                <strong
+                  style={{
+                    color: '#cbd5e1',
+
+                    fontSize: '13px',
+
+                    textAlign: 'right',
+                  }}
+                >
+                  مواعيد الاستحقاق
+                </strong>
+
+                <div
+                  style={{
+                    display: 'grid',
+
+                    gridTemplateColumns:
+                      'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
+
+                    gap: '10px',
+                  }}
+                >
+                  <InfoCard
+                    title="متأخر"
+                    value={money(statementData.summary?.due?.overdue || 0)}
+                  />
+
+                  <InfoCard
+                    title="مستحق اليوم"
+                    value={money(statementData.summary?.due?.due_today || 0)}
+                  />
+
+                  <InfoCard
+                    title="خلال 7 أيام"
+                    value={money(statementData.summary?.due?.due_soon || 0)}
+                  />
+
+                  <InfoCard
+                    title="بدون موعد"
+                    value={money(
+                      statementData.summary?.due?.without_due_date || 0,
+                    )}
+                  />
+                </div>
+              </div>
+            </div>
+
             {Number(statementData.summary.balance || 0) > 0 && (
               <div
                 style={{
@@ -1272,15 +1845,35 @@ export default function CustomersPage() {
                   onClick={() =>
                     openCustomerPayment({
                       id: statementData.customer.id,
+
                       name: statementData.customer.name,
+
                       phone: statementData.customer.phone,
+
                       email: statementData.customer.email,
+
                       address: statementData.customer.address,
+
                       notes: statementData.customer.notes,
+
                       points_balance: statementData.customer.points_balance,
+
                       total_spent: statementData.customer.total_spent,
+
                       balance: statementData.customer.balance,
+
+                      credit_limit:
+                        statementData.customer.credit_limit == null
+                          ? null
+                          : Number(statementData.customer.credit_limit),
+
+                      credit_days:
+                        statementData.customer.credit_days == null
+                          ? null
+                          : Number(statementData.customer.credit_days),
+
                       sales_count: statementData.customer.sales_count,
+
                       last_sale_at: statementData.customer.last_sale_at,
                     })
                   }
@@ -1291,21 +1884,15 @@ export default function CustomersPage() {
               </div>
             )}
 
-            <PaginationBar
-              page={statementPage}
-              totalItems={statementData.entries?.length || 0}
-              pageSize={CUSTOMER_STATEMENT_PAGE_SIZE}
-              loading={statementLoading}
-              onPageChange={setStatementPage}
-            />
-
             <div
+              className="customer-statement-table-wrap"
               style={{
                 width: '100%',
                 overflowX: 'hidden',
               }}
             >
               <table
+                className="customer-statement-responsive-table"
                 style={{
                   width: '100%',
                   borderCollapse: 'collapse',
@@ -1315,13 +1902,30 @@ export default function CustomersPage() {
               >
                 <thead>
                   <tr style={{ color: '#cbd5e1', textAlign: 'right' }}>
-                    <th style={statementThStyle}>التاريخ</th>
-                    <th style={statementThStyle}>البيان</th>
-                    <th style={statementThStyle}>مدين</th>
-                    <th style={statementThStyle}>دائن</th>
-                    <th style={statementThStyle}>طريقة الدفع</th>
-                    <th style={statementThStyle}>ملاحظات</th>
-                    <th style={statementThStyle}>إجراءات</th>
+                    <th data-column="date" style={statementThStyle}>
+                      التاريخ
+                    </th>
+                    <th data-column="due" style={statementThStyle}>
+                      الاستحقاق
+                    </th>
+                    <th data-column="description" style={statementThStyle}>
+                      البيان
+                    </th>
+                    <th data-column="debit" style={statementThStyle}>
+                      مدين
+                    </th>
+                    <th data-column="credit" style={statementThStyle}>
+                      دائن
+                    </th>
+                    <th data-column="method" style={statementThStyle}>
+                      طريقة الدفع
+                    </th>
+                    <th data-column="notes" style={statementThStyle}>
+                      ملاحظات
+                    </th>
+                    <th data-column="actions" style={statementThStyle}>
+                      إجراءات
+                    </th>
                   </tr>
                 </thead>
 
@@ -1329,7 +1933,7 @@ export default function CustomersPage() {
                   {statementLoading && (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         style={{ ...statementTdStyle, textAlign: 'center' }}
                       >
                         جاري التحميل...
@@ -1351,10 +1955,29 @@ export default function CustomersPage() {
                             borderTop: '1px solid rgba(255,255,255,0.06)',
                           }}
                         >
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="date"
+                            data-label="التاريخ"
+                            style={statementTdStyle}
+                          >
                             {formatDate(entry.created_at)}
                           </td>
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="due"
+                            data-label="الاستحقاق"
+                            style={{
+                              ...statementTdStyle,
+
+                              color: entry.due_date ? '#fde68a' : '#94a3b8',
+                            }}
+                          >
+                            {formatDateOnly(entry.due_date)}
+                          </td>
+                          <td
+                            data-column="description"
+                            data-label="البيان"
+                            style={statementTdStyle}
+                          >
                             <strong>{entry.title}</strong>
 
                             {entry.allocations_text && (
@@ -1372,6 +1995,8 @@ export default function CustomersPage() {
                             )}
                           </td>
                           <td
+                            data-column="debit"
+                            data-label="مدين"
                             style={{
                               ...statementTdStyle,
                               color: entry.debit > 0 ? '#fca5a5' : '#e5e7eb',
@@ -1380,6 +2005,8 @@ export default function CustomersPage() {
                             {entry.debit > 0 ? money(entry.debit) : '—'}
                           </td>
                           <td
+                            data-column="credit"
+                            data-label="دائن"
                             style={{
                               ...statementTdStyle,
                               color: entry.credit > 0 ? '#6ee7b7' : '#e5e7eb',
@@ -1387,13 +2014,27 @@ export default function CustomersPage() {
                           >
                             {entry.credit > 0 ? money(entry.credit) : '—'}
                           </td>
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="method"
+                            data-label="طريقة الدفع"
+                            style={statementTdStyle}
+                          >
                             {entry.payment_method
                               ? getPaymentMethodLabel(entry.payment_method)
                               : '—'}
                           </td>
-                          <td style={statementTdStyle}>{entry.notes || '—'}</td>
-                          <td style={statementTdStyle}>
+                          <td
+                            data-column="notes"
+                            data-label="ملاحظات"
+                            style={statementTdStyle}
+                          >
+                            {entry.notes || '—'}
+                          </td>
+                          <td
+                            data-column="actions"
+                            data-label="إجراءات"
+                            style={statementTdStyle}
+                          >
                             {canManageStatementPayment(entry) ? (
                               <div
                                 style={{
@@ -1438,7 +2079,7 @@ export default function CustomersPage() {
                   {!statementLoading && statementData.entries.length === 0 && (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         style={{
                           ...tdStyle,
                           textAlign: 'center',
@@ -1453,13 +2094,20 @@ export default function CustomersPage() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              page={statementPage}
+              totalItems={statementData.entries?.length || 0}
+              pageSize={CUSTOMER_STATEMENT_PAGE_SIZE}
+              loading={statementLoading}
+              onPageChange={setStatementPage}
+            />
           </div>
         </div>
       )}
 
       {paymentAction && (
         <div
-          className="theme-modal-overlay"
+          className="theme-modal-overlay customer-dialog-overlay"
           style={{
             ...modalOverlayStyle,
             zIndex: 999999,
@@ -1467,7 +2115,7 @@ export default function CustomersPage() {
           }}
         >
           <div
-            className="theme-modal-card"
+            className="theme-modal-card customer-responsive-dialog customer-payment-action-modal"
             style={{
               ...modalStyle,
               width: '500px',
@@ -1560,7 +2208,10 @@ export default function CustomersPage() {
                     onChange={(e) => setPaymentActionMethod(e.target.value)}
                     style={inputStyle}
                   >
-                    {CUSTOMER_PAYMENT_METHOD_OPTIONS.map((option) => (
+                    {(isAdmin
+                      ? ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS
+                      : CUSTOMER_PAYMENT_METHOD_OPTIONS
+                    ).map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
@@ -1604,22 +2255,47 @@ export default function CustomersPage() {
             )}
 
             {paymentActionRequirePassword && (
-              <div
-                style={{
-                  ...fieldStyle,
-                  marginTop: '14px',
-                }}
-              >
-                <label style={labelStyle}>كلمة مرور المدير</label>
+              <>
+                {!isAdmin && (
+                  <div
+                    style={{
+                      ...fieldStyle,
+                      marginTop: '14px',
+                    }}
+                  >
+                    <label style={labelStyle}>اسم مستخدم المدير</label>
 
-                <input
-                  type="password"
-                  value={paymentActionPassword}
-                  onChange={(e) => setPaymentActionPassword(e.target.value)}
-                  placeholder="كلمة مرور المدير"
-                  style={inputStyle}
-                />
-              </div>
+                    <input
+                      type="text"
+                      value={paymentActionAdminUsername}
+                      onChange={(e) =>
+                        setPaymentActionAdminUsername(e.target.value)
+                      }
+                      placeholder="اسم دخول المدير"
+                      autoComplete="username"
+                      style={inputStyle}
+                    />
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    ...fieldStyle,
+                    marginTop: '14px',
+                  }}
+                >
+                  <label style={labelStyle}>كلمة مرور المدير</label>
+
+                  <input
+                    type="password"
+                    value={paymentActionPassword}
+                    onChange={(e) => setPaymentActionPassword(e.target.value)}
+                    placeholder="كلمة مرور المدير"
+                    autoComplete="current-password"
+                    style={inputStyle}
+                  />
+                </div>
+              </>
             )}
 
             {paymentAction.mode === 'cancel' && (
@@ -1688,9 +2364,12 @@ export default function CustomersPage() {
       )}
 
       {paymentCustomer && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay customer-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card customer-payment-modal"
+            className="theme-modal-card customer-responsive-dialog customer-payment-modal"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 8px' }}>تسجيل دفعة من العميل</h3>
@@ -1731,7 +2410,10 @@ export default function CustomersPage() {
                   onChange={(e) => setPaymentMethod(e.target.value)}
                   style={inputStyle}
                 >
-                  {CUSTOMER_PAYMENT_METHOD_OPTIONS.map((option) => (
+                  {(isAdmin
+                    ? ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS
+                    : CUSTOMER_PAYMENT_METHOD_OPTIONS
+                  ).map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
@@ -1784,9 +2466,12 @@ export default function CustomersPage() {
       )}
 
       {deleteTarget && (
-        <div className="theme-modal-overlay" style={modalOverlayStyle}>
+        <div
+          className="theme-modal-overlay customer-dialog-overlay"
+          style={modalOverlayStyle}
+        >
           <div
-            className="theme-modal-card customer-delete-modal"
+            className="theme-modal-card customer-responsive-dialog customer-delete-modal"
             style={modalStyle}
           >
             <h3 style={{ margin: '0 0 10px' }}>تأكيد حذف العميل</h3>
@@ -1849,7 +2534,7 @@ export default function CustomersPage() {
         </div>
       )}
     </div>
-  )
+  );
 }
 
 const inputStyle: React.CSSProperties = {
@@ -1863,7 +2548,7 @@ const inputStyle: React.CSSProperties = {
   textAlign: 'right',
   direction: 'rtl',
   minWidth: '220px',
-}
+};
 
 const primaryButtonStyle: React.CSSProperties = {
   border: 'none',
@@ -1874,7 +2559,7 @@ const primaryButtonStyle: React.CSSProperties = {
   fontWeight: 800,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const secondaryOutlineButtonStyle: React.CSSProperties = {
   border: '1px solid #7c3aed',
@@ -1885,7 +2570,7 @@ const secondaryOutlineButtonStyle: React.CSSProperties = {
   fontWeight: 800,
   padding: '0 18px',
   cursor: 'pointer',
-}
+};
 
 const smallButtonStyle: React.CSSProperties = {
   border: '1px solid rgba(124,58,237,0.55)',
@@ -1895,25 +2580,25 @@ const smallButtonStyle: React.CSSProperties = {
   padding: '8px 10px',
   cursor: 'pointer',
   fontWeight: 700,
-}
+};
 
 const thStyle: React.CSSProperties = {
   padding: '12px',
   fontWeight: 800,
   whiteSpace: 'nowrap',
-}
+};
 
 const tdStyle: React.CSSProperties = {
   padding: '12px',
   color: '#e5e7eb',
   whiteSpace: 'nowrap',
-}
+};
 
 const statementThStyle: React.CSSProperties = {
   ...thStyle,
   whiteSpace: 'normal',
   overflowWrap: 'anywhere',
-}
+};
 
 const statementTdStyle: React.CSSProperties = {
   ...tdStyle,
@@ -1922,7 +2607,7 @@ const statementTdStyle: React.CSSProperties = {
   wordBreak: 'break-word',
   verticalAlign: 'top',
   lineHeight: 1.6,
-}
+};
 
 const statCardStyle: React.CSSProperties = {
   background: 'rgba(255,255,255,0.05)',
@@ -1931,7 +2616,7 @@ const statCardStyle: React.CSSProperties = {
   display: 'grid',
   gap: '8px',
   color: '#cbd5e1',
-}
+};
 
 const historyRowStyle: React.CSSProperties = {
   display: 'grid',
@@ -1941,7 +2626,7 @@ const historyRowStyle: React.CSSProperties = {
   borderRadius: '10px',
   background: 'rgba(255,255,255,0.04)',
   color: '#e5e7eb',
-}
+};
 
 const modalOverlayStyle: React.CSSProperties = {
   position: 'fixed',
@@ -1952,7 +2637,7 @@ const modalOverlayStyle: React.CSSProperties = {
   alignItems: 'center',
   justifyContent: 'center',
   padding: '20px',
-}
+};
 
 const modalStyle: React.CSSProperties = {
   width: '480px',
@@ -1965,17 +2650,17 @@ const modalStyle: React.CSSProperties = {
   padding: '22px',
   direction: 'rtl',
   boxShadow: '0 24px 70px rgba(0,0,0,0.55)',
-}
+};
 
 const fieldStyle: React.CSSProperties = {
   display: 'grid',
   gap: '8px',
-}
+};
 
 const labelStyle: React.CSSProperties = {
   color: '#cbd5e1',
   fontWeight: 800,
-}
+};
 
 const closeButtonStyle: React.CSSProperties = {
   width: '34px',
@@ -1986,4 +2671,4 @@ const closeButtonStyle: React.CSSProperties = {
   color: '#fff',
   cursor: 'pointer',
   fontSize: '20px',
-}
+};

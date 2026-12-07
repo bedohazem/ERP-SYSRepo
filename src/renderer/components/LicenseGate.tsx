@@ -21,11 +21,14 @@ const SUPPORT_PHONE_DISPLAY2 = '01068377869';
 const SUPPORT_WHATSAPP_RAW = '201155559287'; // رقم واتساب بدون +
 
 export default function LicenseGate({ children }: { children: ReactNode }) {
-  const isPopupWindow = Boolean(window.opener);
-
-  if (isPopupWindow) {
+  if (window.opener) {
     return <>{children}</>;
   }
+
+  return <LicenseGateContent>{children}</LicenseGateContent>;
+}
+
+function LicenseGateContent({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<LicenseStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [activationCode, setActivationCode] = useState('');
@@ -41,7 +44,7 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
   function applyAppTheme(theme?: 'dark' | 'light') {
     document.documentElement.setAttribute(
       'data-theme',
-      theme === 'light' ? 'light' : 'dark'
+      theme === 'light' ? 'light' : 'dark',
     );
   }
 
@@ -60,17 +63,28 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
   }
 
   async function loadLicenseStatus() {
+    clearLicenseTimer();
     setLoading(true);
+    setMessage('');
 
     try {
       const api = await waitForApi();
 
       if (!api) {
+        setStatus(null);
         setMessage('تعذر تحميل واجهة البرنامج. أغلق البرنامج وافتحه مرة أخرى.');
         return;
       }
 
       const data = await api.getLicenseStatus();
+
+      if (
+        !data ||
+        typeof data.activated !== 'boolean' ||
+        typeof data.expired !== 'boolean'
+      ) {
+        throw new Error('Invalid license status response');
+      }
       window.__APP_LICENSE_STATUS__ = data;
 
       setStatus(data);
@@ -78,6 +92,7 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
       applyAppTheme(data.app_theme);
       scheduleLicenseCheck(data);
     } catch (error) {
+      setStatus(null);
       console.error('Failed to load license status:', error);
       setMessage('حدث خطأ أثناء التحقق من حالة التفعيل');
     } finally {
@@ -112,7 +127,10 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
     window.addEventListener('license-status-changed', handleLicenseChanged);
 
     return () => {
-      window.removeEventListener('license-status-changed', handleLicenseChanged);
+      window.removeEventListener(
+        'license-status-changed',
+        handleLicenseChanged,
+      );
     };
   }, []);
 
@@ -159,18 +177,62 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div style={pageStyle}>
-        <div style={cardStyle}>جاري التحقق من حالة التفعيل...</div>
+      <div
+        className="auth-responsive-page license-responsive-page"
+        style={pageStyle}
+      >
+        <div
+          className="auth-responsive-card license-responsive-card"
+          style={cardStyle}
+        >
+          جاري التحقق من حالة التفعيل...
+        </div>
       </div>
     );
   }
 
-  const locked = Boolean(status?.expired) && !Boolean(status?.activated);
+  if (!status) {
+    return (
+      <div
+        className="auth-responsive-page license-responsive-page"
+        style={pageStyle}
+      >
+        <div
+          className="auth-responsive-card license-responsive-card"
+          style={cardStyle}
+        >
+          <div
+            className="auth-error-message license-error-message"
+            role="alert"
+            style={{
+              textAlign: 'center',
+              lineHeight: 1.8,
+              fontWeight: 800,
+              color: '#fca5a5',
+            }}
+          >
+            {message}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void loadLicenseStatus()}
+            style={contactButtonStyle}
+          >
+            إعادة المحاولة
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const locked = Boolean(
+    status.blocked || (status.expired && !status.activated),
+  );
 
   if (!locked) {
     return <>{children}</>;
   }
-
 
   function clearLicenseTimer() {
     if (licenseTimerRef.current) {
@@ -194,16 +256,26 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
       return;
     }
 
-    licenseTimerRef.current = window.setTimeout(() => {
-      void loadLicenseStatus();
-    }, Math.min(delay + 1000, 2147483647));
+    licenseTimerRef.current = window.setTimeout(
+      () => {
+        void loadLicenseStatus();
+      },
+      Math.min(delay + 1000, 2147483647),
+    );
   }
 
   return (
-    <div style={pageStyle}>
-      <div style={cardStyle}>
+    <div
+      className="auth-responsive-page license-responsive-page"
+      style={pageStyle}
+    >
+      <div
+        className="auth-responsive-card license-responsive-card"
+        style={cardStyle}
+      >
         {status?.app_logo_url ? (
           <img
+            className="license-brand-logo"
             src={status.app_logo_url}
             alt="App Logo"
             style={{
@@ -212,11 +284,12 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
               borderRadius: '24px',
               objectFit: 'cover',
               margin: '0 auto 8px',
-              background: 'rgba(255,255,255,0.08)'
+              background: 'rgba(255,255,255,0.08)',
             }}
           />
         ) : (
           <div
+            className="license-brand-logo"
             style={{
               width: '88px',
               height: '88px',
@@ -225,7 +298,7 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
               placeItems: 'center',
               margin: '0 auto 8px',
               fontSize: '38px',
-              background: 'linear-gradient(135deg, #2563eb, #7c3aed)'
+              background: 'linear-gradient(135deg, #2563eb, #7c3aed)',
             }}
           >
             👕
@@ -234,18 +307,26 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
 
         <h2 style={{ margin: 0, textAlign: 'center' }}>انتهت فترة التجربة</h2>
 
-        <p style={{ margin: 0, color: '#94a3b8', lineHeight: 1.8, textAlign: 'center' }}>
+        <p
+          style={{
+            margin: 0,
+            color: '#94a3b8',
+            lineHeight: 1.8,
+            textAlign: 'center',
+          }}
+        >
           انتهت فترة التجربة المجانية. أدخل كود التفعيل للمتابعة.
         </p>
 
         {status?.message && (
           <p
+            className="auth-error-message"
             style={{
               margin: 0,
               color: '#fca5a5',
               lineHeight: 1.8,
               textAlign: 'center',
-              fontWeight: 800
+              fontWeight: 800,
             }}
           >
             {status.message}
@@ -254,6 +335,7 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
 
         {status?.device_code && (
           <div
+            className="license-device-panel"
             style={{
               padding: '12px',
               borderRadius: '14px',
@@ -261,12 +343,10 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
               border: '1px solid rgba(255,255,255,0.10)',
               textAlign: 'center',
               display: 'grid',
-              gap: '8px'
+              gap: '8px',
             }}
           >
-            <div style={{ color: '#94a3b8', fontWeight: 800 }}>
-              كود الجهاز
-            </div>
+            <div style={{ color: '#94a3b8', fontWeight: 800 }}>كود الجهاز</div>
 
             <strong
               dir="ltr"
@@ -275,7 +355,7 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
                 fontSize: '20px',
                 letterSpacing: '1px',
                 direction: 'ltr',
-                unicodeBidi: 'bidi-override'
+                unicodeBidi: 'bidi-override',
               }}
             >
               {status.device_code}
@@ -283,15 +363,18 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
 
             <button
               type="button"
-              onClick={() => navigator.clipboard?.writeText(status.device_code || '')}
+              onClick={() =>
+                navigator.clipboard?.writeText(status.device_code || '')
+              }
               style={contactButtonStyle}
             >
               نسخ كود الجهاز
             </button>
           </div>
         )}
-        
+
         <div
+          className="license-support-panel"
           style={{
             padding: '14px',
             borderRadius: '16px',
@@ -299,7 +382,7 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
             border: '1px solid rgba(37,99,235,0.25)',
             display: 'grid',
             gap: '10px',
-            textAlign: 'center'
+            textAlign: 'center',
           }}
         >
           <div style={{ color: '#bfdbfe', fontWeight: 900 }}>
@@ -314,10 +397,11 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
           </div>
 
           <div
+            className="license-contact-actions"
             style={{
               display: 'grid',
               gridTemplateColumns: '1fr 1fr',
-              gap: '10px'
+              gap: '10px',
             }}
           >
             <button
@@ -339,7 +423,7 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
                 ...contactButtonStyle,
                 background: 'rgba(16,185,129,0.16)',
                 border: '1px solid rgba(16,185,129,0.35)',
-                color: '#6ee7b7'
+                color: '#6ee7b7',
               }}
             >
               واتساب
@@ -361,6 +445,7 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
 
         {message && (
           <div
+            className="auth-error-message license-error-message"
             style={{
               padding: '10px 12px',
               borderRadius: '12px',
@@ -368,7 +453,7 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
               border: '1px solid rgba(239,68,68,0.25)',
               color: '#fca5a5',
               fontWeight: 800,
-              textAlign: 'center'
+              textAlign: 'center',
             }}
           >
             {message}
@@ -387,7 +472,7 @@ export default function LicenseGate({ children }: { children: ReactNode }) {
             color: '#fff',
             fontWeight: 900,
             cursor: activating ? 'not-allowed' : 'pointer',
-            opacity: activating ? 0.6 : 1
+            opacity: activating ? 0.6 : 1,
           }}
         >
           {activating ? 'جاري التفعيل...' : 'تفعيل البرنامج'}
@@ -405,7 +490,7 @@ const pageStyle: React.CSSProperties = {
   background:
     'radial-gradient(circle at top right, rgba(37,99,235,0.20), transparent 28%), radial-gradient(circle at bottom left, rgba(139,92,246,0.18), transparent 26%), #08152f',
   color: '#fff',
-  direction: 'rtl'
+  direction: 'rtl',
 };
 
 const cardStyle: React.CSSProperties = {
@@ -416,7 +501,7 @@ const cardStyle: React.CSSProperties = {
   gap: '16px',
   background: 'rgba(15,23,42,0.96)',
   border: '1px solid rgba(255,255,255,0.10)',
-  boxShadow: '0 24px 70px rgba(0,0,0,0.40)'
+  boxShadow: '0 24px 70px rgba(0,0,0,0.40)',
 };
 
 const inputStyle: React.CSSProperties = {
@@ -428,7 +513,7 @@ const inputStyle: React.CSSProperties = {
   outline: 'none',
   padding: '0 14px',
   textAlign: 'right',
-  fontWeight: 800
+  fontWeight: 800,
 };
 
 const contactButtonStyle: React.CSSProperties = {
@@ -438,5 +523,5 @@ const contactButtonStyle: React.CSSProperties = {
   background: 'rgba(37,99,235,0.16)',
   color: '#bfdbfe',
   fontWeight: 900,
-  cursor: 'pointer'
+  cursor: 'pointer',
 };

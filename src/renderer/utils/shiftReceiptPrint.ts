@@ -1,3 +1,4 @@
+import { thermalReceiptLayoutCss } from './thermal-receipt-layout';
 import {
   DEFAULT_RECEIPT_PRINT_SETTINGS,
   ENGINEER_FOOTER,
@@ -6,28 +7,90 @@ import {
   loadReceiptPrintSettings,
   loadReceiptStoreInfo,
   money,
-  openReceiptPrintWindow,
   type ReceiptPrintSettings,
   type StoreReceiptInfo,
-} from './receiptPrint'
+} from './receiptPrint';
+import {
+  printTrackedReceipt,
+  trackedReceiptPaperWidth,
+} from './tracked-receipt-dialog';
 
 export type ShiftCloseReceiptData = {
-  shift_id: number
+  shift_id: number;
 
-  cashier_name: string
+  cashier_name: string;
 
-  opened_at: string
+  opened_at: string;
 
-  closed_at?: string | null
+  closed_at?: string | null;
 
-  closing_counted_amount: number
+  closing_counted_amount: number;
 
-  left_for_next_shift: number
-}
+  left_for_next_shift: number;
+
+  safe_transfer_amount?: number | null;
+};
 
 export type ShiftReceiptPrintResult = {
-  ok: boolean
-  message?: string
+  ok: boolean;
+  canceled?: boolean;
+  message?: string;
+};
+
+export function getStoredShiftCloseReceiptData(
+  shift: {
+    id: number;
+    status: string;
+    opened_by_name?: string | null;
+    opened_at: string;
+    closed_at?: string | null;
+    closing_counted_amount?: number | null;
+    left_for_next_shift?: number | null;
+    safe_transfer_amount?: number | null;
+  },
+  fallbackName = '—',
+): ShiftCloseReceiptData | null {
+  if (
+    shift.status !== 'closed' ||
+    !shift.closed_at ||
+    !shift.opened_at ||
+    shift.closing_counted_amount == null ||
+    shift.left_for_next_shift == null
+  ) {
+    return null;
+  }
+
+  const counted = Number(shift.closing_counted_amount);
+  const left = Number(shift.left_for_next_shift);
+
+  if (
+    !Number.isFinite(counted) ||
+    !Number.isFinite(left) ||
+    counted < 0 ||
+    left < 0 ||
+    left > counted
+  ) {
+    return null;
+  }
+
+  const transferred =
+    shift.safe_transfer_amount == null
+      ? counted - left
+      : Number(shift.safe_transfer_amount);
+
+  if (!Number.isFinite(transferred) || transferred < 0) {
+    return null;
+  }
+
+  return {
+    shift_id: Number(shift.id),
+    cashier_name: shift.opened_by_name || fallbackName,
+    opened_at: shift.opened_at,
+    closed_at: shift.closed_at,
+    closing_counted_amount: counted,
+    left_for_next_shift: left,
+    safe_transfer_amount: transferred,
+  };
 }
 
 export function buildShiftCloseReceiptHtml(
@@ -35,21 +98,24 @@ export function buildShiftCloseReceiptHtml(
   storeInfo: StoreReceiptInfo = {},
   printSettings: ReceiptPrintSettings = DEFAULT_RECEIPT_PRINT_SETTINGS,
 ) {
-  const storeName = String(storeInfo.app_name || 'ERP Store').trim()
+  const storeName = String(storeInfo.app_name || 'ERP Store').trim();
 
-  const storeLogoUrl = String(storeInfo.app_logo_url || '').trim()
+  const storeLogoUrl = String(storeInfo.app_logo_url || '').trim();
 
-  const storePhone = String(storeInfo.store_phone || '').trim()
+  const storePhone = String(storeInfo.store_phone || '').trim();
 
-  const storeAddress = String(storeInfo.store_address || '').trim()
+  const storeAddress = String(storeInfo.store_address || '').trim();
 
-  const closingAmount = Math.max(0, Number(data.closing_counted_amount || 0))
+  const closingAmount = Math.max(0, Number(data.closing_counted_amount || 0));
 
-  const leftAmount = Math.max(0, Number(data.left_for_next_shift || 0))
+  const leftAmount = Math.max(0, Number(data.left_for_next_shift || 0));
 
-  const safeTransferAmount = Math.max(0, closingAmount - leftAmount)
+  const safeTransferAmount = Math.max(
+    0,
+    Number(data.safe_transfer_amount ?? closingAmount - leftAmount),
+  );
 
-  const closedAt = data.closed_at || new Date().toISOString()
+  const closedAt = data.closed_at || new Date().toISOString();
 
   return `
     <!doctype html>
@@ -64,6 +130,7 @@ export function buildShiftCloseReceiptHtml(
       </title>
 
       <style>
+html { font-size: ${printSettings.receipt_font_size_px}px; }
         * {
           box-sizing: border-box;
         }
@@ -112,17 +179,14 @@ export function buildShiftCloseReceiptHtml(
         .logo {
           width: 48px;
           height: 48px;
-
           object-fit: cover;
-
-          border-radius:
-            50%;
-
+          border-radius: 50%;
           flex-shrink: 0;
+          display: block;
         }
 
         .store-name {
-          font-size: 19px;
+          font-size: 1.5833rem;
 
           line-height: 1;
 
@@ -134,86 +198,57 @@ export function buildShiftCloseReceiptHtml(
 
         .contact-row {
           display: flex;
-
-          justify-content:
-            space-between;
-
-          gap: 8px;
-
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
           margin-top: 5px;
-
-          font-size: 9px;
-
+          direction: ltr;
+          font-size: 0.7917rem;
+          color: #222;
           font-weight: 700;
         }
 
         .title-row {
           display: grid;
-
-          grid-template-columns:
-            54px 1fr 105px;
-
+          grid-template-columns: 58px 1fr 125px;
           align-items: center;
-
-          gap: 6px;
-
-          padding: 8px 0;
-
+          gap: 7px;
+          padding: 7px 0;
           direction: ltr;
-
-          border-bottom:
-            1px dashed #999;
+          border-bottom: 1px dashed #999;
         }
 
         .shift-number {
-          border:
-            1px solid #222;
-
-          border-radius:
-            7px;
-
-          padding:
-            5px 6px;
-
-          font-size:
-            10px;
-
-          font-weight:
-            900;
-
-          text-align:
-            center;
+          justify-self: start;
+          min-width: 42px;
+          padding: 5px 7px;
+          border: 1.2px solid #222;
+          border-radius: 7px;
+          text-align: center;
+          direction: ltr;
+          font-size: 0.8333rem;
+          font-weight: 700;
+          line-height: 1;
         }
 
         .title {
-          text-align:
-            center;
-
-          direction:
-            rtl;
-
-          font-size:
-            16px;
-
-          font-weight:
-            900;
-
-          white-space:
-            nowrap;
+          justify-self: center;
+          direction: rtl;
+          text-align: center;
+          white-space: nowrap;
+          font-size: 1.4167rem;
+          font-weight: 900;
+          line-height: 1;
         }
 
         .date {
-          text-align:
-            left;
-
-          direction:
-            ltr;
-
-          font-size:
-            9px;
-
-          font-weight:
-            700;
+          justify-self: end;
+          text-align: right;
+          direction: ltr;
+          white-space: nowrap;
+          color: #222;
+          font-size: 0.8333rem;
+          font-weight: 700;
         }
 
         .cashier-box {
@@ -244,8 +279,7 @@ export function buildShiftCloseReceiptHtml(
           color:
             #555;
 
-          font-size:
-            10px;
+          font-size: 0.8333rem;
         }
 
         .value {
@@ -297,8 +331,7 @@ export function buildShiftCloseReceiptHtml(
           border-bottom:
             1px dashed #999;
 
-          font-size:
-            12px;
+          font-size: 1rem;
         }
 
         .review-note {
@@ -317,8 +350,7 @@ export function buildShiftCloseReceiptHtml(
           text-align:
             center;
 
-          font-size:
-            9px;
+          font-size: 0.75rem;
 
           font-weight:
             800;
@@ -335,8 +367,7 @@ export function buildShiftCloseReceiptHtml(
           margin-top:
             18px;
 
-          font-size:
-            9px;
+          font-size: 0.75rem;
 
           text-align:
             center;
@@ -363,8 +394,7 @@ export function buildShiftCloseReceiptHtml(
           text-align:
             center;
 
-          font-size:
-            8px;
+          font-size: 0.6667rem;
 
           color:
             #555;
@@ -392,7 +422,251 @@ export function buildShiftCloseReceiptHtml(
               0 auto;
           }
         }
-      </style>
+      
+        /* THERMAL_HEADER_FIX */
+
+        html {
+          direction: rtl;
+          margin: 0;
+          min-width: 0;
+          max-width: 100%;
+        }
+
+        body {
+          direction: rtl;
+          box-sizing: border-box;
+          min-width: 0;
+          max-width: 100%;
+          line-height: 1.4;
+        }
+
+        .receipt {
+          direction: rtl;
+          width: ${printSettings.receipt_width_px}px;
+          max-width: 100%;
+          min-width: 0;
+          margin: 0 auto;
+          box-sizing: border-box;
+        }
+
+        .store-main-row {
+          justify-content: center;
+          min-width: 0;
+          gap: 7px;
+        }
+
+        .store-name {
+          font-size: 1.6em;
+          line-height: 1.3;
+          min-width: 0;
+          max-width: 100%;
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+
+        .contact-row {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+          text-align: center;
+          direction: rtl;
+          gap: 4px;
+          font-size: 1em;
+        }
+
+        .contact-row span {
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .title-row {
+          grid-template-columns:
+            minmax(0, .9fr) minmax(0, 2fr);
+
+          grid-template-areas: "number title" "date date";
+
+          width: 100%;
+          min-width: 0;
+          gap: 7px;
+          padding: 8px 0;
+        }
+
+        .shift-number {
+          grid-area: number;
+          justify-self: start;
+          font-size: 1.17em;
+          font-weight: 900;
+          min-width: 0;
+          max-width: 100%;
+          overflow-wrap: anywhere;
+        }
+
+        .title {
+          grid-area: title;
+          justify-self: center;
+          font-size: 1.5em;
+          font-weight: 900;
+          line-height: 1.3;
+          white-space: normal;
+          text-align: center;
+        }
+
+        .date {
+          grid-area: date;
+          justify-self: stretch;
+          font-size: 1em;
+          text-align: center;
+          direction: ltr;
+          white-space: normal;
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .cashier-box {
+          gap: 7px;
+        }
+
+        .row {
+          min-width: 0;
+          align-items: flex-start;
+          gap: 7px;
+        }
+
+        .label {
+          font-size: .95em;
+          color: #222;
+          flex: 1;
+          min-width: 0;
+        }
+
+        .value {
+          font-size: 1em;
+          max-width: 65%;
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .cashier-box .row:nth-child(n+2) .value {
+          direction: ltr;
+          unicode-bidi: isolate;
+        }
+
+        .amount-box {
+          width: 100%;
+          min-width: 0;
+          padding: 8px;
+          border-color: #333;
+        }
+
+        .amount-row {
+          gap: 6px;
+        }
+
+        .amount-row span {
+          flex: 1;
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .amount-row strong {
+          min-width: 0;
+          max-width: 50%;
+          overflow-wrap: anywhere;
+          font-size: 1.1em;
+        }
+
+        .main-amount {
+          font-size: 1em;
+        }
+
+        .review-note {
+          font-size: .95em;
+          line-height: 1.4;
+          overflow-wrap: anywhere;
+        }
+
+        .signatures {
+          margin-top: 28px;
+          font-size: .95em;
+          grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+        }
+
+        .footer {
+          font-size: .85em;
+          overflow-wrap: anywhere;
+        }
+
+        @media print {
+          html,
+          body {
+            width: auto;
+            min-width: 0;
+            max-width: 100%;
+            margin: 0;
+            direction: rtl;
+          }
+
+          body {
+            padding:
+              ${printSettings.receipt_padding_top_px}px
+              ${printSettings.receipt_padding_right_px}px
+              ${printSettings.receipt_padding_bottom_px}px
+              ${printSettings.receipt_padding_left_px}px;
+          }
+
+          .receipt {
+            direction: rtl;
+            width: ${printSettings.receipt_width_px}px;
+            max-width: 100%;
+            margin: 0 auto;
+          }
+
+          .header,
+          .title-row,
+          .amount-box,
+          .signatures {
+            break-inside: avoid;
+          }
+        }
+
+      
+        /* COMPACT_RECEIPT_LAYOUT */
+
+        .header {
+          padding: 3px 0 4px;
+        }
+
+        .contact-row {
+          gap: 2px;
+          margin-top: 3px;
+        }
+
+        .title-row {
+          gap: 3px;
+          padding: 5px 0;
+        }
+
+        .cashier-box {
+          gap: 4px;
+          padding: 6px 0;
+        }
+
+        .amount-box {
+          margin-top: 6px;
+          gap: 6px;
+        }
+
+        .review-note {
+          margin-top: 6px;
+          padding: 5px;
+        }
+
+        .footer {
+          margin-top: 8px;
+        }
+
+      ${thermalReceiptLayoutCss(printSettings)}
+</style>
     </head>
 
     <body>
@@ -565,56 +839,29 @@ export function buildShiftCloseReceiptHtml(
     </body>
 
     </html>
-  `
+  `;
 }
 
 export async function printShiftCloseReceipt(
   data: ShiftCloseReceiptData,
+  source: 'shift_close' | 'history',
 ): Promise<ShiftReceiptPrintResult> {
-  const storeInfo = await loadReceiptStoreInfo()
-
-  const printSettings = await loadReceiptPrintSettings()
-
-  const html = buildShiftCloseReceiptHtml(data, storeInfo, printSettings)
-
-  if (printSettings.receipt_silent_print) {
-    try {
-      const result = await window.api.printHtmlSilent({
-        html,
-      })
-
-      if (!result?.ok) {
-        return {
-          ok: false,
-
-          message: result?.message || 'تعذر طباعة إيصال الشفت',
-        }
-      }
-
-      return {
-        ok: true,
-      }
-    } catch (error) {
-      return {
-        ok: false,
-
-        message:
-          error instanceof Error ? error.message : 'تعذر طباعة إيصال الشفت',
-      }
-    }
-  }
-
-  const opened = openReceiptPrintWindow(html)
-
-  if (!opened) {
+  try {
+    const storeInfo = await loadReceiptStoreInfo();
+    const printSettings = await loadReceiptPrintSettings();
+    return await printTrackedReceipt({
+      kind: 'shift',
+      source,
+      id: Number(data.shift_id),
+      html: buildShiftCloseReceiptHtml(data, storeInfo, printSettings),
+      silent: printSettings.receipt_silent_print,
+      paperWidth: trackedReceiptPaperWidth(printSettings),
+    });
+  } catch (error) {
     return {
       ok: false,
-
-      message: 'المتصفح منع فتح نافذة الطباعة',
-    }
-  }
-
-  return {
-    ok: true,
+      message:
+        error instanceof Error ? error.message : 'تعذر طباعة إيصال الشفت',
+    };
   }
 }
