@@ -37,15 +37,33 @@ export const useAuthStore = create<AuthState>((set) => ({
     }),
 
   setPermissions: (permissions) =>
-    set((state) => ({
-      user: state.user
-        ? {
-            ...state.user,
+    set((state) => {
+      if (!state.user) {
+        return state;
+      }
 
-            permissions: [...permissions],
-          }
-        : null,
-    })),
+      const current = state.user.permissions;
+
+      if (Array.isArray(current)) {
+        const currentSet = new Set(current);
+        const incomingSet = new Set(permissions);
+
+        const unchanged =
+          currentSet.size === incomingSet.size &&
+          [...incomingSet].every((permission) => currentSet.has(permission));
+
+        if (unchanged) {
+          return state;
+        }
+      }
+
+      return {
+        user: {
+          ...state.user,
+          permissions: [...permissions],
+        },
+      };
+    }),
 
   logout: async () => {
     const result = await window.api.logout();
