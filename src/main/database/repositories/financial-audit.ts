@@ -145,7 +145,9 @@ export function getPurchaseAuditItems(purchaseId: number) {
       quantity,
       unit_cost,
       previous_buy_price,
-      line_total
+      line_total,
+      supplier_price,
+      price_units
     FROM purchase_items
     WHERE purchase_id = ?
     ORDER BY id ASC

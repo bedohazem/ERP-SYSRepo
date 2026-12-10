@@ -5,7 +5,10 @@ import { hasUserPermission } from '../../utils/permissions';
 import { CASH_ACCOUNT_OPTIONS } from '../../utils/payment-method';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import PurchaseOrdersPanel from './PurchaseOrdersPanel';
-import { calculatePurchaseFinancials } from '../../../shared/purchase-financials';
+import {
+  calculatePurchaseFinancials,
+  purchaseUnitPrice,
+} from '../../../shared/purchase-financials';
 import { calculatePurchasePaymentPreview } from '../../../shared/purchase-payment-preview';
 import {
   hasUnsafeStoredPurchaseDiscount,
@@ -67,6 +70,8 @@ type QuickProductMode = 'newProduct' | 'newVariant';
 type PurchaseLine = VariantRow & {
   quantity: number;
   unit_cost: number;
+  supplier_price?: number | null;
+  price_units?: number | null;
   catalog_available?: boolean;
   original_purchase_item?: boolean;
 };
@@ -82,6 +87,7 @@ function generateBarcodeValue() {
 
 export default function PurchasesPage() {
   const currentUser = useAuthStore((s) => s.user);
+  const currentUserId = currentUser?.id;
   const purchaseDraftStorageKey = getUserScopedDraftKey(
     PURCHASE_DRAFT_STORAGE_BASE,
     currentUser?.id,
@@ -192,6 +198,7 @@ export default function PurchasesPage() {
   const [productSearch, setProductSearch] = useState('');
   const [productResults, setProductResults] = useState<VariantRow[]>([]);
   const [lines, setLines] = useState<PurchaseLine[]>([]);
+  const [defaultPriceUnits, setDefaultPriceUnits] = useState(1);
 
   const purchaseLinesRef = useRef(lines);
   purchaseLinesRef.current = lines;
@@ -315,6 +322,8 @@ export default function PurchasesPage() {
           variantId: Number(line.variant_id),
           quantity: Number(line.quantity || 0),
           unitCost: Number(line.unit_cost || 0),
+          supplierPrice: line.supplier_price,
+          priceUnits: line.price_units,
         })),
         discountType,
         Number(discountDraft || 0),
@@ -544,7 +553,7 @@ export default function PurchasesPage() {
       return;
     }
 
-    if (!currentUser) {
+    if (!currentUserId) {
       return;
     }
 
@@ -612,6 +621,8 @@ export default function PurchasesPage() {
             quantity: Number(item.quantity || 0),
 
             unit_cost: originalUnitCost,
+            supplier_price: item.supplier_price ?? null,
+            price_units: item.price_units ?? null,
           };
         });
 
@@ -678,7 +689,7 @@ export default function PurchasesPage() {
     return () => {
       mounted = false;
     };
-  }, [currentUser, editPurchaseId, isAdmin, isEditing, navigate]);
+  }, [currentUserId, editPurchaseId, isAdmin, isEditing, navigate]);
 
   useEffect(() => {
     const handle = setTimeout(() => {
@@ -823,7 +834,6 @@ export default function PurchasesPage() {
             ? {
                 ...x,
                 quantity: Number(x.quantity || 0) + quantity,
-                unit_cost: unitCost,
               }
             : x,
         ),
@@ -835,6 +845,8 @@ export default function PurchasesPage() {
           ...item,
           quantity,
           unit_cost: unitCost,
+          supplier_price: unitCost * defaultPriceUnits,
+          price_units: defaultPriceUnits,
         },
       ]);
     }
@@ -1067,6 +1079,16 @@ export default function PurchasesPage() {
     );
   }
 
+  function updatePriceBasis(line: PurchaseLine, units: number, price: number) {
+    if (!Number.isSafeInteger(units) || units < 1 || units > 10000) return;
+    if (!Number.isFinite(price) || price < 0) return;
+    updateLine(line.variant_id, {
+      supplier_price: price,
+      price_units: units,
+      unit_cost: purchaseUnitPrice(price, units),
+    });
+  }
+
   function removeLine(variantId: number) {
     setLines((prev) => prev.filter((line) => line.variant_id !== variantId));
   }
@@ -1188,6 +1210,8 @@ export default function PurchasesPage() {
           quantity: Number(line.quantity || 0),
 
           unit_cost: Number(line.unit_cost || 0),
+          supplier_price: line.supplier_price ?? undefined,
+          price_units: line.price_units ?? undefined,
         })),
       };
 
@@ -1266,25 +1290,6 @@ export default function PurchasesPage() {
 
   return (
     <>
-      <style>
-        {`
-          .purchase-hidden-scroll {
-            scrollbar-width: none;
-            -ms-overflow-style: none;
-          }
-
-          .purchase-hidden-scroll::-webkit-scrollbar {
-            width: 0;
-            height: 0;
-            display: none;
-          }
-
-          .purchase-product-dropdown-item:hover {
-            background: rgba(59, 130, 246, 0.16) !important;
-          }
-        `}
-      </style>
-
       <div
         className="purchase-hidden-scroll purchase-responsive-page"
         style={{
@@ -1416,6 +1421,7 @@ export default function PurchasesPage() {
             ...cardStyle,
             overflow: 'visible',
             position: 'relative',
+            zIndex: productResults.length > 0 ? 60 : undefined,
           }}
         >
           <div
@@ -1452,6 +1458,17 @@ export default function PurchasesPage() {
                 }}
               >
                 <h3 style={{ margin: 0, textAlign: 'right' }}>إضافة أصناف</h3>
+                <select
+                  aria-label="طريقة تسعير الأصناف الجديدة"
+                  title="للأصناف الجديدة فقط — لا يغير الأصناف الموجودة"
+                  value={defaultPriceUnits}
+                  onChange={(e) => setDefaultPriceUnits(Number(e.target.value))}
+                  style={{ ...inputStyle, width: 'auto', maxWidth: '100%' }}
+                >
+                  <option value={1}>الجديد: بالقطعة</option>
+                  <option value={12}>الجديد: بالدستة</option>
+                  <option value={6}>الجديد: عبوة 6 قطع</option>
+                </select>
 
                 <select
                   value={categoryFilter}
@@ -1573,7 +1590,7 @@ export default function PurchasesPage() {
                     الكمية
                   </th>
                   <th data-column="price" style={thStyle}>
-                    سعر الشراء
+                    سعر المورد / طريقة التسعير
                   </th>
                   <th data-column="cost" style={thStyle}>
                     تكلفة الوحدة
@@ -1607,6 +1624,12 @@ export default function PurchasesPage() {
                       >
                         <strong>{line.product_name}</strong>
 
+                        {line.barcode && (
+                          <span className="purchase-line-barcode">
+                            {line.barcode}
+                          </span>
+                        )}
+
                         {line.catalog_available === false && (
                           <span
                             style={{
@@ -1633,11 +1656,6 @@ export default function PurchasesPage() {
                         >
                           سعر البيع: {money(line.sell_price)}
                         </span>
-                        {line.barcode && (
-                          <span style={{ color: '#64748b', fontSize: '11px' }}>
-                            {line.barcode}
-                          </span>
-                        )}
                       </div>
                     </td>
 
@@ -1665,25 +1683,108 @@ export default function PurchasesPage() {
 
                     <td
                       data-column="price"
-                      data-label="سعر الشراء"
+                      data-label="سعر المورد / طريقة التسعير"
                       style={tdStyle}
                     >
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={line.unit_cost}
-                        onChange={(e) =>
-                          updateLine(line.variant_id, {
-                            unit_cost: Math.max(0, Number(e.target.value || 0)),
-                          })
-                        }
-                        style={{
-                          ...inputStyle,
-                          width: '100%',
-                          textAlign: 'center',
-                        }}
-                      />
+                      <div style={{ display: 'grid', gap: 5, minWidth: 0 }}>
+                        <select
+                          aria-label={'طريقة تسعير ' + line.product_name}
+                          value={
+                            line.price_units === 12
+                              ? 12
+                              : (line.price_units ?? 1) === 1
+                                ? 1
+                                : 0
+                          }
+                          onChange={(e) => {
+                            const units = Number(e.target.value) || 6;
+                            updatePriceBasis(
+                              line,
+                              units,
+                              ((line.supplier_price ?? line.unit_cost) /
+                                (line.price_units ?? 1)) *
+                                units,
+                            );
+                          }}
+                          style={{ ...inputStyle, width: '100%', minWidth: 0 }}
+                        >
+                          <option value={1}>بالقطعة</option>
+                          <option value={12}>بالدستة (12)</option>
+                          <option value={0}>بالعبوة</option>
+                        </select>
+                        {(line.price_units ?? 1) > 1 &&
+                          line.price_units !== 12 && (
+                            <input
+                              aria-label="عدد قطع العبوة"
+                              type="number"
+                              min={2}
+                              max={10000}
+                              step={1}
+                              key={line.price_units}
+                              defaultValue={line.price_units ?? 6}
+                              onBlur={(e) => {
+                                const units = Number(e.currentTarget.value);
+                                if (
+                                  !Number.isSafeInteger(units) ||
+                                  units < 2 ||
+                                  units > 10000
+                                ) {
+                                  e.currentTarget.value = String(
+                                    line.price_units ?? 6,
+                                  );
+                                  return;
+                                }
+                                updatePriceBasis(
+                                  line,
+                                  units,
+                                  line.supplier_price ?? line.unit_cost,
+                                );
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  e.currentTarget.blur();
+                                }
+                              }}
+                              style={{
+                                ...inputStyle,
+                                width: '100%',
+                                textAlign: 'center',
+                              }}
+                            />
+                          )}
+                        <input
+                          aria-label={'سعر المورد ' + line.product_name}
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={line.supplier_price ?? line.unit_cost}
+                          onChange={(e) =>
+                            updatePriceBasis(
+                              line,
+                              line.price_units ?? 1,
+                              Math.max(0, Number(e.target.value || 0)),
+                            )
+                          }
+                          style={{
+                            ...inputStyle,
+                            width: '100%',
+                            textAlign: 'center',
+                          }}
+                        />
+                        {(line.price_units ?? 1) > 1 && (
+                          <small
+                            style={{
+                              color: 'var(--muted)',
+                              textAlign: 'center',
+                              overflowWrap: 'anywhere',
+                            }}
+                          >
+                            القطعة قبل الخصم:{' '}
+                            {truncateForDisplay(line.unit_cost, 6)} ج.م
+                          </small>
+                        )}
+                      </div>
                     </td>
 
                     <td
@@ -1746,16 +1847,9 @@ export default function PurchasesPage() {
         <div className="glass-card" style={cardStyle}>
           <h3 style={{ margin: 0, textAlign: 'right' }}>الدفع والحساب</h3>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns:
-                'repeat(auto-fit, minmax(min(100%, 255px), 1fr))',
-              gap: '12px',
-              direction: 'rtl',
-              alignItems: 'start',
-            }}
-          >
+          <div className="purchase-finance-heading">ملخص الفاتورة</div>
+
+          <div className="purchase-finance-grid purchase-invoice-summary">
             <div style={fieldStyle}>
               <label style={labelStyle}>الإجمالي قبل الخصم</label>
               <input
@@ -1842,7 +1936,11 @@ export default function PurchasesPage() {
                 }}
               />
             </div>
+          </div>
 
+          <div className="purchase-finance-heading">تفاصيل السداد</div>
+
+          <div className="purchase-finance-grid purchase-settlement-grid">
             <div style={{ ...fieldStyle, minWidth: 0 }}>
               <label style={labelStyle}>المدفوع الآن</label>
 

@@ -201,3 +201,66 @@ describe('purchase financial calculation', () => {
     }
   });
 });
+
+describe('supplier package pricing', () => {
+  it('reconciles the 188-piece supplier invoice automatically', () => {
+    const quantities = [
+      20, 7, 15, 7, 13, 9, 6, 14, 3, 3, 17, 3, 3, 20, 10, 9, 19, 7, 3,
+    ];
+    const prices = [
+      1620, 1530, 1620, 1530, 1870, 1870, 1660, 1350, 1600, 1700, 2050, 2150,
+      1550, 2050, 2150, 1450, 2050, 2150, 1350,
+    ];
+    const items = quantities.map((quantity, index) => ({
+      variantId: index + 1,
+      quantity,
+      unitCost: prices[index] / 12,
+      supplierPrice: prices[index],
+      priceUnits: 12,
+    }));
+    const result = calculatePurchaseFinancials(items, 'percent', 25);
+    expect(result.subTotal).toBe(28130.83);
+    expect(result.totalAmount).toBe(21098.13);
+    expect(
+      result.lines.reduce((s, l) => s + Math.round(l.netTotal * 100), 0),
+    ).toBe(2109813);
+    expect(
+      result.lines.reduce((s, l) => s + Math.round(l.discount * 100), 0),
+    ).toBe(703270);
+    expect(
+      calculatePurchaseFinancials([...items].reverse(), 'percent', 25)
+        .totalAmount,
+    ).toBe(21098.13);
+  });
+  it('rounds explicit per-piece prices to the nearest cent at the invoice boundary', () => {
+    expect(
+      calculatePurchaseFinancials([
+        {
+          variantId: 1,
+          quantity: 1,
+          unitCost: 116.875,
+          supplierPrice: 116.875,
+          priceUnits: 1,
+        },
+      ]).totalAmount,
+    ).toBe(116.88);
+  });
+  it('rejects incomplete or invalid package pricing', () => {
+    expect(() =>
+      calculatePurchaseFinancials([
+        { variantId: 1, quantity: 1, unitCost: 10, priceUnits: 12 },
+      ]),
+    ).toThrow();
+    expect(() =>
+      calculatePurchaseFinancials([
+        {
+          variantId: 1,
+          quantity: 1,
+          unitCost: 10,
+          supplierPrice: 120,
+          priceUnits: 0,
+        },
+      ]),
+    ).toThrow();
+  });
+});

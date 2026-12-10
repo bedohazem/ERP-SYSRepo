@@ -4727,6 +4727,14 @@ export function getDb(): Database.Database {
           );
         },
       },
+      {
+        version: 46,
+        name: 'purchase-item-price-basis',
+        up: () => {
+          safeAddColumn(db, 'purchase_items', 'supplier_price', 'REAL');
+          safeAddColumn(db, 'purchase_items', 'price_units', 'INTEGER');
+        },
+      },
     ]);
 
     seedTestAdminUser(db);

@@ -9,6 +9,8 @@ export type PurchaseFinancialLineInput = {
   variantId: number;
   quantity: number;
   unitCost: number;
+  supplierPrice?: number | null;
+  priceUnits?: number | null;
 };
 
 export type PurchaseDiscountType = 'amount' | 'percent';
@@ -25,7 +27,29 @@ function nonNegative(value: number): Decimal {
   return new D(String(value));
 }
 
-function toCents(value: Decimal): Decimal {
+export function purchaseUnitPrice(
+  supplierPrice: number,
+  priceUnits: number,
+): number {
+  if (
+    !Number.isSafeInteger(priceUnits) ||
+    priceUnits < 1 ||
+    priceUnits > 10000
+  ) {
+    throw new Error('Invalid purchase price units');
+  }
+  return nonNegative(supplierPrice).div(priceUnits).toNumber();
+}
+
+function hasPriceBasis(item: PurchaseFinancialLineInput): boolean {
+  const hasPrice = item.supplierPrice != null;
+  const hasUnits = item.priceUnits != null;
+  if (hasPrice !== hasUnits) throw new Error('Incomplete purchase price basis');
+  if (hasPrice) purchaseUnitPrice(item.supplierPrice!, item.priceUnits!);
+  return hasPrice;
+}
+
+function toCents(value: Decimal, nearestCent: boolean): Decimal {
   const scaled = value.times(100);
 
   const nearest = scaled.toNearest(1, Decimal.ROUND_HALF_UP);
@@ -35,7 +59,14 @@ function toCents(value: Decimal): Decimal {
     ? nearest
     : scaled;
 
-  const cents = normalized.trunc();
+  // Division by pack size may produce a recurring decimal immediately below a half cent.
+  const half = scaled.times(2).toNearest(1, Decimal.ROUND_HALF_UP).div(2);
+  const normalizedHalf = scaled.minus(half).abs().lte('0.0000000001')
+    ? half
+    : scaled;
+  const cents = nearestCent
+    ? normalizedHalf.toNearest(1, Decimal.ROUND_HALF_UP)
+    : normalized.trunc();
 
   if (!Number.isSafeInteger(cents.toNumber())) {
     throw new Error('Purchase total exceeds safe monetary range');
@@ -110,9 +141,15 @@ export function calculatePurchaseFinancials(
 
   const variantIds = items.map((item) => item.variantId);
 
-  const rawGrossValues = items.map((item) =>
-    nonNegative(item.quantity).times(nonNegative(item.unitCost)),
-  );
+  const bases = items.map(hasPriceBasis);
+  // Legacy callers keep their stored truncation policy. The new screen sends an explicit basis.
+  const nearestCent = bases.some(Boolean);
+  const rawGrossValues = items.map((item, index) => {
+    const quantity = nonNegative(item.quantity);
+    return bases[index]
+      ? quantity.times(nonNegative(item.supplierPrice!)).div(item.priceUnits!)
+      : quantity.times(nonNegative(item.unitCost));
+  });
 
   // No intermediate monetary truncation.
   const rawSubtotal = sum(rawGrossValues);
@@ -127,8 +164,8 @@ export function calculatePurchaseFinancials(
   const rawTotal = rawSubtotal.minus(rawDiscount);
 
   // Financial posting boundaries.
-  const subtotalCents = toCents(rawSubtotal);
-  const totalCents = toCents(rawTotal);
+  const subtotalCents = toCents(rawSubtotal, nearestCent);
+  const totalCents = toCents(rawTotal, nearestCent);
 
   // Accounting discount reconciles posted subtotal and net.
   const discountCents = subtotalCents.minus(totalCents);
@@ -169,7 +206,9 @@ export function calculatePurchaseFinancials(
       quantity: item.quantity,
 
       // Original supplier price remains unchanged.
-      unitCost: item.unitCost,
+      unitCost: bases[index]
+        ? purchaseUnitPrice(item.supplierPrice!, item.priceUnits!)
+        : item.unitCost,
 
       rawGrossTotal: rawGrossValues[index].toString(),
 

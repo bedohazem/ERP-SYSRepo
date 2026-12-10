@@ -2660,6 +2660,8 @@ declare global {
           variant_id: number;
           quantity: number;
           unit_cost: number;
+          supplier_price?: number | null;
+          price_units?: number | null;
         }>;
       }) => Promise<{
         purchaseId: number;
@@ -2820,6 +2822,8 @@ declare global {
           variant_id: number;
           quantity: number;
           unit_cost: number;
+          supplier_price?: number | null;
+          price_units?: number | null;
         }>;
       }) => Promise<{
         ok: boolean;
@@ -2876,6 +2880,8 @@ declare global {
           unit_cost: number;
           quantity: number;
           unit_cost: number;
+          supplier_price?: number | null;
+          price_units?: number | null;
           line_total: number;
           line_total: number;
           current_buy_price?: number;

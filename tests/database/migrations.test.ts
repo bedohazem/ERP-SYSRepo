@@ -496,9 +496,12 @@ describe('database migrations', () => {
         name: 'track-inventory-reversal-cost-adjustments',
         version: 45,
       },
+      { name: 'purchase-item-price-basis', version: 46 },
     ]);
 
     const expectedColumns = [
+      ['purchase_items', 'supplier_price'],
+      ['purchase_items', 'price_units'],
       ['purchase_returns', 'cost_adjustment'],
       ['purchase_return_items', 'inventory_cost'],
       ['stock_movements', 'reversal_cost_adjustment'],

@@ -100,6 +100,17 @@ function normalizePurchaseItems(value: unknown) {
       quantity: requirePositiveNumber(item.quantity, 'كمية صنف الشراء'),
 
       unit_cost: requirePositiveNumber(item.unit_cost, 'سعر شراء الصنف'),
+      supplier_price:
+        item.supplier_price == null
+          ? undefined
+          : requirePositiveNumber(item.supplier_price, 'سعر المورد'),
+      price_units:
+        item.price_units == null
+          ? undefined
+          : requirePositiveInteger(
+              item.price_units,
+              'عدد القطع في وحدة التسعير',
+            ),
     };
   });
 }

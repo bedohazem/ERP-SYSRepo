@@ -607,6 +607,60 @@ describe('purchases repository', () => {
     seedStoreCashBalance();
   }, 30_000);
 
+  it('persists supplier pricing and reconciles stock, payable, and edits', () => {
+    const supplierId = createTestSupplier();
+    const variant = seedPurchaseProduct();
+    const items = [
+      {
+        variant_id: variant.variant_id,
+        quantity: 22,
+        unit_cost: 1870 / 12,
+        supplier_price: 1870,
+        price_units: 12,
+      },
+    ];
+    const input = {
+      supplier_id: supplierId,
+      actor_id: 1,
+      paid_amount: 0,
+      discount_type: 'percent',
+      discount_input: 25,
+      items,
+    };
+    const result = createPurchaseInvoice(input);
+    expect(result.total_amount).toBe(2571.25);
+    const saved = getPurchaseInvoice(result.purchaseId) as any;
+    expect(saved.items[0].supplier_price).toBe(1870);
+    expect(saved.items[0].price_units).toBe(12);
+    expect(Number(saved.items[0].unit_cost)).toBeCloseTo(1870 / 12, 10);
+    expect(hasUnsafeStoredPurchaseDiscount(saved.purchase, saved.items)).toBe(
+      false,
+    );
+    expect(getSupplierBalance(supplierId)).toBe(2571.25);
+    expect(Number(getVariantCostState('PURCHASE001').inventory_value)).toBe(
+      2571.25,
+    );
+    updatePurchaseInvoice({
+      ...input,
+      purchase_id: result.purchaseId,
+      reason: 'Pricing persistence',
+    });
+    expect(getSupplierBalance(supplierId)).toBe(2571.25);
+    expect(Number(getVariantCostState('PURCHASE001').inventory_value)).toBe(
+      2571.25,
+    );
+    expect(getPurchaseInvoice(result.purchaseId).items[0].supplier_price).toBe(
+      1870,
+    );
+    cancelPurchaseInvoice({
+      purchase_id: result.purchaseId,
+      actor_id: 1,
+      reason: 'Pricing cancellation',
+    });
+    expect(getSupplierBalance(supplierId)).toBe(0);
+    expect(Number(getVariantCostState('PURCHASE001').inventory_value)).toBe(0);
+  });
+
   it('preserves purchase payable cents without settlement', () => {
     const supplierId = createTestSupplier();
 

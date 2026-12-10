@@ -16,6 +16,8 @@ type StoredPurchaseItem = {
   variant_id?: unknown;
   quantity?: unknown;
   unit_cost?: unknown;
+  supplier_price?: unknown;
+  price_units?: unknown;
 };
 
 export function hasUnsafeStoredPurchaseDiscount(
@@ -63,6 +65,9 @@ export function hasUnsafeStoredPurchaseDiscount(
         variantId: Number(item.variant_id),
         quantity: Number(item.quantity),
         unitCost: Number(item.unit_cost),
+        supplierPrice:
+          item.supplier_price == null ? null : Number(item.supplier_price),
+        priceUnits: item.price_units == null ? null : Number(item.price_units),
       })),
       discountType,
       discountInput,

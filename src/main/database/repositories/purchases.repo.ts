@@ -9,7 +9,10 @@ import {
   hasUnsafeStoredPurchaseDiscount,
   UNSAFE_LEGACY_PURCHASE_MESSAGE,
 } from '../../../shared/purchase-legacy-guard';
-import { calculatePurchaseFinancials } from '../../../shared/purchase-financials';
+import {
+  calculatePurchaseFinancials,
+  purchaseUnitPrice,
+} from '../../../shared/purchase-financials';
 import { getSupplierFinancialTraces } from './supplier-financial-trace.repo';
 import {
   getSupplierAgingSummary,
@@ -116,6 +119,8 @@ type PurchaseItemInput = {
   variant_id: number;
   quantity: number;
   unit_cost: number;
+  supplier_price?: number | null;
+  price_units?: number | null;
 };
 
 export type CreatePurchaseInput = {
@@ -742,7 +747,21 @@ function preparePurchaseItemInput(
    *
    * ممنوع تقريب السعر هنا.
    */
-  const unitCost = Number(item.unit_cost);
+  const supplierPrice = item.supplier_price ?? null;
+  const priceUnits = item.price_units ?? null;
+  if ((supplierPrice === null) !== (priceUnits === null)) {
+    throw new Error('بيانات طريقة تسعير الشراء غير مكتملة');
+  }
+  if (
+    supplierPrice !== null &&
+    (!Number.isFinite(supplierPrice) || supplierPrice <= 0)
+  ) {
+    throw new Error('سعر المورد غير صحيح');
+  }
+  const unitCost =
+    supplierPrice !== null && priceUnits !== null
+      ? purchaseUnitPrice(supplierPrice, priceUnits)
+      : Number(item.unit_cost);
 
   if (!Number.isFinite(unitCost) || unitCost <= 0) {
     throw new Error(`سعر شراء غير صحيح للصنف ${productName}`);
@@ -757,6 +776,8 @@ function preparePurchaseItemInput(
   return {
     quantity,
     unitCost,
+    supplierPrice,
+    priceUnits,
   };
 }
 
@@ -823,6 +844,8 @@ function pricePurchaseItems<
     variant: { id: number };
     quantity: number;
     unitCost: number;
+    supplierPrice: number | null;
+    priceUnits: number | null;
   },
 >(items: T[], discountTypeInput: unknown, discountInputValue: unknown) {
   const discountType = discountTypeInput === 'percent' ? 'percent' : 'amount';
@@ -846,6 +869,8 @@ function pricePurchaseItems<
       variantId: Number(item.variant.id),
       quantity: item.quantity,
       unitCost: item.unitCost,
+      supplierPrice: item.supplierPrice,
+      priceUnits: item.priceUnits,
     })),
     discountType,
     discountInput,
@@ -1347,11 +1372,13 @@ export function createPurchaseInvoice(input: CreatePurchaseInput) {
         quantity,
         unit_cost,
         previous_buy_price,
-        line_total
+        line_total,
+        supplier_price,
+        price_units
       )
       VALUES (
         ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?
+        ?, ?, ?, ?, ?, ?
       )
     `);
 
@@ -1378,6 +1405,8 @@ export function createPurchaseInvoice(input: CreatePurchaseInput) {
 
         Number(item.variant.buy_price || 0),
         item.lineTotal,
+        item.supplierPrice,
+        item.priceUnits,
       );
 
       receiveStockAtCost(db, {
@@ -2544,12 +2573,14 @@ export function updatePurchaseInvoice(input: UpdatePurchaseInput) {
           unit_cost,
           previous_buy_price,
 
-          line_total
+          line_total,
+          supplier_price,
+          price_units
         )
 
         VALUES (
           ?, ?, ?, ?, ?, ?, ?,
-          ?, ?, ?
+          ?, ?, ?, ?, ?
         )
         `,
     );
@@ -2570,6 +2601,8 @@ export function updatePurchaseInvoice(input: UpdatePurchaseInput) {
         item.previousBuyPrice,
 
         item.lineTotal,
+        item.supplierPrice,
+        item.priceUnits,
       );
     }
 
