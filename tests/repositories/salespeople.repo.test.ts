@@ -73,6 +73,112 @@ describe('salespeople repository', () => {
     expect(listSalespeople()).toHaveLength(1);
   });
 
+  it('counts only active normal invoice discounts for each salesperson and month', () => {
+    const db = getDb();
+
+    const first = createSalesperson('Discount Seller One');
+    const second = createSalesperson('Discount Seller Two');
+    const empty = createSalesperson('Seller Without Sales');
+
+    const insertSale = db.prepare(`
+      INSERT INTO sales (
+        type,
+        user_id,
+        salesperson_id,
+        salesperson_name,
+        business_date,
+        sub_total,
+        list_sub_total,
+        product_discount_value,
+        discount_value,
+        promotion_discount_value,
+        loyalty_discount_value,
+        grand_total,
+        paid,
+        payment_method,
+        cancelled_at
+      )
+      VALUES (
+        'sale',
+        1,
+        ?, ?, ?,
+        200,
+        215,
+        15,
+        ?,
+        10,
+        5,
+        ?, ?,
+        'cash',
+        ?
+      )
+    `);
+
+    function addSale(
+      seller: typeof first,
+      date: string,
+      discount: number,
+      cancelledAt: string | null = null,
+    ) {
+      const total = 200 - discount - 10 - 5;
+
+      return Number(
+        insertSale.run(
+          seller.id,
+          seller.name,
+          date,
+          discount,
+          total,
+          total,
+          cancelledAt,
+        ).lastInsertRowid,
+      );
+    }
+
+    const originalSaleId = addSale(first, '2026-10-05', 25);
+
+    addSale(first, '2026-10-06', 10);
+    addSale(first, '2026-10-07', 0);
+
+    addSale(first, '2026-10-08', 60, '2026-10-08 12:00:00');
+
+    addSale(first, '2026-11-01', 70);
+    addSale(second, '2026-10-09', 45);
+
+    db.prepare(
+      `
+      INSERT INTO sale_returns (
+        original_sale_id,
+        user_id,
+        refund_amount,
+        created_at
+      )
+      VALUES (?, 1, 40, '2026-10-10 12:00:00')
+    `,
+    ).run(originalSaleId);
+
+    const october = getSalespeoplePerformance('2026-10');
+
+    const firstRow = october.find((row) => row.id === first.id);
+    const secondRow = october.find((row) => row.id === second.id);
+    const emptyRow = october.find((row) => row.id === empty.id);
+
+    expect(firstRow?.normal_discount_total).toBe(35);
+    expect(firstRow?.sales_count).toBe(3);
+    expect(firstRow?.sales_total).toBe(520);
+    expect(firstRow?.returns_total).toBe(40);
+    expect(firstRow?.net_sales).toBe(480);
+
+    expect(secondRow?.normal_discount_total).toBe(45);
+    expect(emptyRow?.normal_discount_total).toBe(0);
+
+    const november = getSalespeoplePerformance('2026-11');
+
+    expect(
+      november.find((row) => row.id === first.id)?.normal_discount_total,
+    ).toBe(70);
+  });
+
   it('calculates monthly salesperson target from sales returns and exchanges', () => {
     const db = getDb();
 

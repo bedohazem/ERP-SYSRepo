@@ -12427,7 +12427,13 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
 /* Performance summary. */
 
 .salespeople-summary-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+
+@container salespeople-page (max-width: 1100px) {
+  .salespeople-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
 }
 
 .salesperson-metric-card {
@@ -12451,6 +12457,10 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
 @container salespeople-page (max-width: 900px) {
   .salespeople-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .salespeople-summary-grid > :last-child {
+    grid-column: 1 / -1;
   }
 }
 
@@ -12648,9 +12658,20 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
   max-width: 100%;
 }
 
+.salesperson-responsive-table th[data-column='name'],
 .salesperson-responsive-table td[data-column='name'],
+.salesperson-responsive-table th[data-column='customer'],
 .salesperson-responsive-table td[data-column='customer'] {
   text-align: right;
+}
+
+.salesperson-responsive-table th {
+  font-weight: 800;
+}
+
+.salespeople-table td[data-column='discounts'] {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .salesperson-responsive-table td[data-column='status'] > span {
@@ -12683,39 +12704,43 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
 }
 
 .salespeople-table th[data-column='name'] {
-  width: 13%;
+  width: 12%;
 }
 
 .salespeople-table th[data-column='status'] {
-  width: 8%;
-}
-
-.salespeople-table th[data-column='target'] {
-  width: 15%;
-}
-
-.salespeople-table th[data-column='net'] {
-  width: 12%;
-}
-
-.salespeople-table th[data-column='invoices'] {
   width: 7%;
 }
 
+.salespeople-table th[data-column='target'] {
+  width: 14%;
+}
+
+.salespeople-table th[data-column='net'] {
+  width: 11%;
+}
+
+.salespeople-table th[data-column='discounts'] {
+  width: 9%;
+}
+
+.salespeople-table th[data-column='invoices'] {
+  width: 6%;
+}
+
 .salespeople-table th[data-column='returns'] {
-  width: 10%;
+  width: 9%;
 }
 
 .salespeople-table th[data-column='achievement'] {
-  width: 12%;
+  width: 11%;
 }
 
 .salespeople-table th[data-column='remaining'] {
-  width: 10%;
+  width: 9%;
 }
 
 .salespeople-table th[data-column='actions'] {
-  width: 13%;
+  width: 12%;
 }
 
 @container salespeople-table (max-width: 1250px) {
@@ -12739,7 +12764,8 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
     grid-template-areas:
       'name name name status'
       'target target net net'
-      'invoices returns achievement remaining'
+      'discounts discounts invoices returns'
+      'achievement achievement remaining remaining'
       'actions actions actions actions';
     gap: 8px;
     padding: 12px;
@@ -12779,6 +12805,10 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
 
   .salespeople-table td[data-column='net'] {
     grid-area: net;
+  }
+
+  .salespeople-table td[data-column='discounts'] {
+    grid-area: discounts;
   }
 
   .salespeople-table td[data-column='invoices'] {
@@ -12825,7 +12855,7 @@ html[data-theme='light'] .stock-refresh-error-text > strong {
     grid-template-areas:
       'name status'
       'target target'
-      'net net'
+      'net discounts'
       'invoices returns'
       'achievement remaining'
       'actions actions';

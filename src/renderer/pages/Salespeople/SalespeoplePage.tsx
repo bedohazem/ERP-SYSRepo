@@ -16,6 +16,7 @@ type SalespersonPerformance = {
 
   sales_count: number;
   sales_total: number;
+  normal_discount_total: number;
 
   returns_count: number;
   returns_total: number;
@@ -446,12 +447,18 @@ export default function SalespeoplePage() {
       0,
     );
 
+    const normalDiscountTotal = filteredRows.reduce(
+      (total, row) => total + Number(row.normal_discount_total || 0),
+      0,
+    );
+
     const achievement =
       target > 0 ? Math.round((netSales / target) * 10000) / 100 : 0;
 
     return {
       target,
       netSales,
+      normalDiscountTotal,
       salesCount,
       achievement,
     };
@@ -640,6 +647,11 @@ export default function SalespeoplePage() {
           value={formatMoney(summary.netSales)}
         />
 
+        <SummaryCard
+          label="إجمالي الخصومات العادية"
+          value={formatMoney(summary.normalDiscountTotal)}
+        />
+
         <SummaryCard label="عدد الفواتير" value={String(summary.salesCount)} />
 
         <SummaryCard
@@ -774,6 +786,10 @@ export default function SalespeoplePage() {
                     صافي المبيعات
                   </th>
 
+                  <th data-column="discounts" style={thStyle}>
+                    الخصومات العادية
+                  </th>
+
                   <th data-column="invoices" style={thStyle}>
                     الفواتير
                   </th>
@@ -799,13 +815,13 @@ export default function SalespeoplePage() {
               <tbody>
                 {loading && filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={9} style={emptyCellStyle}>
+                    <td colSpan={10} style={emptyCellStyle}>
                       جاري تحميل البائعين...
                     </td>
                   </tr>
                 ) : filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={9} style={emptyCellStyle}>
+                    <td colSpan={10} style={emptyCellStyle}>
                       لا يوجد بائعين
                     </td>
                   </tr>
@@ -897,6 +913,14 @@ export default function SalespeoplePage() {
                         }}
                       >
                         {formatMoney(row.net_sales)}
+                      </td>
+
+                      <td
+                        data-column="discounts"
+                        data-label="الخصومات العادية"
+                        style={tdStyle}
+                      >
+                        {formatMoney(row.normal_discount_total)}
                       </td>
 
                       <td
@@ -1481,8 +1505,6 @@ const tableStyle: CSSProperties = {
 };
 
 const thStyle: CSSProperties = {
-  textAlign: 'right',
-
   color: '#cbd5e1',
 
   padding: '12px 10px',

@@ -516,6 +516,8 @@ declare global {
 
           sales_total: number;
 
+          normal_discount_total: number;
+
           returns_count: number;
 
           returns_total: number;

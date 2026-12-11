@@ -344,6 +344,11 @@ export function getSalespeoplePerformance(monthInput: string) {
         ) AS sales_total,
 
         IFNULL(
+          perf.normal_discount_total,
+          0
+        ) AS normal_discount_total,
+
+        IFNULL(
           perf.returns_count,
           0
         ) AS returns_count,
@@ -389,6 +394,10 @@ export function getSalespeoplePerformance(monthInput: string) {
           SUM(
             x.sale_amount
           ) AS sales_total,
+
+          SUM(
+            x.normal_discount
+          ) AS normal_discount_total,
 
           SUM(
             x.returns_count
@@ -460,6 +469,9 @@ export function getSalespeoplePerformance(monthInput: string) {
             s.grand_total
               AS sale_amount,
 
+            IFNULL(s.discount_value, 0)
+              AS normal_discount,
+
             0 AS returns_count,
 
             0 AS return_amount,
@@ -524,6 +536,8 @@ export function getSalespeoplePerformance(monthInput: string) {
             0 AS sales_count,
 
             0 AS sale_amount,
+
+            0 AS normal_discount,
 
             1 AS returns_count,
 
@@ -603,6 +617,8 @@ export function getSalespeoplePerformance(monthInput: string) {
             0 AS sales_count,
 
             0 AS sale_amount,
+
+            0 AS normal_discount,
 
             0 AS returns_count,
 
@@ -688,6 +704,8 @@ export function getSalespeoplePerformance(monthInput: string) {
       sales_count: Number(row.sales_count || 0),
 
       sales_total: roundMoney(row.sales_total),
+
+      normal_discount_total: roundMoney(row.normal_discount_total),
 
       returns_count: Number(row.returns_count || 0),
 
