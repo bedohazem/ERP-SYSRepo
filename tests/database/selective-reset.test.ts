@@ -180,10 +180,7 @@ describe('selective reset', () => {
             100,
             'owner_cash',
             ?,
-            date(
-              'now',
-              'localtime'
-            )
+            erp_business_date(CURRENT_TIMESTAMP)
           )
           `,
     ).run(admin.id);

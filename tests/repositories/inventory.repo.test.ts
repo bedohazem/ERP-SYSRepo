@@ -265,11 +265,7 @@ describe('inventory repository', () => {
     UPDATE sales
 
     SET created_at =
-      datetime(
-        'now',
-        'localtime',
-        '-120 days'
-      )
+      datetime('now', '-120 days')
 
     WHERE id = ?
     `,

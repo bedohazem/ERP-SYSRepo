@@ -570,10 +570,7 @@ describe('financial IPC session scope', () => {
         VALUES (
           'sale',
           ?,
-          date(
-            'now',
-            'localtime'
-          ),
+          erp_business_date(CURRENT_TIMESTAMP),
           ?,
           ?,
           0,

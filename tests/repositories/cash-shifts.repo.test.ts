@@ -1493,7 +1493,7 @@ describe('cash shifts repository', () => {
     const dayRow = db
       .prepare(
         `
-      SELECT date('now', 'localtime') AS day
+      SELECT erp_business_date(CURRENT_TIMESTAMP) AS day
       `,
       )
       .get() as {

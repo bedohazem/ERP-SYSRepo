@@ -5319,11 +5319,7 @@ describe('purchases repository', () => {
           ?,
           ?,
           'unpaid',
-          date(
-            'now',
-            'localtime',
-            ?
-          )
+          date(erp_business_date(CURRENT_TIMESTAMP), ?)
         )
         `,
     );
@@ -5522,15 +5518,8 @@ describe('purchases repository', () => {
         250,
         250,
         'unpaid',
-        date(
-          'now',
-          'localtime'
-        ),
-        date(
-          'now',
-          'localtime',
-          '-2 days'
-        )
+        erp_business_date(CURRENT_TIMESTAMP),
+        date(erp_business_date(CURRENT_TIMESTAMP), '-2 days')
       )
       `,
     ).run(supplierId);

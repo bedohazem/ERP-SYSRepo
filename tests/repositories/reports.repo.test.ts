@@ -465,11 +465,7 @@ describe('reports repository', () => {
         .prepare(
           `
           SELECT
-            date(
-              'now',
-              'localtime',
-              ?
-            ) AS value
+            date(erp_business_date(CURRENT_TIMESTAMP), ?) AS value
           `,
         )
         .get(modifier) as {
@@ -499,10 +495,7 @@ describe('reports repository', () => {
         'sale',
         ?,
         1,
-        date(
-          'now',
-          'localtime'
-        ),
+        erp_business_date(CURRENT_TIMESTAMP),
         ?,
         ?,
         ?,
@@ -540,10 +533,7 @@ describe('reports repository', () => {
         ?,
         ?,
         'unpaid',
-        date(
-          'now',
-          'localtime'
-        ),
+        erp_business_date(CURRENT_TIMESTAMP),
         ?
       )
       `,
@@ -2020,10 +2010,7 @@ describe('reports repository', () => {
       .prepare(
         `
         SELECT
-          date(
-            'now',
-            'localtime'
-          ) AS day
+          erp_business_date(CURRENT_TIMESTAMP) AS day
         `,
       )
       .get() as {
@@ -2135,10 +2122,7 @@ describe('reports repository', () => {
       .prepare(
         `
         SELECT
-          date(
-            'now',
-            'localtime'
-          ) AS day
+          erp_business_date(CURRENT_TIMESTAMP) AS day
         `,
       )
       .get() as {
@@ -5391,10 +5375,7 @@ describe('reports repository', () => {
               ''
             ),
 
-            date(
-              opened_at,
-              'localtime'
-            )
+            erp_business_date(opened_at)
           ) AS day
 
         FROM cash_shifts

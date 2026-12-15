@@ -498,7 +498,7 @@ describe('cash repository', () => {
     const dateRow = getDb()
       .prepare(
         `
-      SELECT date('now', 'localtime') AS day
+      SELECT erp_business_date(CURRENT_TIMESTAMP) AS day
     `,
       )
       .get() as { day: string };
@@ -560,10 +560,7 @@ describe('cash repository', () => {
       .prepare(
         `
       SELECT
-        date(
-          'now',
-          'localtime'
-        ) AS day
+        erp_business_date(CURRENT_TIMESTAMP) AS day
       `,
       )
       .get() as {
@@ -690,10 +687,7 @@ describe('cash repository', () => {
       .prepare(
         `
       SELECT
-        date(
-          'now',
-          'localtime'
-        ) AS day
+        erp_business_date(CURRENT_TIMESTAMP) AS day
       `,
       )
       .get() as {
@@ -767,7 +761,7 @@ describe('cash repository', () => {
     const dateRow = getDb()
       .prepare(
         `
-      SELECT date('now', 'localtime') AS day
+      SELECT erp_business_date(CURRENT_TIMESTAMP) AS day
     `,
       )
       .get() as { day: string };

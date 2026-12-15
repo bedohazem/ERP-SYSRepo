@@ -410,11 +410,7 @@ describe('suppliers repository', () => {
           ?,
           ?,
           'unpaid',
-          date(
-            'now',
-            'localtime',
-            ?
-          )
+          date(erp_business_date(CURRENT_TIMESTAMP), ?)
         )
         `,
     );
@@ -536,10 +532,7 @@ describe('suppliers repository', () => {
           ?,
           ?,
           'unpaid',
-          date(
-            'now',
-            'localtime'
-          ),
+          erp_business_date(CURRENT_TIMESTAMP),
           ?
         )
         `,
@@ -554,11 +547,7 @@ describe('suppliers repository', () => {
         .prepare(
           `
           SELECT
-            date(
-              'now',
-              'localtime',
-              ?
-            ) AS value
+            date(erp_business_date(CURRENT_TIMESTAMP), ?) AS value
           `,
         )
         .get(modifier) as {

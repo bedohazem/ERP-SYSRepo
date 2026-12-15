@@ -324,11 +324,7 @@ describe('customers repository', () => {
           'sale',
           ?,
           1,
-          date(
-            'now',
-            'localtime',
-            ?
-          ),
+          date(erp_business_date(CURRENT_TIMESTAMP), ?),
           ?,
           ?,
           0,
@@ -2106,10 +2102,7 @@ describe('customers repository', () => {
           'sale',
           ?,
           1,
-          date(
-            'now',
-            'localtime'
-          ),
+          erp_business_date(CURRENT_TIMESTAMP),
           ?,
           ?,
           ?,
@@ -2130,11 +2123,7 @@ describe('customers repository', () => {
         .prepare(
           `
           SELECT
-            date(
-              'now',
-              'localtime',
-              ?
-            ) AS value
+            date(erp_business_date(CURRENT_TIMESTAMP), ?) AS value
           `,
         )
         .get(modifier) as {
