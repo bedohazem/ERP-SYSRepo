@@ -769,6 +769,8 @@ describe('financial IPC session scope', () => {
 
     expect(current.id).toBe(opened.id);
 
+    expect(current.business_date).toBe(preview.suggested_business_date);
+
     expect('opening_difference' in current).toBe(false);
 
     const closed = await invoke(cashierClient.event, 'cash-shifts:close', {

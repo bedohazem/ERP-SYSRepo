@@ -1,4 +1,13 @@
-import { getExecutionTimeParts } from '../../utils/store-time-display';
+import {
+  getExecutionTimeParts,
+  formatCalendarDate,
+} from '../../utils/store-time-display';
+
+import {
+  getStoreDateKey,
+  getStoredTimestampBusinessDate,
+  isPreviousBusinessDate,
+} from '../../../shared/business-time';
 import { useEffect, useMemo, useState } from 'react';
 import {
   getStoredShiftCloseReceiptData,
@@ -19,6 +28,7 @@ type CashShift = {
   opened_by: number;
   opened_by_name?: string | null;
   opened_at: string;
+  business_date?: string | null;
   closed_at?: string | null;
   opening_counted_amount: number;
   opening_difference: number;
@@ -89,6 +99,40 @@ function formatShiftTime(value?: string | null) {
 
 export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
   const [openShift, setOpenShift] = useState<CashShift | null>(null);
+
+  const [currentStoreDate, setCurrentStoreDate] = useState(() =>
+    getStoreDateKey(),
+  );
+
+  const shiftBusinessDate =
+    openShift?.business_date ||
+    getStoredTimestampBusinessDate(openShift?.opened_at);
+
+  const hasPreviousBusinessDate =
+    Boolean(openShift) &&
+    isPreviousBusinessDate(shiftBusinessDate, currentStoreDate);
+
+  useEffect(() => {
+    if (!openShift?.id) {
+      return;
+    }
+
+    function refreshStoreDate() {
+      setCurrentStoreDate(getStoreDateKey());
+    }
+
+    refreshStoreDate();
+
+    const timer = window.setInterval(refreshStoreDate, 15000);
+
+    window.addEventListener('focus', refreshStoreDate);
+
+    return () => {
+      window.clearInterval(timer);
+
+      window.removeEventListener('focus', refreshStoreDate);
+    };
+  }, [openShift?.id]);
 
   const [modal, setModal] = useState<'open' | 'close' | null>(null);
 
@@ -762,6 +806,24 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
               ? `🟢 شفت #${openShift.id} مفتوح`
               : '🔴 لا يوجد شفت مفتوح'}
           </div>
+
+          {hasPreviousBusinessDate && (
+            <div
+              role="status"
+              title="العمليات الحالية ما زالت محسوبة على يوم العمل الأصلي للشفت"
+              style={{
+                marginTop: '4px',
+                fontSize: '11px',
+                fontWeight: 800,
+                lineHeight: 1.6,
+                color: isLight ? '#92400e' : '#fbbf24',
+                whiteSpace: 'normal',
+              }}
+            >
+              ⚠ يوم عمل سابق:{' '}
+              <bdi dir="ltr">{formatCalendarDate(shiftBusinessDate)}</bdi>
+            </div>
+          )}
 
           {openShift && !isMobile && (
             <div

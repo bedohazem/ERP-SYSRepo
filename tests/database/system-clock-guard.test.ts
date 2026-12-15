@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 describe('system clock guard', () => {
@@ -11,6 +12,109 @@ describe('system clock guard', () => {
     const { closeDb } = await import('../../src/main/database/db');
 
     closeDb();
+  });
+
+  it.each([
+    {
+      name: 'normal two-hour sleep',
+      sleepMs: 2 * 60 * 60 * 1000,
+      adjustmentMs: 0,
+      shouldLock: false,
+    },
+    {
+      name: 'normal two-day hibernation',
+      sleepMs: 48 * 60 * 60 * 1000,
+      adjustmentMs: 0,
+      shouldLock: false,
+    },
+    {
+      name: 'small clock synchronization',
+      sleepMs: 60 * 60 * 1000,
+      adjustmentMs: 2000,
+      shouldLock: false,
+    },
+    {
+      name: 'forward jump during sleep',
+      sleepMs: 2 * 60 * 60 * 1000,
+      adjustmentMs: 60 * 60 * 1000,
+      shouldLock: true,
+    },
+    {
+      name: 'backward adjustment during sleep',
+      sleepMs: 2 * 60 * 60 * 1000,
+      adjustmentMs: -60 * 60 * 1000,
+      shouldLock: true,
+    },
+    {
+      name: 'major backward clock rollback',
+      sleepMs: 60 * 1000,
+      adjustmentMs: -60 * 60 * 1000,
+      shouldLock: true,
+    },
+  ])('validates clock continuity after $name', async (scenario) => {
+    delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
+
+    const start = Date.parse('2026-12-10T12:00:00Z');
+
+    const initialUptime = 100000;
+
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+
+    const uptime = vi.spyOn(os, 'uptime').mockReturnValue(initialUptime);
+
+    vi.resetModules();
+
+    const clock = await import('../../src/main/database/system-clock-guard');
+
+    expect(() => clock.assertRuntimeSystemClockStable()).not.toThrow();
+
+    clock.markSystemSuspended();
+
+    now.mockReturnValue(start + scenario.sleepMs + scenario.adjustmentMs);
+
+    uptime.mockReturnValue(initialUptime + scenario.sleepMs / 1000);
+
+    clock.handleSystemResume();
+
+    if (scenario.shouldLock) {
+      expect(() => clock.assertRuntimeSystemClockStable()).toThrow();
+
+      /*
+       * A later notification must not clear
+       * the detected clock violation.
+       */
+      clock.markSystemClockChangedByWindows();
+
+      expect(() => clock.assertRuntimeSystemClockStable()).toThrow();
+    } else {
+      expect(() => clock.assertRuntimeSystemClockStable()).not.toThrow();
+    }
+  });
+
+  it('does not hide a clock jump immediately before suspend', async () => {
+    delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
+
+    const start = Date.parse('2026-12-10T12:00:00Z');
+
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+
+    const uptime = vi.spyOn(os, 'uptime').mockReturnValue(100000);
+
+    vi.resetModules();
+
+    const clock = await import('../../src/main/database/system-clock-guard');
+
+    now.mockReturnValue(start + 3600000);
+
+    clock.markSystemSuspended();
+
+    now.mockReturnValue(start + 7200000);
+
+    uptime.mockReturnValue(103600);
+
+    clock.handleSystemResume();
+
+    expect(() => clock.assertRuntimeSystemClockStable()).toThrow();
   });
 
   it('requires approval after a large forward gap with an open shift', async () => {

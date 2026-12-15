@@ -55,6 +55,17 @@ export function getStoreDateKey(epochMs: number = Date.now()): string {
   ].join('-');
 }
 
+export function isPreviousBusinessDate(
+  businessDate: unknown,
+  today: string = getStoreDateKey(),
+): boolean {
+  return (
+    isValidBusinessDate(businessDate) &&
+    isValidBusinessDate(today) &&
+    businessDate < today
+  );
+}
+
 export function getStoreTimeKey(epochMs: number = Date.now()): string {
   const parts = getStoreDateTimeParts(epochMs);
 

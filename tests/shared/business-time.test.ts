@@ -7,9 +7,44 @@ import {
   parseStoredUtcTimestamp,
   getStoredTimestampBusinessDate,
   getCalendarDayDifference,
+  isPreviousBusinessDate,
   getCalendarMonthRange,
   isValidBusinessDate,
 } from '../../src/shared/business-time';
+
+describe('previous shift business day warning', () => {
+  it('warns after Cairo midnight in winter', () => {
+    const before = getStoreDateKey(Date.parse('2026-12-11T21:59:59Z'));
+
+    const after = getStoreDateKey(Date.parse('2026-12-11T22:00:00Z'));
+
+    expect(isPreviousBusinessDate('2026-12-11', before)).toBe(false);
+
+    expect(isPreviousBusinessDate('2026-12-11', after)).toBe(true);
+  });
+
+  it('warns after Cairo midnight in summer', () => {
+    const before = getStoreDateKey(Date.parse('2026-07-31T20:59:59Z'));
+
+    const after = getStoreDateKey(Date.parse('2026-07-31T21:00:00Z'));
+
+    expect(isPreviousBusinessDate('2026-07-31', before)).toBe(false);
+
+    expect(isPreviousBusinessDate('2026-07-31', after)).toBe(true);
+  });
+
+  it('handles year rollover and invalid dates', () => {
+    expect(isPreviousBusinessDate('2026-12-31', '2027-01-01')).toBe(true);
+
+    expect(isPreviousBusinessDate('2027-01-01', '2027-01-01')).toBe(false);
+
+    expect(isPreviousBusinessDate('2027-01-02', '2027-01-01')).toBe(false);
+
+    expect(isPreviousBusinessDate('2026-02-30', '2027-01-01')).toBe(false);
+
+    expect(isPreviousBusinessDate(null, '2027-01-01')).toBe(false);
+  });
+});
 
 describe('unified business time', () => {
   it('uses the Cairo timezone independently of the host timezone', () => {

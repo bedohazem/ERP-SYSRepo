@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { createCriticalActivityLog } from './repositories/activity.repo';
 import { parseStoredUtcTimestamp } from '../../shared/business-time';
 import { getDb } from './db';
@@ -22,7 +23,10 @@ let runtimeWallAnchorMs = Date.now();
 
 let runtimeMonotonicAnchorNs = process.hrtime.bigint();
 
-let suspendedAtWallMs: number | null = null;
+let suspendedAt: {
+  wallMs: number;
+  uptimeMs: number;
+} | null = null;
 
 let clockLockedMessage: string | null = null;
 
@@ -62,7 +66,7 @@ export function markSystemClockChangedByWindows() {
    * Windows قد يرسل WM_TIMECHANGE
    * أثناء الاستيقاظ أو المزامنة التلقائية.
    */
-  if (suspendedAtWallMs !== null) {
+  if (suspendedAt !== null) {
     return;
   }
 
@@ -97,42 +101,83 @@ export function resetSystemClockRuntimeAnchor() {
 }
 
 export function markSystemSuspended() {
-  suspendedAtWallMs = Date.now();
+  if (isClockGuardBypassed() || suspendedAt !== null) {
+    return;
+  }
+
+  /*
+   * Check the runtime clock before taking a suspend
+   * snapshot, so an existing jump cannot be hidden.
+   */
+  markSystemClockChangedByWindows();
+
+  suspendedAt = {
+    wallMs: Date.now(),
+    uptimeMs: os.uptime() * 1000,
+  };
 }
 
 export function handleSystemResume() {
   if (isClockGuardBypassed()) {
-    suspendedAtWallMs = null;
+    suspendedAt = null;
 
     resetSystemClockRuntimeAnchor();
 
     return;
   }
 
-  if (suspendedAtWallMs === null) {
+  const snapshot = suspendedAt;
+
+  if (snapshot === null) {
     markSystemClockChangedByWindows();
 
     return;
   }
 
+  suspendedAt = null;
+
   const now = Date.now();
 
+  const currentUptimeMs = os.uptime() * 1000;
+
+  const wallElapsedMs = now - snapshot.wallMs;
+
+  const uptimeElapsedMs = currentUptimeMs - snapshot.uptimeMs;
+
   /*
-   * حتى لو الساعة اتغيرت أثناء Sleep
-   * للخلف، ما نخفيش التغيير بمجرد
-   * إعادة ضبط الـAnchor.
+   * Existing hard locks must never be cleared
+   * by a suspend/resume event.
    */
-  if (suspendedAtWallMs !== null && now + MAX_BACKWARD_MS < suspendedAtWallMs) {
+  if (clockLockedMessage) {
+    return;
+  }
+
+  if (now + MAX_BACKWARD_MS < snapshot.wallMs) {
     lockClock(
       'تم اكتشاف رجوع ساعة الجهاز للخلف أثناء تعليق الجهاز. اضبط وقت الجهاز الصحيح ثم أعد تشغيل البرنامج.',
     );
 
-    suspendedAtWallMs = null;
-
     return;
   }
 
-  suspendedAtWallMs = null;
+  /*
+   * Windows system uptime includes sleep/hibernate.
+   * Compare real elapsed time with wall-clock elapsed
+   * time before resetting the runtime anchor.
+   */
+  const driftMs = wallElapsedMs - uptimeElapsedMs;
+
+  if (
+    !Number.isFinite(uptimeElapsedMs) ||
+    uptimeElapsedMs < 0 ||
+    Math.abs(driftMs) > MAX_RUNTIME_DRIFT_MS
+  ) {
+    lockClock(
+      'تم اكتشاف تغيير غير طبيعي في ساعة الجهاز أثناء تعليق الجهاز أو استيقاظه. اضبط التاريخ والوقت الصحيحين ثم أعد تشغيل البرنامج.',
+    );
+
+    return;
+  }
 
   resetSystemClockRuntimeAnchor();
 }
@@ -194,7 +239,7 @@ type OpenShiftClockApproval = {
   current_epoch_ms: number;
 };
 
-function readClockReference(): number | null {
+export function readClockReference(): number | null {
   const row = getDb()
     .prepare(
       `
@@ -212,6 +257,30 @@ function readClockReference(): number | null {
   const value = Number(row.value);
 
   return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * Restoring historical data must not roll back
+ * the saved clock security reference.
+ *
+ * Never approve the current Windows time here.
+ */
+export function preserveSystemClockReference(
+  previousReference: number | null,
+): void {
+  if (
+    previousReference === null ||
+    !Number.isFinite(previousReference) ||
+    previousReference <= 0
+  ) {
+    return;
+  }
+
+  const restoredReference = readClockReference();
+
+  if (restoredReference === null || previousReference > restoredReference) {
+    saveSystemClockReference(previousReference);
+  }
 }
 
 export function getOpenShiftClockApproval(): OpenShiftClockApproval | null {

@@ -3,6 +3,10 @@ import path from 'node:path';
 
 import { closeDb, getDb, getDbPath } from './db';
 import { runDatabaseMaintenanceExclusive } from './database-maintenance-lock';
+import {
+  readClockReference,
+  preserveSystemClockReference,
+} from './system-clock-guard';
 import { validateErpDatabaseFile } from './backup-integrity';
 
 const RESTORE_SAFETY_BACKUPS_TO_KEEP = 5;
@@ -210,6 +214,8 @@ async function restoreVerifiedDatabaseUnlocked(sourcePathInput: string) {
 
   let safetyBackupCreated = false;
 
+  let previousClockReference: number | null = null;
+
   /*
    * نفعّله قبل أول تعديل
    * على ملف قاعدة التشغيل.
@@ -229,6 +235,12 @@ async function restoreVerifiedDatabaseUnlocked(sourcePathInput: string) {
       await createVerifiedDatabaseBackupUnlocked(safetyBackupPath);
 
       safetyBackupCreated = true;
+
+      /*
+       * Keep the latest reference from the live database
+       * before replacing its file.
+       */
+      previousClockReference = readClockReference();
     }
 
     /*
@@ -274,6 +286,12 @@ async function restoreVerifiedDatabaseUnlocked(sourcePathInput: string) {
     clearRestoredDeviceLocalSettings();
 
     /*
+     * Preserve the newer reference from either database.
+     * Do not use Date.now() as a new approval.
+     */
+    preserveSystemClockReference(previousClockReference);
+
+    /*
      * وبعد فتحه وتنظيف الإعدادات المحلية
      * نتأكد إن الملف مازال سليمًا.
      */
@@ -312,6 +330,8 @@ async function restoreVerifiedDatabaseUnlocked(sourcePathInput: string) {
         validateErpDatabaseFile(targetPath);
 
         getDb();
+
+        preserveSystemClockReference(previousClockReference);
       } catch (rollbackError) {
         console.error(
           'CRITICAL: database restore rollback failed:',

@@ -234,6 +234,8 @@ function getCashierShiftView(shift: any) {
 
     opened_at: shift.opened_at,
 
+    business_date: shift.business_date ?? null,
+
     closed_at: shift.closed_at ?? null,
   };
 }

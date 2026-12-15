@@ -221,6 +221,109 @@ describe('database backup integrity', () => {
     30000,
   );
 
+  it.each([
+    {
+      name: 'older backup',
+      backupReference: Date.parse('2026-01-10T12:00:00Z'),
+      liveReference: Date.parse('2026-12-10T12:00:00Z'),
+    },
+    {
+      name: 'newer backup',
+      backupReference: Date.parse('2026-12-10T12:00:00Z'),
+      liveReference: Date.parse('2026-01-10T12:00:00Z'),
+    },
+    {
+      name: 'legacy backup without reference',
+      backupReference: null,
+      liveReference: Date.parse('2026-12-10T12:00:00Z'),
+    },
+    {
+      name: 'live database without reference',
+      backupReference: Date.parse('2026-12-10T12:00:00Z'),
+      liveReference: null,
+    },
+    {
+      name: 'neither database has a reference',
+      backupReference: null,
+      liveReference: null,
+    },
+  ])(
+    'preserves the newest saved clock reference: $name',
+    async (scenario) => {
+      const backupPath = tempPath('clock-reference-' + Date.now() + '.db');
+
+      let safetyPath: string | null = null;
+
+      const key = 'system_clock_last_seen_epoch_ms';
+
+      function readReference() {
+        const row = getDb()
+          .prepare('SELECT value FROM app_settings WHERE key = ?')
+          .get(key) as { value: string } | undefined;
+
+        return row ? Number(row.value) : null;
+      }
+
+      function writeReference(value: number | null) {
+        const db = getDb();
+
+        if (value === null) {
+          db.prepare('DELETE FROM app_settings WHERE key = ?').run(key);
+
+          return;
+        }
+
+        db.prepare(
+          `
+          INSERT INTO app_settings (key, value)
+          VALUES (?, ?)
+          ON CONFLICT(key)
+          DO UPDATE SET value = excluded.value
+        `,
+        ).run(key, String(value));
+      }
+
+      const originalReference = readReference();
+
+      try {
+        writeReference(scenario.backupReference);
+
+        await createVerifiedDatabaseBackup(backupPath);
+
+        writeReference(scenario.liveReference);
+
+        const restored = await restoreVerifiedDatabase(backupPath);
+
+        safetyPath = restored.safetyBackupPath;
+
+        const expected =
+          Math.max(
+            scenario.backupReference ?? 0,
+            scenario.liveReference ?? 0,
+          ) || null;
+
+        expect(readReference()).toBe(expected);
+
+        expect(getDb().prepare('PRAGMA integrity_check').get()).toEqual({
+          integrity_check: 'ok',
+        });
+      } finally {
+        writeReference(originalReference);
+
+        fs.rmSync(backupPath, {
+          force: true,
+        });
+
+        if (safetyPath) {
+          fs.rmSync(safetyPath, {
+            force: true,
+          });
+        }
+      }
+    },
+    30000,
+  );
+
   it('preserves saved accounting and execution dates during full restore', async () => {
     const backupPath = tempPath('business-time-restore-' + Date.now() + '.db');
 
