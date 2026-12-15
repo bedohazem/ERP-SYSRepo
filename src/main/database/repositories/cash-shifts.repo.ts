@@ -1,10 +1,13 @@
 import { getDb } from '../db';
 import {
   assertSystemClockStable,
-  BUSINESS_TIME_ZONE,
   confirmSystemClockReference,
   getLocalBusinessDate,
 } from '../system-clock-guard';
+import {
+  getCalendarDayDifference,
+  getShiftContinuityDate,
+} from '../../../shared/business-time';
 import { createCriticalActivityLog } from './activity.repo';
 import { roundFinancial } from '../../../shared/money';
 import {
@@ -460,87 +463,7 @@ export function resolveFinancialOperationShift(
 }
 
 function getBusinessDateGapDays(previousDate: string, nextDate: string) {
-  const previousMs = Date.parse(`${previousDate}T00:00:00Z`);
-
-  const nextMs = Date.parse(`${nextDate}T00:00:00Z`);
-
-  if (!Number.isFinite(previousMs) || !Number.isFinite(nextMs)) {
-    throw new Error('تاريخ الشفت غير صحيح');
-  }
-
-  return Math.round((nextMs - previousMs) / 86_400_000);
-}
-
-function getStoredTimestampBusinessDate(value?: string | null): string | null {
-  const rawValue = String(value || '').trim();
-
-  if (!rawValue) {
-    return null;
-  }
-
-  const normalizedValue = rawValue.includes('T')
-    ? rawValue
-    : rawValue.replace(' ', 'T');
-
-  const timestampValue = /(?:Z|[+-]\d{2}:\d{2})$/i.test(normalizedValue)
-    ? normalizedValue
-    : `${normalizedValue}Z`;
-
-  const timestamp = new Date(timestampValue);
-
-  if (Number.isNaN(timestamp.getTime())) {
-    return null;
-  }
-
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: BUSINESS_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(timestamp);
-
-  const values = new Map(parts.map((part) => [part.type, part.value]));
-
-  const businessDate =
-    `${values.get('year') || ''}-` +
-    `${values.get('month') || ''}-` +
-    `${values.get('day') || ''}`;
-
-  return /^\d{4}-\d{2}-\d{2}$/.test(businessDate) ? businessDate : null;
-}
-
-function getShiftContinuityDate(
-  businessDate?: string | null,
-  closedAt?: string | null,
-): string | null {
-  const normalizedBusinessDate = String(businessDate || '').trim();
-
-  const validBusinessDate = /^\d{4}-\d{2}-\d{2}$/.test(normalizedBusinessDate)
-    ? normalizedBusinessDate
-    : null;
-
-  const closedBusinessDate = getStoredTimestampBusinessDate(closedAt);
-
-  if (!validBusinessDate) {
-    return closedBusinessDate;
-  }
-
-  if (!closedBusinessDate) {
-    return validBusinessDate;
-  }
-
-  /*
-   * المرجع هو آخر يوم فعلي وصل له الشفت.
-   *
-   * لو الشفت بدأ يوم 14 واستمر حتى 17،
-   * يبقى 17 هو مرجع فتح الشفت التالي.
-   *
-   * ونستخدم الأحدث دائمًا حتى لا نسمح
-   * لوقت إغلاق غير طبيعي بإرجاع التسلسل للخلف.
-   */
-  return closedBusinessDate > validBusinessDate
-    ? closedBusinessDate
-    : validBusinessDate;
+  return getCalendarDayDifference(previousDate, nextDate);
 }
 
 export function getCashShiftOpeningPreview() {
@@ -589,10 +512,7 @@ export function getCashShiftOpeningPreview() {
             ''
           ),
 
-          date(
-            opened_at,
-            'localtime'
-          )
+          erp_business_date(opened_at)
         ) AS business_date
 
       FROM cash_shifts
@@ -748,10 +668,7 @@ export function openCashShift(input: OpenCashShiftInput): CashShiftRow {
               ''
             ),
 
-            date(
-              opened_at,
-              'localtime'
-            )
+            erp_business_date(opened_at)
           ) AS business_date
 
         FROM cash_shifts
@@ -1220,7 +1137,9 @@ export function getCashShiftDaySummary(input: CashShiftDaySummaryInput) {
 
   const userId = Number(input.user_id || 0);
 
-  const where = [`date(cs.opened_at, 'localtime') = ?`];
+  const where = [
+    `COALESCE(NULLIF(cs.business_date, ''), erp_business_date(cs.opened_at)) = ?`,
+  ];
 
   const params: any[] = [businessDate];
 
@@ -1439,13 +1358,13 @@ export function listCashShifts(input?: CashShiftHistoryFilterInput) {
   }
 
   if (dateFrom) {
-    where.push(`date(cs.opened_at, 'localtime') >= ?`);
+    where.push(`erp_business_date(cs.opened_at) >= ?`);
 
     params.push(dateFrom);
   }
 
   if (dateTo) {
-    where.push(`date(cs.opened_at, 'localtime') <= ?`);
+    where.push(`erp_business_date(cs.opened_at) <= ?`);
 
     params.push(dateTo);
   }
@@ -1467,15 +1386,17 @@ export function listCashShifts(input?: CashShiftHistoryFilterInput) {
         MAX(
           0,
           CAST(
-            (
-              julianday(
-                COALESCE(
-                  cs.closed_at,
-                  CURRENT_TIMESTAMP
-                )
-              ) -
-              julianday(cs.opened_at)
-            ) * 1440
+            ROUND(
+              (
+                julianday(
+                  COALESCE(
+                    cs.closed_at,
+                    CURRENT_TIMESTAMP
+                  )
+                ) -
+                julianday(cs.opened_at)
+              ) * 86400000
+            ) / 60000
             AS INTEGER
           )
         ) AS duration_minutes,
@@ -3397,13 +3318,13 @@ export function listCashShiftVariances(input?: CashShiftVarianceFilterInput) {
   }
 
   if (dateFrom) {
-    where.push(`date(cs.opened_at, 'localtime') >= ?`);
+    where.push(`erp_business_date(cs.opened_at) >= ?`);
 
     params.push(dateFrom);
   }
 
   if (dateTo) {
-    where.push(`date(cs.opened_at, 'localtime') <= ?`);
+    where.push(`erp_business_date(cs.opened_at) <= ?`);
 
     params.push(dateTo);
   }

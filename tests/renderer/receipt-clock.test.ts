@@ -485,3 +485,81 @@ describe('sale receipt copy numbering', () => {
     }
   });
 });
+
+describe('unified Cairo receipt execution time', () => {
+  it('uses Cairo summer time and the actual next calendar day', () => {
+    expect(formatReceiptDate('2026-07-31 22:00:00')).toBe(
+      '01/08/2026  01:00 AM',
+    );
+  });
+
+  it('uses Cairo winter time across midnight', () => {
+    expect(formatReceiptDate('2026-12-15 21:59:00')).toBe(
+      '15/12/2026  11:59 PM',
+    );
+
+    expect(formatReceiptDate('2026-12-15 22:00:00')).toBe(
+      '16/12/2026  12:00 AM',
+    );
+  });
+
+  it('does not mix an accounting date with execution time', () => {
+    expect(formatReceiptDate('2026-07-31 22:00:00', '2026-07-31')).toBe(
+      '01/08/2026  01:00 AM',
+    );
+  });
+
+  it('treats SQLite UTC timestamps and ISO UTC timestamps equally', () => {
+    const sqlite = formatReceiptDate('2026-07-31 22:00:00');
+
+    expect(formatReceiptDate('2026-07-31T22:00:00Z')).toBe(sqlite);
+
+    expect(formatReceiptDate('2026-08-01T01:00:00+03:00')).toBe(sqlite);
+  });
+
+  it('handles missing and invalid timestamps safely', () => {
+    expect(formatReceiptDate(undefined)).toBe('—');
+    expect(formatReceiptDate(null)).toBe('—');
+    expect(formatReceiptDate('invalid')).toBe('—');
+    expect(formatReceiptDate('2026-02-30 10:00:00')).toBe('—');
+  });
+
+  it('prints the original actual sale date instead of the accounting date', () => {
+    const data = {
+      sale: {
+        id: 405,
+        created_at: '2026-07-31 22:00:00',
+        business_date: '2026-07-31',
+        grand_total: 100,
+        sub_total: 100,
+        paid: 100,
+        remaining_amount: 0,
+        payment_method: 'cash',
+      },
+      items: [],
+    };
+
+    const original = buildSaleReceiptHtml(data);
+    const reprint = buildSaleReceiptHtml(data);
+
+    expect(original).toContain('01/08/2026  01:00 AM');
+
+    expect(original).not.toContain('31/07/2026  01:00 AM');
+
+    expect(reprint).toContain('01/08/2026  01:00 AM');
+  });
+
+  it('prints the actual exchange date across midnight', () => {
+    const html = buildSaleExchangeReceiptHtml({
+      id: 405,
+      original_sale_id: 100,
+      created_at: '2026-07-31 22:00:00',
+      business_date: '2026-07-31',
+      items: [],
+    });
+
+    expect(html).toContain('01/08/2026  01:00 AM');
+
+    expect(html).not.toContain('31/07/2026  01:00 AM');
+  });
+});

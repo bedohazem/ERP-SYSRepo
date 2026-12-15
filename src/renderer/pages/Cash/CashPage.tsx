@@ -10,6 +10,12 @@ import PaginationBar, {
   SYSTEM_PAGE_SIZE,
 } from '../../components/PaginationBar';
 import { formatMoney } from '../../../shared/money';
+import {
+  getStoreDateKey,
+  getStoreTimeKey,
+  parseStoredUtcTimestamp,
+  isValidBusinessDate,
+} from '../../../shared/business-time';
 
 type CashSummary = {
   total_in: number;
@@ -33,6 +39,8 @@ type CashMovement = {
   display_notes?: string | null;
   created_at: string;
   business_date?: string | null;
+  accounting_date?: string | null;
+  shift_id?: number | null;
   created_by_name?: string;
   reference_id?: number | null;
   reference_type?: string | null;
@@ -167,6 +175,10 @@ export default function CashPage() {
   const [totalAccountBalance, setTotalAccountBalance] = useState(0);
   const [notes, setNotes] = useState('');
 
+  const [dateBasis, setDateBasis] = useState<'created' | 'business'>('created');
+
+  const [shiftFilter, setShiftFilter] = useState('');
+
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [filterTypes, setFilterTypes] = useState<string[]>([]);
@@ -223,6 +235,8 @@ export default function CashPage() {
     setLoading(true);
     const safePage = Math.max(1, Number(page || 1));
     const filters = {
+      date_basis: dateBasis,
+      shift_id: shiftFilter === '' ? undefined : Number(shiftFilter),
       date_from: dateFrom || undefined,
       date_to: dateTo || undefined,
       types: filterTypes.length > 0 ? filterTypes : undefined,
@@ -584,6 +598,8 @@ export default function CashPage() {
   useEffect(() => {
     setMovementsPage(1);
   }, [
+    dateBasis,
+    shiftFilter,
     dateFrom,
     dateTo,
     filterTypes,
@@ -603,6 +619,8 @@ export default function CashPage() {
     };
   }, [
     movementsPage,
+    dateBasis,
+    shiftFilter,
     dateFrom,
     dateTo,
     filterTypes,
@@ -625,6 +643,8 @@ export default function CashPage() {
   }, [
     movementsPage,
     showCorrectedMovements,
+    dateBasis,
+    shiftFilter,
     dateFrom,
     dateTo,
     filterTypes,
@@ -666,22 +686,29 @@ export default function CashPage() {
   }
 
   function formatDate(value?: string) {
-    if (!value) return '—';
+    const timestamp = parseStoredUtcTimestamp(value);
 
-    try {
-      const raw = String(value);
-      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
-
-      return new Date(normalized).toLocaleString('ar-EG', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return value;
+    if (timestamp === null) {
+      return '—';
     }
+
+    const date = getStoreDateKey(timestamp).split('-').reverse().join('/');
+
+    return date + ' ' + getStoreTimeKey(timestamp);
+  }
+
+  function formatAccountingDate(item: CashMovement) {
+    const date = item.accounting_date ?? item.business_date;
+
+    return isValidBusinessDate(date)
+      ? date.split('-').reverse().join('/')
+      : '—';
+  }
+
+  function formatMovementShift(item: CashMovement) {
+    return Number(item.shift_id || 0) > 0
+      ? 'شفت #' + item.shift_id
+      : 'بدون شفت';
   }
 
   function money(value: unknown) {
@@ -689,19 +716,15 @@ export default function CashPage() {
   }
 
   function getLocalDateKey(date: Date) {
-    const year = date.getFullYear();
-
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-
-    const day = String(date.getDate()).padStart(2, '0');
-
-    return `${year}-${month}-${day}`;
+    return getStoreDateKey(date.getTime());
   }
 
   async function getAllCashMovementsForPrint() {
     const batchSize = 200;
 
     const baseFilters = {
+      date_basis: dateBasis,
+      shift_id: shiftFilter === '' ? undefined : Number(shiftFilter),
       date_from: dateFrom || undefined,
       date_to: dateTo || undefined,
       include_corrected: showCorrectedMovements,
@@ -756,6 +779,15 @@ export default function CashPage() {
     }
 
     const filtersText = [
+      dateBasis === 'created'
+        ? 'أساس التاريخ: تاريخ التنفيذ'
+        : 'أساس التاريخ: يوم العمل',
+
+      shiftFilter === ''
+        ? null
+        : Number(shiftFilter) === 0
+          ? 'الشفت: بدون شفت'
+          : 'الشفت: #' + shiftFilter,
       dateFrom ? `من تاريخ: ${dateFrom}` : null,
       dateTo ? `إلى تاريخ: ${dateTo}` : null,
       filterTypes.length > 0
@@ -805,7 +837,7 @@ export default function CashPage() {
             <td>${getPaymentMethodLabel(item.payment_method)}</td>
             <td>${escapeHtml(item.display_notes || item.notes || '—')}</td>
             <td>${escapeHtml(item.created_by_name || '—')}</td>
-            <td>${formatDate(item.created_at)}</td>
+            <td>${formatDate(item.created_at)}<br>${escapeHtml(formatMovementShift(item))}<br>يوم العمل: ${formatAccountingDate(item)}</td>
           </tr>
         `,
       )
@@ -957,7 +989,7 @@ export default function CashPage() {
               <h1>كشف حركة الخزنة</h1>
               <div class="muted">
                 ERP Store<br />
-                تاريخ الطباعة: ${new Date().toLocaleString('ar-EG')}
+                تاريخ الطباعة: ${formatDate(new Date().toISOString())}
               </div>
             </div>
 
@@ -1054,6 +1086,8 @@ export default function CashPage() {
   const hasCashFilters =
     Boolean(dateFrom) ||
     Boolean(dateTo) ||
+    dateBasis !== 'created' ||
+    shiftFilter !== '' ||
     filterTypes.length > 0 ||
     filterDirections.length > 0 ||
     filterPaymentMethods.length > 0 ||
@@ -1184,7 +1218,7 @@ export default function CashPage() {
           />
 
           <SummaryCard
-            title="الرصيد حسب الفلتر"
+            title="صافي الحركات حسب الفلتر"
             value={money(summary?.balance)}
             color="#60a5fa"
             border="rgba(37,99,235,0.20)"
@@ -1252,23 +1286,62 @@ export default function CashPage() {
           overflow: 'visible',
         }}
       >
-        <Field label="من">
+        <Field label="أساس التاريخ">
+          <select
+            value={dateBasis}
+            onChange={(e) =>
+              setDateBasis(
+                e.target.value === 'business' ? 'business' : 'created',
+              )
+            }
+            style={{ ...inputStyle, height: '36px' }}
+          >
+            <option value="created">تاريخ التنفيذ</option>
+            <option value="business">يوم العمل</option>
+          </select>
+        </Field>
+
+        <Field label="الشفت (0 = بدون شفت)">
           <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
+            type="text"
+            inputMode="numeric"
+            placeholder="كل الشفتات"
+            value={shiftFilter}
+            onChange={(e) => {
+              const value = e.target.value.trim();
+
+              if (
+                value === '' ||
+                (/^[0-9]+$/.test(value) && Number.isSafeInteger(Number(value)))
+              ) {
+                setShiftFilter(value);
+              }
+            }}
             style={{ ...inputStyle, height: '36px' }}
           />
         </Field>
 
-        <Field label="إلى">
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            style={{ ...inputStyle, height: '36px' }}
-          />
-        </Field>
+        <div className="cash-register-date-range">
+          <Field label="من تاريخ">
+            <input
+              type="date"
+              aria-label="من تاريخ"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              style={{ ...inputStyle, height: '36px' }}
+            />
+          </Field>
+
+          <Field label="إلى تاريخ">
+            <input
+              type="date"
+              aria-label="إلى تاريخ"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              style={{ ...inputStyle, height: '36px' }}
+            />
+          </Field>
+        </div>
 
         <MultiSelectFilter
           label="النوع"
@@ -1361,6 +1434,8 @@ export default function CashPage() {
               onClick={() => {
                 setDateFrom('');
                 setDateTo('');
+                setDateBasis('created');
+                setShiftFilter('');
                 setFilterTypes([]);
                 setFilterDirections([]);
                 setFilterPaymentMethods([]);
@@ -1570,7 +1645,39 @@ export default function CashPage() {
                       data-label="التاريخ"
                       style={{ ...tdStyle, color: '#94a3b8' }}
                     >
-                      {formatDate(item.created_at)}
+                      <div className="invoice-operation-time financial-operation-time">
+                        <span className="invoice-operation-created-label">
+                          وقت التنفيذ
+                        </span>
+
+                        <span className="invoice-operation-created">
+                          <bdi dir="ltr">
+                            {formatDate(item.created_at).split(' ')[0] || '—'}
+                          </bdi>
+
+                          <bdi dir="ltr">
+                            {formatDate(item.created_at).split(' ')[1] || '—'}
+                          </bdi>
+                        </span>
+
+                        <span
+                          className="invoice-operation-shift"
+                          data-has-shift={Number(item.shift_id || 0) > 0}
+                        >
+                          {Number(item.shift_id || 0) > 0 ? (
+                            <>
+                              شفت <bdi dir="ltr">#{item.shift_id}</bdi>
+                            </>
+                          ) : (
+                            'بدون شفت'
+                          )}
+                        </span>
+
+                        <span className="invoice-operation-business-date">
+                          <span>يوم العمل</span>
+                          <bdi dir="ltr">{formatAccountingDate(item)}</bdi>
+                        </span>
+                      </div>{' '}
                     </td>
                     <td
                       data-column="status"

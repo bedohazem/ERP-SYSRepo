@@ -1,4 +1,9 @@
 import { getDb } from '../db';
+import {
+  appendOperationDateFilters,
+  operationAccountingDateSql,
+  type OperationDateBasis,
+} from '../operation-date-sql';
 import { createCashMovement, resolveCashAccount } from './cash.repo';
 import { calculateActivePromotionsForSale } from './promotions.repo';
 import {
@@ -438,7 +443,7 @@ function getCurrentBusinessDate(db: ReturnType<typeof getDb>) {
   const row = db
     .prepare(
       `
-      SELECT date('now', 'localtime') AS business_date
+      SELECT erp_business_date(CURRENT_TIMESTAMP) AS business_date
       `,
     )
     .get() as {
@@ -2290,6 +2295,8 @@ export function listSales(input?: {
   salesperson_id?: number | null;
   date_from?: string;
   date_to?: string;
+  date_basis?: OperationDateBasis;
+  shift_id?: number | null;
 
   limit?: number;
   offset?: number;
@@ -2407,27 +2414,7 @@ export function listSales(input?: {
     params.push(paymentAccount);
   }
 
-  if (input?.date_from) {
-    where.push(`
-      COALESCE(
-        NULLIF(s.business_date, ''),
-        date(s.created_at, 'localtime')
-      ) >= ?
-    `);
-
-    params.push(input.date_from);
-  }
-
-  if (input?.date_to) {
-    where.push(`
-      COALESCE(
-        NULLIF(s.business_date, ''),
-        date(s.created_at, 'localtime')
-      ) <= ?
-    `);
-
-    params.push(input.date_to);
-  }
+  appendOperationDateFilters(where, params, 's', input);
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
@@ -2440,6 +2427,7 @@ export function listSales(input?: {
         s.user_id,
         s.salesperson_id,
         s.business_date,
+        ${operationAccountingDateSql('s')} AS accounting_date,
         s.shift_id,
         s.sub_total,
 
@@ -6041,6 +6029,8 @@ export function listSaleReturns(input?: {
   payment_method?: string | null;
   date_from?: string;
   date_to?: string;
+  date_basis?: OperationDateBasis;
+  shift_id?: number | null;
   limit?: number;
   offset?: number;
   actor_id?: number | null;
@@ -6056,7 +6046,19 @@ export function listSaleReturns(input?: {
   const where: string[] = [];
   const params: any[] = [];
 
-  if (search) {
+  const invoiceNumberMatch = search.match(/^#\s*(\d+)$/);
+
+  const returnCodeMatch = search.match(/^RET-\s*(\d+)$/i);
+
+  if (invoiceNumberMatch) {
+    where.push('sr.original_sale_id = ?');
+
+    params.push(Number(invoiceNumberMatch[1]));
+  } else if (returnCodeMatch) {
+    where.push('sr.id = ?');
+
+    params.push(Number(returnCodeMatch[1]));
+  } else if (search) {
     where.push(`
       (
         CAST(sr.id AS TEXT) LIKE ?
@@ -6083,59 +6085,7 @@ export function listSaleReturns(input?: {
     params.push(paymentAccount);
   }
 
-  if (input?.date_from) {
-    where.push(`
-      COALESCE(
-        (
-          SELECT
-            date(
-              cs.opened_at,
-              'localtime'
-            )
-
-          FROM cash_shifts cs
-
-          WHERE cs.id = sr.shift_id
-
-          LIMIT 1
-        ),
-
-        date(
-          sr.created_at,
-          'localtime'
-        )
-      ) >= ?
-    `);
-
-    params.push(input.date_from);
-  }
-
-  if (input?.date_to) {
-    where.push(`
-      COALESCE(
-        (
-          SELECT
-            date(
-              cs.opened_at,
-              'localtime'
-            )
-
-          FROM cash_shifts cs
-
-          WHERE cs.id = sr.shift_id
-
-          LIMIT 1
-        ),
-
-        date(
-          sr.created_at,
-          'localtime'
-        )
-      ) <= ?
-    `);
-
-    params.push(input.date_to);
-  }
+  appendOperationDateFilters(where, params, 'sr', input);
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
@@ -6148,6 +6098,7 @@ export function listSaleReturns(input?: {
         sr.customer_id,
         sr.user_id,
         sr.shift_id,
+        ${operationAccountingDateSql('sr')} AS accounting_date,
         sr.sub_total,
         sr.list_sub_total,
         sr.product_discount_value,

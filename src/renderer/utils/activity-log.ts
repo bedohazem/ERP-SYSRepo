@@ -1,3 +1,4 @@
+import { formatStoreExecutionTime } from './store-time-display';
 import { getPaymentMethodLabel } from './payment-method';
 import { formatMoney } from '../../shared/money';
 import { PERMISSION_DEFINITIONS } from '../../shared/permissions';
@@ -1050,7 +1051,7 @@ function formatDetailValue(
     const date = new Date(value);
 
     if (Number.isFinite(date.getTime())) {
-      return date.toLocaleString('ar-EG');
+      return formatStoreExecutionTime(date.toISOString());
     }
   }
 

@@ -102,10 +102,7 @@ export function getSmartReorderSuggestions(input?: SmartReorderInput) {
           si.quantity
             AS quantity_delta,
 
-          date(
-            s.created_at,
-            'localtime'
-          ) AS activity_date
+          erp_business_date(s.created_at) AS activity_date
 
         FROM sale_items si
 
@@ -131,10 +128,7 @@ export function getSmartReorderSuggestions(input?: SmartReorderInput) {
           -sri.quantity
             AS quantity_delta,
 
-          date(
-            sr.created_at,
-            'localtime'
-          ) AS activity_date
+          erp_business_date(sr.created_at) AS activity_date
 
         FROM sale_return_items sri
 
@@ -162,10 +156,7 @@ export function getSmartReorderSuggestions(input?: SmartReorderInput) {
           -sei.quantity
             AS quantity_delta,
 
-          date(
-            se.created_at,
-            'localtime'
-          ) AS activity_date
+          erp_business_date(se.created_at) AS activity_date
 
         FROM sale_exchange_items sei
 
@@ -193,10 +184,7 @@ export function getSmartReorderSuggestions(input?: SmartReorderInput) {
           sei.quantity
             AS quantity_delta,
 
-          date(
-            se.created_at,
-            'localtime'
-          ) AS activity_date
+          erp_business_date(se.created_at) AS activity_date
 
         FROM sale_exchange_items sei
 
@@ -229,11 +217,7 @@ export function getSmartReorderSuggestions(input?: SmartReorderInput) {
 
         WHERE
           activity_date >=
-            date(
-              'now',
-              'localtime',
-              '-29 days'
-            )
+            date(erp_business_date(CURRENT_TIMESTAMP), '-29 days')
 
         GROUP BY variant_id
       )

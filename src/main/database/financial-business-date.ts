@@ -6,17 +6,13 @@ import {
   assertSystemClockStable,
   getLocalBusinessDate,
 } from './system-clock-guard';
+import {
+  getCalendarDayDifference,
+  getShiftContinuityDate,
+} from '../../shared/business-time';
 
 function getBusinessDateGapDays(previousDate: string, currentDate: string) {
-  const previousMs = Date.parse(`${previousDate}T00:00:00Z`);
-
-  const currentMs = Date.parse(`${currentDate}T00:00:00Z`);
-
-  if (!Number.isFinite(previousMs) || !Number.isFinite(currentMs)) {
-    throw new Error('تعذر التحقق من تاريخ العملية المالية');
-  }
-
-  return Math.round((currentMs - previousMs) / 86_400_000);
+  return getCalendarDayDifference(previousDate, currentDate);
 }
 
 export function resolveFinancialBusinessDate(
@@ -51,6 +47,7 @@ export function resolveFinancialBusinessDate(
       `
       SELECT
         id,
+        closed_at,
 
         COALESCE(
           NULLIF(
@@ -58,10 +55,7 @@ export function resolveFinancialBusinessDate(
             ''
           ),
 
-          date(
-            opened_at,
-            'localtime'
-          )
+          erp_business_date(opened_at)
         ) AS business_date
 
       FROM cash_shifts
@@ -74,6 +68,8 @@ export function resolveFinancialBusinessDate(
     .get() as
     | {
         id: number;
+
+        closed_at: string | null;
 
         business_date: string;
       }
@@ -101,9 +97,12 @@ export function resolveFinancialBusinessDate(
     return currentBusinessDate;
   }
 
-  const previousBusinessDate = String(previousShift.business_date || '');
+  const previousBusinessDate = getShiftContinuityDate(
+    previousShift.business_date,
+    previousShift.closed_at,
+  );
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(previousBusinessDate)) {
+  if (!previousBusinessDate) {
     throw new Error('تعذر التحقق من تاريخ آخر شفت مسجل في النظام');
   }
 

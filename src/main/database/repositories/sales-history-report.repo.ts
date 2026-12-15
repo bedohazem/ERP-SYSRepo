@@ -14,10 +14,10 @@ export type SalesHistoryFilter = {
 
 function shiftDate(shift: string, timestamp: string, stored?: string) {
   return `COALESCE(
-    (SELECT COALESCE(NULLIF(cs.business_date, ''), date(cs.opened_at, 'localtime'))
+    (SELECT COALESCE(NULLIF(cs.business_date, ''), erp_business_date(cs.opened_at))
       FROM cash_shifts cs WHERE cs.id = ${shift} LIMIT 1),
     ${stored ? `NULLIF(${stored}, ''),` : ''}
-    date(${timestamp}, 'localtime')
+    erp_business_date(${timestamp})
   )`;
 }
 

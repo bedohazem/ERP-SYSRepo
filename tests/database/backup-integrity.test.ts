@@ -221,6 +221,140 @@ describe('database backup integrity', () => {
     30000,
   );
 
+  it('preserves saved accounting and execution dates during full restore', async () => {
+    const backupPath = tempPath('business-time-restore-' + Date.now() + '.db');
+
+    let safetyPath: string | null = null;
+
+    try {
+      const shift = openCashShift({
+        opening_counted_amount: 0,
+        opened_by: 1,
+      });
+
+      const database = getDb();
+
+      database
+        .prepare(
+          `
+        UPDATE cash_shifts
+        SET
+          opened_at = '2026-07-31 19:00:00',
+          business_date = '2026-07-31'
+        WHERE id = ?
+      `,
+        )
+        .run(shift.id);
+
+      const inserted = database
+        .prepare(
+          `
+        INSERT INTO expenses (
+          title,
+          amount,
+          payment_method,
+          created_by,
+          shift_id,
+          business_date,
+          created_at
+        )
+        VALUES (
+          'Backup Time Test',
+          150,
+          'owner_cash',
+          1,
+          ?,
+          '2026-07-31',
+          '2026-07-31 22:00:00'
+        )
+      `,
+        )
+        .run(shift.id);
+
+      const expenseId = Number(inserted.lastInsertRowid);
+
+      await createVerifiedDatabaseBackup(backupPath);
+
+      database
+        .prepare(
+          `
+        UPDATE expenses
+        SET
+          business_date = '2026-08-01',
+          created_at = '2026-08-02 10:00:00'
+        WHERE id = ?
+      `,
+        )
+        .run(expenseId);
+
+      const restored = await restoreVerifiedDatabase(backupPath);
+
+      safetyPath = restored.safetyBackupPath ?? null;
+
+      const restoredDb = getDb();
+
+      const restoredExpense = restoredDb
+        .prepare(
+          `
+        SELECT
+          amount,
+          shift_id,
+          business_date,
+          created_at,
+          erp_business_date(created_at)
+            AS execution_date
+        FROM expenses
+        WHERE id = ?
+      `,
+        )
+        .get(expenseId);
+
+      expect(restoredExpense).toMatchObject({
+        amount: 150,
+        shift_id: shift.id,
+        business_date: '2026-07-31',
+        created_at: '2026-07-31 22:00:00',
+        execution_date: '2026-08-01',
+      });
+
+      const restoredShift = restoredDb
+        .prepare(
+          `
+        SELECT business_date, opened_at
+        FROM cash_shifts
+        WHERE id = ?
+      `,
+        )
+        .get(shift.id);
+
+      expect(restoredShift).toMatchObject({
+        business_date: '2026-07-31',
+        opened_at: '2026-07-31 19:00:00',
+      });
+
+      expect(
+        restoredDb
+          .prepare(
+            `
+          SELECT
+            erp_business_date(
+              '2026-07-31 22:00:00'
+            ) AS day
+        `,
+          )
+          .get(),
+      ).toEqual({
+        day: '2026-08-01',
+      });
+    } finally {
+      fs.rmSync(backupPath, { force: true });
+
+      if (safetyPath) {
+        fs.rmSync(safetyPath, { force: true });
+      }
+    }
+  }, 30_000);
+
   it('creates a verified ERP backup', async () => {
     const backupPath = tempPath(`verified-${Date.now()}.db`);
 

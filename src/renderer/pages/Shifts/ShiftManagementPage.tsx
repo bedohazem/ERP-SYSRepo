@@ -1,3 +1,4 @@
+import { formatStoreExecutionTime } from '../../utils/store-time-display';
 import { useEffect, useState } from 'react';
 
 import {
@@ -1265,25 +1266,7 @@ function money(value: unknown) {
 }
 
 function formatDate(value?: string | null) {
-  if (!value) {
-    return '—';
-  }
-
-  try {
-    const raw = String(value);
-
-    const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
-
-    return new Date(normalized).toLocaleString('ar-EG', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return String(value);
-  }
+  return formatStoreExecutionTime(value);
 }
 
 function SummaryCard({

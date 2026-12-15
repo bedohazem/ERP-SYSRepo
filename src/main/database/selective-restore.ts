@@ -1866,10 +1866,7 @@ function restoreAccountOpeningBalances(
 
         ?,
 
-        date(
-          'now',
-          'localtime'
-        )
+        erp_business_date(CURRENT_TIMESTAMP)
       )
       `,
     ).run(

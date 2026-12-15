@@ -13,7 +13,10 @@ import {
   getPaymentMethodLabel,
   ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS,
 } from '../../utils/payment-method';
-import { printSaleReceiptHtml } from '../../utils/receiptPrint';
+import {
+  formatReceiptDate,
+  printSaleReceiptHtml,
+} from '../../utils/receiptPrint';
 import { showReceiptPrintHistory } from '../../utils/receipt-print-history-dialog';
 import { useReceiptPrintCounts } from '../../utils/receipt-print-counts';
 import { roundMoney } from '../../../shared/money';
@@ -586,41 +589,6 @@ function getPaymentStatusLabel(status?: string | null) {
   if (status === 'partial') return 'مدفوعة جزئيًا';
   if (status === 'unpaid') return 'غير مدفوعة';
   return status || '—';
-}
-
-function formatReceiptDate(
-  value?: string | null,
-  businessDate?: string | null,
-): string {
-  if (!value) return '—';
-
-  try {
-    const raw = String(value);
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
-
-    const date = new Date(normalized);
-
-    let datePart = date.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-
-    if (businessDate && /^\d{4}-\d{2}-\d{2}$/.test(String(businessDate))) {
-      const [year, month, day] = String(businessDate).split('-');
-      datePart = `${day}/${month}/${year}`;
-    }
-
-    const timePart = date.toLocaleTimeString('en-GB', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-
-    return `${datePart}  ${timePart}`;
-  } catch {
-    return value;
-  }
 }
 
 function getEditablePaymentMethod(value?: string | null) {
@@ -5798,10 +5766,7 @@ export default function SalesPage() {
                     : `تم حفظ الفاتورة #${receiptData.sale.id}`}
                 </h3>
                 <span style={{ color: '#94a3b8', fontSize: '13px' }}>
-                  {formatReceiptDate(
-                    receiptData.sale.created_at,
-                    receiptData.sale.business_date,
-                  )}
+                  {formatReceiptDate(receiptData.sale.created_at)}
                 </span>
               </div>
 

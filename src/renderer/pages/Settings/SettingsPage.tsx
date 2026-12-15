@@ -1,3 +1,4 @@
+import { formatStoreExecutionTime } from '../../utils/store-time-display';
 import { useEffect, useState } from 'react';
 import ReceiptPrintPreview from '../../components/ReceiptPrintPreview';
 import { updateReceiptPrintField } from '../../utils/receipt-print-preview';
@@ -1733,7 +1734,7 @@ export default function SettingsPage() {
                             {' • '}
                             {(file.size / 1024 / 1024).toFixed(2)}
                             {' MB • '}
-                            {new Date(file.createdAt).toLocaleString('ar-EG')}
+                            {formatStoreExecutionTime(file.createdAt)}
                           </span>
                           <span
                             dir="ltr"
@@ -1957,9 +1958,9 @@ export default function SettingsPage() {
                     >
                       الإصدار: {selectiveRestorePreview.manifest.app_version}
                       {' • '}
-                      {new Date(
+                      {formatStoreExecutionTime(
                         selectiveRestorePreview.manifest.created_at,
-                      ).toLocaleString('ar-EG')}
+                      )}
                     </div>
                   </div>
 

@@ -8,6 +8,7 @@ import {
 } from '../auth-session';
 import {
   optionalEnumValue,
+  optionalDateOnly,
   optionalNonNegativeInteger,
   optionalPositiveInteger,
   optionalTrimmedString,
@@ -170,6 +171,11 @@ function normalizeInventoryMovementsInput(input: unknown) {
   const payload = requireObjectInput(input ?? {}, 'فلتر حركات المخزون');
 
   return {
+    date_from:
+      optionalDateOnly(payload.date_from, 'تاريخ البداية') ?? undefined,
+
+    date_to: optionalDateOnly(payload.date_to, 'تاريخ النهاية') ?? undefined,
+
     variant_id:
       optionalPositiveInteger(payload.variant_id, 'رقم الصنف') ?? undefined,
 

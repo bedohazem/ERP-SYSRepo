@@ -26,6 +26,12 @@ import {
   getPromotionTypeLabel,
 } from '../../utils/promotion-display';
 import { formatMoney, roundMoney } from '../../../shared/money';
+import {
+  getStoreDateKey,
+  getStoreTimeKey,
+  parseStoredUtcTimestamp,
+  isValidBusinessDate,
+} from '../../../shared/business-time';
 import { canUseRecordAction } from '../../utils/action-visibility';
 import { useOpenShiftId } from '../../utils/use-open-shift-id';
 import SaleAuditChanges from '../../components/SaleAuditChanges';
@@ -58,6 +64,7 @@ type SaleRow = {
   loyalty_points_earned: number;
   loyalty_points_redeemed: number;
   created_at: string;
+  accounting_date: string | null;
   items_count: number;
   total_quantity: number;
   returned_quantity: number;
@@ -172,7 +179,7 @@ type ExchangeRow = {
 
   business_date?: string | null;
 
-  accounting_date: string;
+  accounting_date: string | null;
 
   created_at: string;
 
@@ -222,6 +229,7 @@ type ReturnRow = {
   reason?: string | null;
   loyalty_points_reversed: number;
   created_at: string;
+  accounting_date: string | null;
   items_count: number;
   total_quantity: number;
   cancelled_at?: string | null;
@@ -635,6 +643,10 @@ export default function InvoicesPage() {
 
   const [exchangePaymentMethodFilter, setExchangePaymentMethodFilter] =
     useState('all');
+  const [dateBasis, setDateBasis] = useState<'created' | 'business'>('created');
+
+  const [shiftFilter, setShiftFilter] = useState('');
+
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [loading, setLoading] = useState(false);
@@ -735,6 +747,8 @@ export default function InvoicesPage() {
         payment_filter: paymentFilter,
         payment_method:
           paymentMethodFilter === 'all' ? undefined : paymentMethodFilter,
+        date_basis: dateBasis,
+        shift_id: shiftFilter === '' ? undefined : Number(shiftFilter),
         date_from: dateFrom || undefined,
 
         date_to: dateTo || undefined,
@@ -824,6 +838,8 @@ export default function InvoicesPage() {
           returnPaymentMethodFilter === 'all'
             ? undefined
             : returnPaymentMethodFilter,
+        date_basis: dateBasis,
+        shift_id: shiftFilter === '' ? undefined : Number(shiftFilter),
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         limit: INVOICE_PAGE_SIZE,
@@ -854,6 +870,8 @@ export default function InvoicesPage() {
           exchangePaymentMethodFilter === 'all'
             ? undefined
             : exchangePaymentMethodFilter,
+        date_basis: dateBasis,
+        shift_id: shiftFilter === '' ? undefined : Number(shiftFilter),
         date_from: dateFrom || undefined,
 
         date_to: dateTo || undefined,
@@ -893,6 +911,8 @@ export default function InvoicesPage() {
     return () => clearTimeout(handle);
   }, [
     search,
+    dateBasis,
+    shiftFilter,
     dateFrom,
     dateTo,
     paymentFilter,
@@ -1686,6 +1706,8 @@ export default function InvoicesPage() {
     Boolean(search.trim()) ||
     Boolean(dateFrom) ||
     Boolean(dateTo) ||
+    dateBasis !== 'created' ||
+    shiftFilter !== '' ||
     (activeTab === 'sales' &&
       (paymentFilter !== 'all' || paymentMethodFilter !== 'all')) ||
     (activeTab === 'returns' && returnPaymentMethodFilter !== 'all') ||
@@ -1697,6 +1719,8 @@ export default function InvoicesPage() {
     setSearch('');
     setDateFrom('');
     setDateTo('');
+    setDateBasis('created');
+    setShiftFilter('');
 
     if (activeTab === 'sales') {
       setPaymentFilter('all');
@@ -1809,7 +1833,7 @@ export default function InvoicesPage() {
         </div>
 
         <div
-          className="invoice-register-filters"
+          className="invoice-register-filters register-filter-layout"
           style={{
             display: 'grid',
             gridTemplateColumns:
@@ -1822,134 +1846,216 @@ export default function InvoicesPage() {
             direction: 'rtl',
           }}
         >
-          <input
-            placeholder={
-              activeTab === 'exchanges'
-                ? 'بحث برقم الاستبدال / الفاتورة / العميل / الكاشير'
-                : activeTab === 'returns'
-                  ? 'بحث برقم المرتجع / الفاتورة / العميل / الكاشير'
-                  : 'بحث برقم الفاتورة مثل #405 / العميل / الهاتف / الكاشير / البائع'
-            }
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={inputStyle}
-          />
+          <label className="invoice-register-field invoice-register-search-field">
+            <span>
+              {activeTab === 'returns'
+                ? 'بحث بالمرتجع أو الفاتورة الأصلية'
+                : activeTab === 'exchanges'
+                  ? 'بحث بالاستبدال أو الفاتورة الأصلية'
+                  : 'بحث بالفاتورة أو العميل'}
+            </span>
+
+            <input
+              placeholder={
+                activeTab === 'returns'
+                  ? '#405 / RET-00025'
+                  : activeTab === 'exchanges'
+                    ? '#405 / EXC-00012'
+                    : '#405 أو اسم العميل'
+              }
+              aria-label="البحث في السجل"
+              title="ابحث برقم العملية أو الفاتورة أو العميل أو الهاتف أو المستخدم"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={inputStyle}
+            />
+          </label>
 
           {activeTab === 'sales' && (
-            <select
-              value={paymentFilter}
-              onChange={(e) =>
-                setPaymentFilter(e.target.value as 'all' | 'paid' | 'unpaid')
-              }
-              style={inputStyle}
-            >
-              <option value="all">كل الفواتير</option>
+            <label className="register-filter-field">
+              <span>حالة الفاتورة</span>
+              <select
+                value={paymentFilter}
+                onChange={(e) =>
+                  setPaymentFilter(e.target.value as 'all' | 'paid' | 'unpaid')
+                }
+                style={inputStyle}
+              >
+                <option value="all">كل الفواتير</option>
 
-              <option value="paid">مدفوعة</option>
+                <option value="paid">مدفوعة</option>
 
-              <option value="unpaid">غير مدفوعة</option>
-            </select>
+                <option value="unpaid">غير مدفوعة</option>
+              </select>
+            </label>
           )}
 
           {activeTab === 'sales' && (
-            <select
-              value={paymentMethodFilter}
-              onChange={(e) => {
-                setPaymentMethodFilter(e.target.value);
+            <label className="register-filter-field">
+              <span>وسيلة الدفع</span>
+              <select
+                value={paymentMethodFilter}
+                onChange={(e) => {
+                  setPaymentMethodFilter(e.target.value);
 
-                setSalesPage(1);
-              }}
-              style={inputStyle}
-            >
-              <option value="all">كل وسائل الدفع</option>
+                  setSalesPage(1);
+                }}
+                style={inputStyle}
+              >
+                <option value="all">كل وسائل الدفع</option>
 
-              {(isAdmin
-                ? ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS
-                : CUSTOMER_PAYMENT_METHOD_OPTIONS
-              ).map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-              <option value="split">دفع متعدد</option>
-            </select>
+                {(isAdmin
+                  ? ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS
+                  : CUSTOMER_PAYMENT_METHOD_OPTIONS
+                ).map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+                <option value="split">دفع متعدد</option>
+              </select>
+            </label>
           )}
 
           {activeTab === 'exchanges' && (
+            <label className="register-filter-field">
+              <span>حالة الاستبدال</span>
+              <select
+                value={exchangeStatusFilter}
+                onChange={(e) =>
+                  setExchangeStatusFilter(
+                    e.target.value as 'all' | 'active' | 'cancelled',
+                  )
+                }
+                style={inputStyle}
+              >
+                <option value="all">كل الاستبدالات</option>
+
+                <option value="active">الفعالة</option>
+
+                <option value="cancelled">الملغاة</option>
+              </select>
+            </label>
+          )}
+
+          {activeTab === 'returns' && (
+            <label className="register-filter-field">
+              <span>حساب رد المرتجع</span>
+              <select
+                value={returnPaymentMethodFilter}
+                onChange={(e) => {
+                  setReturnPaymentMethodFilter(e.target.value);
+                  setReturnsPage(1);
+                }}
+                style={inputStyle}
+              >
+                <option value="all">كل حسابات رد المرتجع</option>
+
+                {(isAdmin
+                  ? ADMIN_CASH_ACCOUNT_OPTIONS
+                  : CASH_ACCOUNT_OPTIONS
+                ).map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {activeTab === 'exchanges' && (
+            <label className="register-filter-field">
+              <span>حساب التسوية</span>
+              <select
+                value={exchangePaymentMethodFilter}
+                onChange={(e) => {
+                  setExchangePaymentMethodFilter(e.target.value);
+                  setExchangesPage(1);
+                }}
+                style={inputStyle}
+              >
+                <option value="all">كل حسابات التسوية</option>
+
+                {(isAdmin
+                  ? ADMIN_CASH_ACCOUNT_OPTIONS
+                  : CASH_ACCOUNT_OPTIONS
+                ).map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <label className="register-filter-field">
+            <span>أساس التاريخ</span>
             <select
-              value={exchangeStatusFilter}
+              aria-label="أساس التاريخ"
+              title="أساس فلترة التاريخ"
+              value={dateBasis}
               onChange={(e) =>
-                setExchangeStatusFilter(
-                  e.target.value as 'all' | 'active' | 'cancelled',
+                setDateBasis(
+                  e.target.value === 'business' ? 'business' : 'created',
                 )
               }
               style={inputStyle}
             >
-              <option value="all">كل الاستبدالات</option>
-
-              <option value="active">الفعالة</option>
-
-              <option value="cancelled">الملغاة</option>
+              <option value="created">تاريخ التنفيذ</option>
+              <option value="business">يوم العمل</option>
             </select>
-          )}
+          </label>
 
-          {activeTab === 'returns' && (
-            <select
-              value={returnPaymentMethodFilter}
+          <label className="invoice-register-field invoice-register-shift-field">
+            <span>الشفت (0 = بدون شفت)</span>
+
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label="رقم الشفت"
+              placeholder="كل الشفتات"
+              title="اتركه فارغا لكل الشفتات، أو اكتب 0 للعمليات بدون شفت"
+              value={shiftFilter}
               onChange={(e) => {
-                setReturnPaymentMethodFilter(e.target.value);
-                setReturnsPage(1);
+                const value = e.target.value.trim();
+
+                if (
+                  value === '' ||
+                  (/^[0-9]+$/.test(value) &&
+                    Number.isSafeInteger(Number(value)))
+                ) {
+                  setShiftFilter(value);
+                }
               }}
               style={inputStyle}
-            >
-              <option value="all">كل حسابات رد المرتجع</option>
+            />
+          </label>
 
-              {(isAdmin
-                ? ADMIN_CASH_ACCOUNT_OPTIONS
-                : CASH_ACCOUNT_OPTIONS
-              ).map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          )}
+          <div className="register-date-range">
+            <label className="register-filter-field">
+              <span>من تاريخ</span>
 
-          {activeTab === 'exchanges' && (
-            <select
-              value={exchangePaymentMethodFilter}
-              onChange={(e) => {
-                setExchangePaymentMethodFilter(e.target.value);
-                setExchangesPage(1);
-              }}
-              style={inputStyle}
-            >
-              <option value="all">كل حسابات التسوية</option>
+              <input
+                type="date"
+                aria-label="من تاريخ"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                style={inputStyle}
+              />
+            </label>
 
-              {(isAdmin
-                ? ADMIN_CASH_ACCOUNT_OPTIONS
-                : CASH_ACCOUNT_OPTIONS
-              ).map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          )}
+            <label className="register-filter-field">
+              <span>إلى تاريخ</span>
 
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            style={inputStyle}
-          />
-
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            style={inputStyle}
-          />
+              <input
+                type="date"
+                aria-label="إلى تاريخ"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                style={inputStyle}
+              />
+            </label>
+          </div>
 
           {hasInvoiceFilters && (
             <button
@@ -2106,15 +2212,11 @@ export default function InvoicesPage() {
                         )}
                       </div>
 
-                      <span
-                        style={{
-                          color: sale.shift_id ? '#93c5fd' : '#64748b',
-                          fontSize: '11px',
-                          fontWeight: 800,
-                        }}
-                      >
-                        {sale.shift_id ? `شفت #${sale.shift_id}` : 'بدون شفت'}
-                      </span>
+                      <OperationTimeDetails
+                        createdAt={sale.created_at}
+                        accountingDate={sale.accounting_date}
+                        shiftId={sale.shift_id}
+                      />
                     </div>
                   </td>
                   <td style={tdStyle}>
@@ -2735,6 +2837,12 @@ export default function InvoicesPage() {
                 >
                   <td style={{ ...tdStyle, fontWeight: 900, color: '#fdba74' }}>
                     {ret.code}
+
+                    <OperationTimeDetails
+                      createdAt={ret.created_at}
+                      accountingDate={ret.accounting_date}
+                      shiftId={ret.shift_id}
+                    />
                   </td>
                   <td style={tdStyle}>#{ret.original_sale_id}</td>
                   <td style={tdStyle}>
@@ -3058,17 +3166,11 @@ export default function InvoicesPage() {
                   >
                     {exchange.code}
 
-                    <div
-                      style={{
-                        marginTop: '4px',
-
-                        color: '#94a3b8',
-
-                        fontSize: '11px',
-                      }}
-                    >
-                      {formatDate(exchange.created_at)}
-                    </div>
+                    <OperationTimeDetails
+                      createdAt={exchange.created_at}
+                      accountingDate={exchange.accounting_date}
+                      shiftId={exchange.shift_id}
+                    />
                   </td>
 
                   <td style={tdStyle}>#{exchange.original_sale_id}</td>
@@ -5761,54 +5863,66 @@ function money(value: unknown) {
 }
 
 function formatDate(value?: string) {
-  if (!value) return '—';
+  const timestamp = parseStoredUtcTimestamp(value);
 
-  try {
-    const raw = String(value);
-
-    // SQLite CURRENT_TIMESTAMP بيرجع UTC بالشكل ده:
-    // 2026-04-27 10:30:00
-    // فلازم نعلّمه إنه UTC بإضافة Z
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
-
-    return new Date(normalized).toLocaleString('ar-EG', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return value;
+  if (timestamp === null) {
+    return '—';
   }
+
+  const date = getStoreDateKey(timestamp).split('-').reverse().join('/');
+
+  const time = getStoreTimeKey(timestamp);
+
+  return date + ' ' + time.slice(0, 5);
 }
 
-function formatReceiptDate(value?: string) {
-  if (!value) return '—';
+function OperationTimeDetails({
+  createdAt,
+  accountingDate,
+  shiftId,
+}: {
+  createdAt: string;
+  accountingDate?: string | null;
+  shiftId?: number | null;
+}) {
+  const timestamp = parseStoredUtcTimestamp(createdAt);
 
-  try {
-    const raw = String(value);
+  const actualDate =
+    timestamp === null
+      ? '—'
+      : getStoreDateKey(timestamp).split('-').reverse().join('/');
 
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
+  const actualTime = timestamp === null ? '—' : getStoreTimeKey(timestamp);
 
-    const date = new Date(normalized);
+  const businessDate = isValidBusinessDate(accountingDate)
+    ? accountingDate.split('-').reverse().join('/')
+    : '—';
 
-    const datePart = date.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
+  const hasShift = Number(shiftId || 0) > 0;
 
-    const timePart = date.toLocaleTimeString('en-GB', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
+  return (
+    <div className="invoice-operation-time">
+      <span className="invoice-operation-created-label">وقت التنفيذ</span>
 
-    return `${datePart}  ${timePart}`;
-  } catch {
-    return value;
-  }
+      <span
+        className="invoice-operation-created"
+        title={
+          timestamp === null ? undefined : new Date(timestamp).toISOString()
+        }
+      >
+        <bdi>{actualDate}</bdi>
+        <bdi>{actualTime}</bdi>
+      </span>
+
+      <span className="invoice-operation-shift" data-has-shift={hasShift}>
+        {hasShift ? 'شفت #' + shiftId : 'بدون شفت'}
+      </span>
+
+      <span className="invoice-operation-business-date">
+        يوم العمل: <bdi>{businessDate}</bdi>
+      </span>
+    </div>
+  );
 }
 
 function escapeHtml(value: unknown) {

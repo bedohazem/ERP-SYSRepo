@@ -7188,6 +7188,98 @@ describe('reports repository', () => {
     expect(shiftAfter.sales_summary).toEqual(shiftBefore.sales_summary);
   });
 
+  it('keeps after-midnight sales in the original accounting month', () => {
+    const variant = seedReportProduct({
+      name: 'Accounting Month Boundary Product',
+      barcode: 'ACCOUNTING-MONTH-BOUNDARY',
+      openingQty: 10,
+      buyPrice: 50,
+      sellPrice: 100,
+    });
+
+    const sale = createSale({
+      user_id: 1,
+      customer_id: null,
+      sub_total: 100,
+      discount_value: 0,
+      grand_total: 100,
+      change_amount: 0,
+      payment_method: 'cash',
+      paid: 100,
+      items: [
+        {
+          variant_id: variant.variant_id,
+          product_name: variant.product_name,
+          barcode: variant.barcode,
+          size: variant.size,
+          color: variant.color,
+          quantity: 1,
+          unit_price: 100,
+        },
+      ],
+    });
+
+    const db = getDb();
+
+    const saleShift = db
+      .prepare(
+        `
+      SELECT shift_id
+      FROM sales
+      WHERE id = ?
+    `,
+      )
+      .get(sale.saleId) as { shift_id: number };
+
+    expect(Number(saleShift.shift_id)).toBeGreaterThan(0);
+
+    db.prepare(
+      `
+      UPDATE cash_shifts
+      SET
+        opened_at = '2026-07-31 19:00:00',
+        business_date = '2026-07-31'
+      WHERE id = ?
+    `,
+    ).run(saleShift.shift_id);
+
+    db.prepare(
+      `
+      UPDATE sales
+      SET
+        created_at = '2026-07-31 22:00:00',
+        business_date = '2026-07-31'
+      WHERE id = ?
+    `,
+    ).run(sale.saleId);
+
+    const july = getReportsSummary({
+      date_from: '2026-07-01',
+      date_to: '2026-07-31',
+    });
+
+    const august = getReportsSummary({
+      date_from: '2026-08-01',
+      date_to: '2026-08-31',
+    });
+
+    expect(july.summary.sales_count).toBe(1);
+    expect(july.summary.net_sales).toBe(100);
+
+    expect(august.summary.sales_count).toBe(0);
+    expect(august.summary.net_sales).toBe(0);
+
+    expect(getAdminDashboardTodaySummary('2026-07-31')).toMatchObject({
+      sales_count: 1,
+      net_sales: 100,
+    });
+
+    expect(getAdminDashboardTodaySummary('2026-08-01')).toMatchObject({
+      sales_count: 0,
+      net_sales: 0,
+    });
+  });
+
   it('builds lightweight admin dashboard today summary', () => {
     const variant = seedReportProduct({
       name: 'Dashboard Today Product',

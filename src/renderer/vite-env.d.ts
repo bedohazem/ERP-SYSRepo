@@ -967,11 +967,14 @@ declare global {
         salesperson_id?: number | null;
         date_from?: string;
         date_to?: string;
+        date_basis?: 'created' | 'business';
+        shift_id?: number | null;
         limit?: number;
         offset?: number;
       }) => Promise<{
         rows: Array<{
           id: number;
+          shift_id?: number | null;
           customer_id: number | null;
           user_id: number | null;
           salesperson_id?: number | null;
@@ -993,6 +996,7 @@ declare global {
           loyalty_points_redeemed: number;
           loyalty_discount_value: number;
           created_at: string;
+          accounting_date: string | null;
           customer_name?: string | null;
           customer_phone?: string | null;
           cashier_name?: string | null;
@@ -1053,6 +1057,8 @@ declare global {
         payment_method?: string | null;
         date_from?: string;
         date_to?: string;
+        date_basis?: 'created' | 'business';
+        shift_id?: number | null;
         limit?: number;
         offset?: number;
       }) => Promise<{
@@ -1073,6 +1079,7 @@ declare global {
           reason?: string | null;
           loyalty_points_reversed: number;
           created_at: string;
+          accounting_date: string | null;
           items_count: number;
           total_quantity: number;
           cancelled_at?: string | null;
@@ -1306,6 +1313,8 @@ declare global {
         payment_method?: string | null;
         date_from?: string;
         date_to?: string;
+        date_basis?: 'created' | 'business';
+        shift_id?: number | null;
 
         status?: 'all' | 'active' | 'cancelled';
 
@@ -1346,7 +1355,7 @@ declare global {
 
           business_date?: string | null;
 
-          accounting_date: string;
+          accounting_date: string | null;
 
           created_at: string;
 
@@ -2250,6 +2259,8 @@ declare global {
       getStockMovements: (input?: {
         variant_id?: number;
         search?: string;
+        date_from?: string;
+        date_to?: string;
         limit?: number;
         offset?: number;
       }) => Promise<{
@@ -2855,6 +2866,8 @@ declare global {
         payment_filter?: 'all' | 'paid' | 'unpaid';
         date_from?: string;
         date_to?: string;
+        date_basis?: 'created' | 'business';
+        shift_id?: number | null;
         limit?: number;
         offset?: number;
       }) => Promise<{
@@ -3021,6 +3034,8 @@ declare global {
         search?: string;
         date_from?: string;
         date_to?: string;
+        date_basis?: 'created' | 'business';
+        shift_id?: number | null;
         limit?: number;
         offset?: number;
       }) => Promise<{
@@ -3209,6 +3224,8 @@ declare global {
       getCashSummary: (input?: {
         date_from?: string;
         date_to?: string;
+        date_basis?: 'created' | 'business';
+        shift_id?: number | null;
         type?: string;
         types?: string[];
         direction?: 'all' | 'in' | 'out';
@@ -3229,6 +3246,8 @@ declare global {
       getCashMovements: (input?: {
         date_from?: string;
         date_to?: string;
+        date_basis?: 'created' | 'business';
+        shift_id?: number | null;
         type?: string;
         types?: string[];
         direction?: 'all' | 'in' | 'out';
@@ -3659,6 +3678,8 @@ declare global {
       getExpenses: (input?: {
         date_from?: string;
         date_to?: string;
+        date_basis?: 'created' | 'business';
+        shift_id?: number | null;
         search?: string;
         created_by?: number;
       }) => Promise<any[]>;
@@ -3666,6 +3687,8 @@ declare global {
       getExpensesPage: (input?: {
         date_from?: string;
         date_to?: string;
+        date_basis?: 'created' | 'business';
+        shift_id?: number | null;
         search?: string;
         created_by?: number;
         limit?: number;

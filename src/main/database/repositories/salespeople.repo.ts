@@ -438,10 +438,7 @@ export function getSalespeoplePerformance(monthInput: string) {
                       ''
                     ),
 
-                    date(
-                      cs.opened_at,
-                      'localtime'
-                    )
+                    erp_business_date(cs.opened_at)
                   )
 
                 FROM cash_shifts cs
@@ -458,10 +455,7 @@ export function getSalespeoplePerformance(monthInput: string) {
                 ''
               ),
 
-              date(
-                s.created_at,
-                'localtime'
-              )
+              erp_business_date(s.created_at)
             ) AS business_date,
 
             1 AS sales_count,
@@ -512,10 +506,7 @@ export function getSalespeoplePerformance(monthInput: string) {
                       ''
                     ),
 
-                    date(
-                      cs.opened_at,
-                      'localtime'
-                    )
+                    erp_business_date(cs.opened_at)
                   )
 
                 FROM cash_shifts cs
@@ -527,10 +518,7 @@ export function getSalespeoplePerformance(monthInput: string) {
                 LIMIT 1
               ),
 
-              date(
-                sr.created_at,
-                'localtime'
-              )
+              erp_business_date(sr.created_at)
             ) AS business_date,
 
             0 AS sales_count,
@@ -588,10 +576,7 @@ export function getSalespeoplePerformance(monthInput: string) {
                       ''
                     ),
 
-                    date(
-                      cs.opened_at,
-                      'localtime'
-                    )
+                    erp_business_date(cs.opened_at)
                   )
 
                 FROM cash_shifts cs
@@ -608,10 +593,7 @@ export function getSalespeoplePerformance(monthInput: string) {
                 ''
               ),
 
-              date(
-                se.created_at,
-                'localtime'
-              )
+              erp_business_date(se.created_at)
             ) AS business_date,
 
             0 AS sales_count,

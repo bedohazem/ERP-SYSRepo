@@ -1,4 +1,10 @@
 import { useEffect, useState } from 'react';
+import {
+  getStoreDateKey,
+  getStoreTimeKey,
+  parseStoredUtcTimestamp,
+  isValidBusinessDate,
+} from '../../../shared/business-time';
 import { calculateInventoryCostReversal } from '../../../shared/inventory-reversal-financials';
 import {
   calculatePurchaseReturnLineValue,
@@ -91,6 +97,8 @@ type PurchaseRow = {
   payment_method?: string | null;
   notes?: string | null;
   created_at: string;
+  accounting_date?: string | null;
+  shift_id?: number | null;
   items_count: number;
   status?: 'active' | 'cancelled' | string;
   returned_amount?: number;
@@ -105,6 +113,8 @@ type PurchaseReturnRow = {
   total_amount: number;
   notes?: string | null;
   created_at: string;
+  accounting_date?: string | null;
+  shift_id?: number | null;
   items_count: number;
   cancelled_at?: string | null;
   replacement_return_id?: number | null;
@@ -129,6 +139,10 @@ export default function PurchaseHistoryPage() {
   const [returnPage, setReturnPage] = useState(1);
 
   const [search, setSearch] = useState('');
+  const [dateBasis, setDateBasis] = useState<'created' | 'business'>('created');
+
+  const [shiftFilter, setShiftFilter] = useState('');
+
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'unpaid'>(
@@ -235,6 +249,8 @@ export default function PurchaseHistoryPage() {
         search,
 
         payment_filter: paymentFilter,
+        date_basis: dateBasis,
+        shift_id: shiftFilter === '' ? undefined : Number(shiftFilter),
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         limit: SYSTEM_PAGE_SIZE,
@@ -263,6 +279,8 @@ export default function PurchaseHistoryPage() {
 
       const result = await window.api.listPurchaseReturns({
         search,
+        date_basis: dateBasis,
+        shift_id: shiftFilter === '' ? undefined : Number(shiftFilter),
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         limit: SYSTEM_PAGE_SIZE,
@@ -294,7 +312,15 @@ export default function PurchaseHistoryPage() {
     }, 250);
 
     return () => clearTimeout(handle);
-  }, [search, activeTab, paymentFilter, dateFrom, dateTo]);
+  }, [
+    search,
+    activeTab,
+    paymentFilter,
+    dateBasis,
+    shiftFilter,
+    dateFrom,
+    dateTo,
+  ]);
 
   async function printHistoryPurchaseBarcodes(purchaseId: number) {
     if (printingPurchaseId !== null) return;
@@ -1130,6 +1156,8 @@ export default function PurchaseHistoryPage() {
     Boolean(search.trim()) ||
     Boolean(dateFrom) ||
     Boolean(dateTo) ||
+    dateBasis !== 'created' ||
+    shiftFilter !== '' ||
     (activeTab === 'purchases' && paymentFilter !== 'all');
 
   return (
@@ -1141,7 +1169,7 @@ export default function PurchaseHistoryPage() {
         height: '100%',
         minHeight: 0,
         overflow: 'hidden',
-        gridTemplateRows: 'auto minmax(0, 1fr)',
+        gridTemplateRows: 'auto auto minmax(0, 1fr)',
       }}
     >
       {message && (
@@ -1213,7 +1241,7 @@ export default function PurchaseHistoryPage() {
         </div>
 
         <div
-          className="purchase-history-filters"
+          className="purchase-history-filters register-filter-layout"
           data-tab={activeTab}
           style={{
             display: 'grid',
@@ -1226,95 +1254,112 @@ export default function PurchaseHistoryPage() {
             direction: 'rtl',
           }}
         >
-          <div
-            className="purchase-history-tabs"
-            style={{
-              display: 'flex',
-              gap: '8px',
-              flexWrap: 'nowrap',
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setActiveTab('purchases')}
-              style={
-                activeTab === 'purchases'
-                  ? activeTabButtonStyle
-                  : tabButtonStyle
-              }
-            >
-              فواتير الشراء
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('returns')}
-              style={
-                activeTab === 'returns' ? activeTabButtonStyle : tabButtonStyle
-              }
-            >
-              مرتجعات الشراء
-            </button>
-          </div>
-
           {activeTab === 'purchases' && (
-            <select
-              className="purchase-history-payment-filter"
-              value={paymentFilter}
-              onChange={(e) =>
-                setPaymentFilter(e.target.value as 'all' | 'paid' | 'unpaid')
-              }
-              style={{
-                ...inputStyle,
-                height: '38px',
-              }}
-            >
-              <option value="all">كل الفواتير</option>
+            <label className="register-filter-field">
+              <span>حالة الفاتورة</span>
+              <select
+                className="purchase-history-payment-filter"
+                value={paymentFilter}
+                onChange={(e) =>
+                  setPaymentFilter(e.target.value as 'all' | 'paid' | 'unpaid')
+                }
+                style={{
+                  ...inputStyle,
+                  height: '38px',
+                }}
+              >
+                <option value="all">كل الفواتير</option>
 
-              <option value="paid">مدفوعة</option>
+                <option value="paid">مدفوعة</option>
 
-              <option value="unpaid">غير مدفوعة</option>
-            </select>
+                <option value="unpaid">غير مدفوعة</option>
+              </select>
+            </label>
           )}
 
-          <input
-            className="purchase-history-search"
-            placeholder={
-              activeTab === 'returns'
-                ? 'بحث برقم المرتجع / رقم الفاتورة / اسم المورد / الهاتف'
-                : 'بحث برقم الفاتورة مثل #405 / اسم المورد / الهاتف'
-            }
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{
-              ...inputStyle,
-              height: '38px',
-            }}
-          />
+          <label className="purchase-history-field purchase-history-search">
+            <span>
+              {activeTab === 'returns'
+                ? 'بحث بالمرتجع أو الفاتورة الأصلية'
+                : 'بحث بالفاتورة أو المورد'}
+            </span>
 
-          <input
-            className="purchase-history-date-from"
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            title="من تاريخ"
-            style={{
-              ...inputStyle,
-              height: '38px',
-            }}
-          />
+            <input
+              placeholder={
+                activeTab === 'returns'
+                  ? '#405 / PR-00025'
+                  : '#405 أو اسم المورد'
+              }
+              title="البحث برقم الفاتورة أو المرتجع أو المورد أو الهاتف"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ ...inputStyle, height: '38px' }}
+            />
+          </label>
 
-          <input
-            className="purchase-history-date-to"
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            title="إلى تاريخ"
-            style={{
-              ...inputStyle,
-              height: '38px',
-            }}
-          />
+          <label className="purchase-history-field">
+            <span>أساس التاريخ</span>
+
+            <select
+              value={dateBasis}
+              onChange={(e) =>
+                setDateBasis(
+                  e.target.value === 'business' ? 'business' : 'created',
+                )
+              }
+              style={{ ...inputStyle, height: '38px' }}
+            >
+              <option value="created">تاريخ التنفيذ</option>
+              <option value="business">يوم العمل</option>
+            </select>
+          </label>
+
+          <label className="purchase-history-field">
+            <span>الشفت (0 = بدون شفت)</span>
+
+            <input
+              type="text"
+              inputMode="numeric"
+              placeholder="كل الشفتات"
+              value={shiftFilter}
+              onChange={(e) => {
+                const value = e.target.value.trim();
+
+                if (
+                  value === '' ||
+                  (/^[0-9]+$/.test(value) &&
+                    Number.isSafeInteger(Number(value)))
+                ) {
+                  setShiftFilter(value);
+                }
+              }}
+              style={{ ...inputStyle, height: '38px' }}
+            />
+          </label>
+
+          <div className="register-date-range">
+            <label className="purchase-history-field purchase-history-date-from">
+              <span>من تاريخ</span>
+
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                style={{ ...inputStyle, height: '38px' }}
+              />
+            </label>
+
+            <label className="purchase-history-field purchase-history-date-to">
+              <span>إلى تاريخ</span>
+
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                style={{ ...inputStyle, height: '38px' }}
+              />
+            </label>
+          </div>
 
           {hasPurchaseHistoryFilters && (
             <button
@@ -1325,6 +1370,8 @@ export default function PurchaseHistoryPage() {
                 setPaymentFilter('all');
                 setDateFrom('');
                 setDateTo('');
+                setDateBasis('created');
+                setShiftFilter('');
                 setPurchasePage(1);
                 setReturnPage(1);
               }}
@@ -1334,6 +1381,35 @@ export default function PurchaseHistoryPage() {
             </button>
           )}
         </div>
+      </div>
+
+      <div
+        className="glass-card purchase-history-tabs"
+        style={{
+          display: 'flex',
+          gap: '8px',
+          flexWrap: 'nowrap',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('purchases')}
+          style={
+            activeTab === 'purchases' ? activeTabButtonStyle : tabButtonStyle
+          }
+        >
+          فواتير الشراء
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('returns')}
+          style={
+            activeTab === 'returns' ? activeTabButtonStyle : tabButtonStyle
+          }
+        >
+          مرتجعات الشراء
+        </button>
       </div>
 
       {activeTab === 'purchases' && (
@@ -1416,7 +1492,11 @@ export default function PurchaseHistoryPage() {
                         data-label="التاريخ"
                         style={tdStyle}
                       >
-                        {formatDate(row.created_at)}
+                        <PurchaseOperationTime
+                          createdAt={row.created_at}
+                          accountingDate={row.accounting_date}
+                          shiftId={row.shift_id}
+                        />
                       </td>
                       <td
                         data-column="supplier"
@@ -1790,7 +1870,7 @@ export default function PurchaseHistoryPage() {
                           gap: '3px',
                         }}
                       >
-                        <strong>#{row.id}</strong>
+                        <strong>PR-{String(row.id).padStart(5, '0')}</strong>
 
                         {row.replacement_return_id ? (
                           <span
@@ -1857,7 +1937,11 @@ export default function PurchaseHistoryPage() {
                       {money(row.total_amount)}
                     </td>
                     <td data-column="date" data-label="التاريخ" style={tdStyle}>
-                      {formatDate(row.created_at)}
+                      <PurchaseOperationTime
+                        createdAt={row.created_at}
+                        accountingDate={row.accounting_date}
+                        shiftId={row.shift_id}
+                      />
                     </td>
 
                     <td
@@ -3998,22 +4082,64 @@ function money(value: unknown) {
 }
 
 function formatDate(value?: string) {
-  if (!value) return '—';
+  const timestamp = parseStoredUtcTimestamp(value);
 
-  try {
-    const raw = String(value);
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
-
-    return new Date(normalized).toLocaleString('ar-EG', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return value;
+  if (timestamp === null) {
+    return '—';
   }
+
+  const date = getStoreDateKey(timestamp).split('-').reverse().join('/');
+
+  return date + ' ' + getStoreTimeKey(timestamp).slice(0, 5);
+}
+
+function PurchaseOperationTime({
+  createdAt,
+  accountingDate,
+  shiftId,
+}: {
+  createdAt: string;
+  accountingDate?: string | null;
+  shiftId?: number | null;
+}) {
+  const timestamp = parseStoredUtcTimestamp(createdAt);
+
+  const actualDate =
+    timestamp === null
+      ? '—'
+      : getStoreDateKey(timestamp).split('-').reverse().join('/');
+
+  const actualTime = timestamp === null ? '—' : getStoreTimeKey(timestamp);
+
+  const businessDate = isValidBusinessDate(accountingDate)
+    ? accountingDate.split('-').reverse().join('/')
+    : '—';
+
+  const hasShift = Number(shiftId || 0) > 0;
+
+  return (
+    <div className="invoice-operation-time">
+      <span className="invoice-operation-created-label">وقت التنفيذ</span>
+
+      <span
+        className="invoice-operation-created"
+        title={
+          timestamp === null ? undefined : new Date(timestamp).toISOString()
+        }
+      >
+        <bdi>{actualDate}</bdi>
+        <bdi>{actualTime}</bdi>
+      </span>
+
+      <span className="invoice-operation-shift" data-has-shift={hasShift}>
+        {hasShift ? 'شفت #' + shiftId : 'بدون شفت'}
+      </span>
+
+      <span className="invoice-operation-business-date">
+        يوم العمل: <bdi>{businessDate}</bdi>
+      </span>
+    </div>
+  );
 }
 
 const cardStyle: React.CSSProperties = {

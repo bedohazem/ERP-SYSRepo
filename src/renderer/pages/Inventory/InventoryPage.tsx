@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import RecordExecutionTime from '../../components/RecordExecutionTime';
 import PaginationBar, {
   SYSTEM_PAGE_SIZE,
 } from '../../components/PaginationBar';
@@ -133,6 +134,11 @@ export default function InventoryPage() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [showAllMovements, setShowAllMovements] = useState(false);
   const [movementSearch, setMovementSearch] = useState('');
+
+  const [movementDateRange, setMovementDateRange] = useState({
+    from: '',
+    to: '',
+  });
   const [appliedMovementSearch, setAppliedMovementSearch] = useState('');
   const movementRequestIdRef = useRef(0);
   const movementsTableRef = useRef<HTMLDivElement | null>(null);
@@ -406,6 +412,7 @@ export default function InventoryPage() {
     item: InventoryRow | null,
     page = 1,
     searchText = '',
+    dateRange = movementDateRange,
   ) {
     const requestId = ++movementRequestIdRef.current;
 
@@ -418,6 +425,8 @@ export default function InventoryPage() {
 
       const result = await window.api.getStockMovements({
         variant_id: item?.variant_id,
+        date_from: dateRange.from || undefined,
+        date_to: dateRange.to || undefined,
         search: item ? undefined : searchText.trim() || undefined,
         limit: SYSTEM_PAGE_SIZE,
         offset: (safePage - 1) * SYSTEM_PAGE_SIZE,
@@ -442,7 +451,14 @@ export default function InventoryPage() {
     }
   }
 
+  function updateMovementDateRange(next: { from: string; to: string }) {
+    setMovementDateRange(next);
+
+    void openHistory(historyItem, 1, appliedMovementSearch, next);
+  }
+
   function closeHistory() {
+    setMovementDateRange({ from: '', to: '' });
     movementRequestIdRef.current += 1;
     setHistoryItem(null);
     setShowAllMovements(false);
@@ -467,7 +483,12 @@ export default function InventoryPage() {
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [movementSearch, appliedMovementSearch, showAllMovements]);
+  }, [
+    movementSearch,
+    appliedMovementSearch,
+    showAllMovements,
+    movementDateRange,
+  ]);
 
   async function downloadInventoryExcel() {
     if (exportingExcel) return;
@@ -1312,6 +1333,54 @@ export default function InventoryPage() {
               </div>
             )}
 
+            <div className="inventory-execution-filters">
+              <div className="execution-date-range">
+                <label className="execution-date-field">
+                  <span>من تاريخ التنفيذ</span>
+
+                  <input
+                    type="date"
+                    value={movementDateRange.from}
+                    max={movementDateRange.to || undefined}
+                    onChange={(e) =>
+                      updateMovementDateRange({
+                        ...movementDateRange,
+                        from: e.target.value,
+                      })
+                    }
+                    style={inputStyle}
+                  />
+                </label>
+
+                <label className="execution-date-field">
+                  <span>إلى تاريخ التنفيذ</span>
+
+                  <input
+                    type="date"
+                    value={movementDateRange.to}
+                    min={movementDateRange.from || undefined}
+                    onChange={(e) =>
+                      updateMovementDateRange({
+                        ...movementDateRange,
+                        to: e.target.value,
+                      })
+                    }
+                    style={inputStyle}
+                  />
+                </label>
+              </div>
+
+              {(movementDateRange.from || movementDateRange.to) && (
+                <button
+                  type="button"
+                  onClick={() => updateMovementDateRange({ from: '', to: '' })}
+                  style={secondaryButtonStyle}
+                >
+                  مسح التاريخ
+                </button>
+              )}
+            </div>
+
             <div
               className="inventory-movements-scroll"
               ref={movementsTableRef}
@@ -1399,7 +1468,9 @@ export default function InventoryPage() {
                         </td>
                       )}
 
-                      <td style={tdStyle}>{formatDate(movement.created_at)}</td>
+                      <td style={tdStyle}>
+                        <RecordExecutionTime value={movement.created_at} />
+                      </td>
                       <td style={tdStyle}>{movementTypeName(movement)}</td>
                       <td
                         style={{
@@ -1878,25 +1949,6 @@ function purchasePrice(value: unknown) {
   const text = Number.isFinite(amount) ? String(amount) : '0';
 
   return `${text} ج.م`;
-}
-
-function formatDate(value?: string) {
-  if (!value) return '—';
-
-  try {
-    const raw = String(value);
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
-
-    return new Date(normalized).toLocaleString('ar-EG', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return value;
-  }
 }
 
 const cardStyle: React.CSSProperties = {

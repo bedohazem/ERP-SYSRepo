@@ -113,6 +113,8 @@ const CASH_FILTER_TYPES = [
 
 const CASH_FILTER_DIRECTIONS = ['all', 'in', 'out'] as const;
 
+const CASH_DATE_BASIS_VALUES = ['created', 'business'] as const;
+
 const CASH_FILTER_ACCOUNTS = ['all', ...CASH_ACCOUNT_INPUT_VALUES] as const;
 
 const CASH_SHIFT_STATUSES = ['all', 'open', 'closed'] as const;
@@ -141,6 +143,13 @@ function normalizeCashFilterInput(input: unknown) {
       optionalDateOnly(payload.date_from, 'تاريخ البداية') ?? undefined,
 
     date_to: optionalDateOnly(payload.date_to, 'تاريخ النهاية') ?? undefined,
+
+    date_basis:
+      optionalEnumValue(
+        payload.date_basis,
+        CASH_DATE_BASIS_VALUES,
+        'أساس التاريخ',
+      ) ?? 'business',
 
     type: optionalEnumValue(payload.type, CASH_FILTER_TYPES, 'نوع حركة الخزنة'),
 
@@ -196,7 +205,7 @@ function normalizeCashFilterInput(input: unknown) {
 
     created_by: optionalPositiveInteger(payload.created_by, 'رقم المستخدم'),
 
-    shift_id: optionalPositiveInteger(payload.shift_id, 'رقم الشفت'),
+    shift_id: optionalNonNegativeInteger(payload.shift_id, 'رقم الشفت'),
 
     limit: optionalPositiveInteger(payload.limit, 'عدد النتائج') ?? undefined,
 

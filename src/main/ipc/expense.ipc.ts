@@ -26,6 +26,8 @@ import {
   requireTrimmedString,
 } from './input-validation';
 
+const EXPENSE_DATE_BASIS_VALUES = ['created', 'business'] as const;
+
 const EXPENSE_PAYMENT_METHODS = [
   'cash',
   'card',
@@ -90,6 +92,16 @@ export function registerExpenseIpc(): void {
       date_to:
         optionalDateOnly(payload.date_to, 'تاريخ نهاية المصروفات') ?? undefined,
 
+      date_basis:
+        optionalEnumValue(
+          payload.date_basis,
+          EXPENSE_DATE_BASIS_VALUES,
+          'أساس التاريخ',
+        ) ?? 'business',
+
+      shift_id:
+        optionalNonNegativeInteger(payload.shift_id, 'رقم الشفت') ?? undefined,
+
       search:
         optionalTrimmedString(payload.search, 'بحث المصروفات', 500) ??
         undefined,
@@ -114,6 +126,16 @@ export function registerExpenseIpc(): void {
 
       date_to:
         optionalDateOnly(payload.date_to, 'تاريخ نهاية المصروفات') ?? undefined,
+
+      date_basis:
+        optionalEnumValue(
+          payload.date_basis,
+          EXPENSE_DATE_BASIS_VALUES,
+          'أساس التاريخ',
+        ) ?? 'business',
+
+      shift_id:
+        optionalNonNegativeInteger(payload.shift_id, 'رقم الشفت') ?? undefined,
 
       search:
         optionalTrimmedString(payload.search, 'بحث المصروفات', 500) ??

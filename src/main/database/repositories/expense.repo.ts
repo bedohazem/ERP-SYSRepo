@@ -1,4 +1,5 @@
 import { getDb } from '../db';
+import type { OperationDateFilter } from '../operation-date-sql';
 import { createCashMovement, resolveCashAccount } from './cash.repo';
 import { createCriticalActivityLog } from './activity.repo';
 import {
@@ -242,9 +243,56 @@ export function createExpense(input: CreateExpenseInput) {
   return tx();
 }
 
+const expenseAccountingDateSql =
+  "COALESCE(NULLIF(e.business_date, ''), erp_business_date(e.created_at))";
+
+function appendExpenseTimeFilters(
+  where: string[],
+  params: Array<string | number>,
+  input?: OperationDateFilter,
+) {
+  const basis = input?.date_basis ?? 'business';
+
+  if (basis !== 'created' && basis !== 'business') {
+    throw new Error('Invalid expense date basis');
+  }
+
+  const dateSql =
+    basis === 'created'
+      ? 'erp_business_date(e.created_at)'
+      : expenseAccountingDateSql;
+
+  if (input?.date_from) {
+    where.push(dateSql + ' >= ?');
+    params.push(input.date_from);
+  }
+
+  if (input?.date_to) {
+    where.push(dateSql + ' <= ?');
+    params.push(input.date_to);
+  }
+
+  if (input?.shift_id != null) {
+    const shiftId = input.shift_id;
+
+    if (!Number.isSafeInteger(shiftId) || shiftId < 0) {
+      throw new Error('Invalid expense shift filter');
+    }
+
+    if (shiftId === 0) {
+      where.push('IFNULL(e.shift_id, 0) = 0');
+    } else {
+      where.push('e.shift_id = ?');
+      params.push(shiftId);
+    }
+  }
+}
+
 export function listExpenses(input?: {
   date_from?: string;
   date_to?: string;
+  date_basis?: 'created' | 'business';
+  shift_id?: number | null;
   search?: string;
   created_by?: number | null;
 }) {
@@ -253,41 +301,7 @@ export function listExpenses(input?: {
   const where: string[] = [`e.cancelled_at IS NULL`];
   const params: any[] = [];
 
-  if (input?.date_from) {
-    where.push(`
-      COALESCE(
-        NULLIF(
-          e.business_date,
-          ''
-        ),
-
-        date(
-          e.created_at,
-          'localtime'
-        )
-      ) >= ?
-    `);
-
-    params.push(input.date_from);
-  }
-
-  if (input?.date_to) {
-    where.push(`
-      COALESCE(
-        NULLIF(
-          e.business_date,
-          ''
-        ),
-
-        date(
-          e.created_at,
-          'localtime'
-        )
-      ) <= ?
-    `);
-
-    params.push(input.date_to);
-  }
+  appendExpenseTimeFilters(where, params, input);
 
   if (input?.search?.trim()) {
     const searchText = input.search.trim();
@@ -322,6 +336,7 @@ export function listExpenses(input?: {
       `
       SELECT
         e.*,
+        ${expenseAccountingDateSql} AS accounting_date,
         u.name AS created_by_name
       FROM expenses e
       LEFT JOIN users u ON u.id = e.created_by
@@ -337,6 +352,8 @@ export function listExpenses(input?: {
 export function listExpensesPage(input?: {
   date_from?: string;
   date_to?: string;
+  date_basis?: 'created' | 'business';
+  shift_id?: number | null;
   search?: string;
   created_by?: number | null;
   limit?: number;
@@ -350,41 +367,7 @@ export function listExpensesPage(input?: {
   const where: string[] = [];
   const params: any[] = [];
 
-  if (input?.date_from) {
-    where.push(`
-    COALESCE(
-      NULLIF(
-        e.business_date,
-        ''
-      ),
-
-      date(
-        e.created_at,
-        'localtime'
-      )
-    ) >= ?
-  `);
-
-    params.push(input.date_from);
-  }
-
-  if (input?.date_to) {
-    where.push(`
-    COALESCE(
-      NULLIF(
-        e.business_date,
-        ''
-      ),
-
-      date(
-        e.created_at,
-        'localtime'
-      )
-    ) <= ?
-  `);
-
-    params.push(input.date_to);
-  }
+  appendExpenseTimeFilters(where, params, input);
 
   if (input?.search?.trim()) {
     const searchText = input.search.trim();
@@ -419,6 +402,7 @@ export function listExpensesPage(input?: {
       `
       SELECT
         e.*,
+        ${expenseAccountingDateSql} AS accounting_date,
 
         (
           SELECT COUNT(*)

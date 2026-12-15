@@ -148,7 +148,7 @@ export function createSupplierOpeningBalance(
             'opening_balance',
             ?,
             'opening_balance',
-            date('now', 'localtime')
+            erp_business_date(CURRENT_TIMESTAMP)
           )
         `,
         )
@@ -175,7 +175,7 @@ export function createSupplierOpeningBalance(
             ?,
             ?,
             ?,
-            date('now', 'localtime')
+            erp_business_date(CURRENT_TIMESTAMP)
           )
         `,
         )

@@ -115,7 +115,7 @@ export function buildShiftCloseReceiptHtml(
     Number(data.safe_transfer_amount ?? closingAmount - leftAmount),
   );
 
-  const closedAt = data.closed_at || new Date().toISOString();
+  const closedAt = data.closed_at;
 
   return `
     <!doctype html>

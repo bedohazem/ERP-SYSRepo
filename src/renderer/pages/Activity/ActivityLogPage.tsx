@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import RecordExecutionTime from '../../components/RecordExecutionTime';
+import { formatStoreExecutionTime as formatDate } from '../../utils/store-time-display';
 import PaginationBar, {
   SYSTEM_PAGE_SIZE,
 } from '../../components/PaginationBar';
@@ -331,7 +333,7 @@ export default function ActivityLogPage() {
               <h1>سجل العمليات</h1>
               <div class="muted">
                 ERP Store<br />
-                تاريخ الطباعة: ${escapeHtml(new Date().toLocaleString('ar-EG'))}
+                تاريخ الطباعة: ${escapeHtml(formatDate(new Date().toISOString()))}
               </div>
             </div>
 
@@ -524,7 +526,7 @@ export default function ActivityLogPage() {
         </div>
 
         <div
-          className="activity-filter-grid"
+          className="activity-filter-grid execution-filter-layout"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
@@ -532,23 +534,25 @@ export default function ActivityLogPage() {
             alignItems: 'end',
           }}
         >
-          <Field label="من تاريخ">
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              style={inputStyle}
-            />
-          </Field>
+          <div className="execution-date-range">
+            <Field label="من تاريخ">
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                style={inputStyle}
+              />
+            </Field>
 
-          <Field label="إلى تاريخ">
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              style={inputStyle}
-            />
-          </Field>
+            <Field label="إلى تاريخ">
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                style={inputStyle}
+              />
+            </Field>
+          </div>
 
           <MultiSelectFilter
             label="نوع العملية"
@@ -787,7 +791,7 @@ export default function ActivityLogPage() {
                           color: '#94a3b8',
                         }}
                       >
-                        {formatDate(item.created_at)}
+                        <RecordExecutionTime value={item.created_at} />
                       </td>
                     </tr>
                   );
@@ -862,25 +866,6 @@ function Field({
       {children}
     </label>
   );
-}
-
-function formatDate(value?: string) {
-  if (!value) return '—';
-
-  try {
-    const raw = String(value);
-    const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
-
-    return new Date(normalized).toLocaleString('ar-EG', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return value;
-  }
 }
 
 function getActionBadgeStyle(action: string): React.CSSProperties {

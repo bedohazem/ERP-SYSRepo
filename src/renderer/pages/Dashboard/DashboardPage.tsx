@@ -1,4 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  getStoreDateKey,
+  getStoreTimeKey,
+  parseStoredUtcTimestamp,
+  isValidBusinessDate,
+} from '../../../shared/business-time';
+import { formatCalendarDate } from '../../utils/store-time-display';
 import type { CSSProperties, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getPaymentMethodLabel } from '../../utils/payment-method';
@@ -308,9 +315,7 @@ export default function DashboardPage() {
 
   const [todayKey, setTodayKey] = useState(() => getLocalDateKey(new Date()));
 
-  const [monthStartKey, setMonthStartKey] = useState(() =>
-    getMonthStartKey(new Date()),
-  );
+  const monthStartKey = todayKey.slice(0, 7) + '-01';
 
   async function loadDashboard(silent = false) {
     if (dashboardLoadInFlightRef.current) {
@@ -370,13 +375,7 @@ export default function DashboardPage() {
         setCashFlowAlerts(alerts);
       }
 
-      setLastUpdated(
-        new Date().toLocaleTimeString('ar-EG', {
-          hour: '2-digit',
-
-          minute: '2-digit',
-        }),
-      );
+      setLastUpdated(getStoreTimeKey().slice(0, 5));
     } catch (error) {
       console.error('Failed to load dashboard:', error);
 
@@ -399,15 +398,17 @@ export default function DashboardPage() {
   }
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      const now = new Date();
+    function refreshCalendarDate() {
+      setTodayKey(getStoreDateKey());
+    }
 
-      setTodayKey(getLocalDateKey(now));
-      setMonthStartKey(getMonthStartKey(now));
-    }, 60_000);
+    const timer = window.setInterval(refreshCalendarDate, 15_000);
+
+    window.addEventListener('focus', refreshCalendarDate);
 
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener('focus', refreshCalendarDate);
     };
   }, []);
 
@@ -440,7 +441,21 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!user?.id || isCashier) return;
 
-    void loadDashboard();
+    if (!dashboardLoadInFlightRef.current) {
+      void loadDashboard();
+      return;
+    }
+
+    const retry = window.setInterval(() => {
+      if (dashboardLoadInFlightRef.current) {
+        return;
+      }
+
+      window.clearInterval(retry);
+      void loadDashboard();
+    }, 250);
+
+    return () => window.clearInterval(retry);
   }, [user?.id, isCashier, todayKey]);
 
   useEffect(() => {
@@ -488,7 +503,7 @@ export default function DashboardPage() {
             className="dashboard-hero-title"
             style={{ margin: 0, fontSize: '30px' }}
           >
-            أداء المحل اليوم والشهر الحالي
+            أداء المحل حسب يوم العمل والشهر الحالي
           </h2>
 
           <p
@@ -499,8 +514,8 @@ export default function DashboardPage() {
               lineHeight: 1.8,
             }}
           >
-            ملخص سريع للمبيعات، الأرباح، المرتجعات، أفضل المنتجات، والتنبيهات
-            المهمة.
+            ملخص المبيعات والأرباح والمرتجعات حسب أيام العمل المحاسبية. العمليات
+            التابعة لشفت بدأ في يوم سابق تحتسب ضمن يوم عمله.
           </p>
 
           <div style={{ color: '#64748b', fontSize: '13px', fontWeight: 700 }}>
@@ -549,9 +564,9 @@ export default function DashboardPage() {
         />
         <StatCard
           icon="☀️"
-          title="مبيعات اليوم"
+          title="مبيعات يوم العمل"
           value={money(data.today.summary.net_sales)}
-          subtitle={`${data.today.summary.sales_count} فاتورة`}
+          subtitle={`${data.today.summary.sales_count} فاتورة • ${formatCalendarDate(todayKey)}`}
           tone="blue"
         />
 
@@ -559,7 +574,7 @@ export default function DashboardPage() {
           icon="📅"
           title="مبيعات الشهر"
           value={money(data.month.summary.net_sales)}
-          subtitle={`${data.month.summary.sales_count} فاتورة منذ بداية الشهر`}
+          subtitle={`${data.month.summary.sales_count} فاتورة منذ بداية الشهر المحاسبي`}
           tone="violet"
         />
 
@@ -1446,62 +1461,29 @@ function preciseMoney(value: unknown) {
 }
 
 function formatShiftTime(value?: string | null) {
-  if (!value) {
+  const timestamp = parseStoredUtcTimestamp(value);
+
+  if (timestamp === null) {
     return '—';
   }
 
-  try {
-    const raw = String(value);
-
-    const hasTimezone = /Z$|[+-]\d{2}:\d{2}$/.test(raw);
-
-    const normalized = hasTimezone ? raw : `${raw.replace(' ', 'T')}Z`;
-
-    const date = new Date(normalized);
-
-    if (Number.isNaN(date.getTime())) {
-      return raw;
-    }
-
-    return date.toLocaleTimeString('ar-EG', {
-      hour: '2-digit',
-
-      minute: '2-digit',
-    });
-  } catch {
-    return String(value);
-  }
+  return getStoreTimeKey(timestamp).slice(0, 5);
 }
 
 function formatDateOnly(value?: string) {
-  if (!value) return '—';
-
-  try {
-    const raw = String(value);
-    const normalized = raw.includes('T') ? raw : `${raw}T00:00:00`;
-
-    return new Date(normalized).toLocaleDateString('ar-EG', {
-      month: 'short',
-      day: '2-digit',
-    });
-  } catch {
-    return value;
+  if (!isValidBusinessDate(value)) {
+    return '—';
   }
+
+  return new Intl.DateTimeFormat('ar-EG', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: '2-digit',
+  }).format(new Date(value + 'T00:00:00Z'));
 }
 
 function getLocalDateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
-}
-
-function getMonthStartKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-
-  return `${year}-${month}-01`;
+  return getStoreDateKey(date.getTime());
 }
 
 const toneStyles = {

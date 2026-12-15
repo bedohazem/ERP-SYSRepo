@@ -1,3 +1,4 @@
+import { getExecutionTimeParts } from './store-time-display';
 import { thermalReceiptLayoutCss } from './thermal-receipt-layout';
 import QRCode from 'qrcode';
 import {
@@ -79,38 +80,14 @@ export function getPaymentStatusLabel(status?: string | null) {
   return status || '—';
 }
 
-function formatReceiptDateOriginal(
-  value?: string | null,
-  businessDate?: string | null,
-): string {
-  if (!value) return '—';
+function formatReceiptDateOriginal(value?: string | null): string {
+  const parts = getExecutionTimeParts(value);
 
-  try {
-    const raw = String(value);
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
-    const date = new Date(normalized);
-
-    let datePart = date.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-
-    if (businessDate && /^\d{4}-\d{2}-\d{2}$/.test(String(businessDate))) {
-      const [year, month, day] = String(businessDate).split('-');
-      datePart = `${day}/${month}/${year}`;
-    }
-
-    const timePart = date.toLocaleTimeString('en-GB', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-
-    return `${datePart}  ${timePart}`;
-  } catch {
-    return value;
+  if (!parts.utc) {
+    return '—';
   }
+
+  return parts.date + '  ' + parts.time.slice(0, 5);
 }
 
 function normalizeReceiptName(value: unknown): string {
@@ -210,11 +187,18 @@ export function formatReceiptClock12(value: string): string {
   );
 }
 
+/**
+ * Receipt dates always represent the actual execution
+ * timestamp in the store timezone.
+ *
+ * The optional legacy business date is intentionally
+ * ignored for backwards compatibility.
+ */
 export function formatReceiptDate(
   value?: string | null,
-  businessDate?: string | null,
+  _businessDate?: string | null,
 ): string {
-  return formatReceiptClock12(formatReceiptDateOriginal(value, businessDate));
+  return formatReceiptClock12(formatReceiptDateOriginal(value));
 }
 
 export async function loadReceiptStoreInfo(): Promise<StoreReceiptInfo> {
@@ -1406,9 +1390,7 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
               </svg>
 
               <span>
-                ${escapeHtml(
-                  formatReceiptDate(sale.created_at, sale.business_date),
-                )}
+                ${escapeHtml(formatReceiptDate(sale.created_at))}
               </span>
 
             </div>

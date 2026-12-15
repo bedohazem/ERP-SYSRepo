@@ -1,4 +1,5 @@
 import { getDb } from '../db';
+import type { OperationDateBasis } from '../operation-date-sql';
 import { createCriticalActivityLog } from './activity.repo';
 import { getShiftBusinessDate } from '../shift-business-date';
 import { roundFinancial } from '../../../shared/money';
@@ -43,6 +44,7 @@ export type CashMovementInput = {
 export type CashFilterInput = {
   date_from?: string;
   date_to?: string;
+  date_basis?: OperationDateBasis;
 
   type?: string;
   types?: string[];
@@ -148,6 +150,9 @@ function getAccountLabel(account: CashAccountKey) {
   return CASH_ACCOUNT_LABELS[account];
 }
 
+const cashAccountingDateSql =
+  "COALESCE(NULLIF(cm.business_date, ''), erp_business_date(cm.created_at))";
+
 function buildCashWhere(
   input?: CashFilterInput,
   options?: {
@@ -160,25 +165,24 @@ function buildCashWhere(
     : [];
   const params: any[] = [];
 
-  if (input?.date_from) {
-    where.push(`
-      COALESCE(
-        NULLIF(cm.business_date, ''),
-        date(cm.created_at, 'localtime')
-      ) >= ?
-    `);
+  const dateBasis = input?.date_basis ?? 'business';
 
+  if (dateBasis !== 'created' && dateBasis !== 'business') {
+    throw new Error('Invalid cash date basis');
+  }
+
+  const dateSql =
+    dateBasis === 'created'
+      ? 'erp_business_date(cm.created_at)'
+      : cashAccountingDateSql;
+
+  if (input?.date_from) {
+    where.push(dateSql + ' >= ?');
     params.push(input.date_from);
   }
 
   if (input?.date_to) {
-    where.push(`
-      COALESCE(
-        NULLIF(cm.business_date, ''),
-        date(cm.created_at, 'localtime')
-      ) <= ?
-    `);
-
+    where.push(dateSql + ' <= ?');
     params.push(input.date_to);
   }
 
@@ -274,9 +278,19 @@ function buildCashWhere(
     params.push(Number(input.created_by));
   }
 
-  if (input?.shift_id) {
-    where.push(`cm.shift_id = ?`);
-    params.push(Number(input.shift_id));
+  if (input?.shift_id != null) {
+    const shiftId = input.shift_id;
+
+    if (!Number.isSafeInteger(shiftId) || shiftId < 0) {
+      throw new Error('Invalid cash shift filter');
+    }
+
+    if (shiftId === 0) {
+      where.push('IFNULL(cm.shift_id, 0) = 0');
+    } else {
+      where.push('cm.shift_id = ?');
+      params.push(shiftId);
+    }
   }
 
   if (input?.search?.trim()) {
@@ -499,6 +513,7 @@ export function listCashMovements(input?: CashFilterInput) {
       `
       SELECT
         cm.*,
+        ${cashAccountingDateSql} AS accounting_date,
 
         u.name AS created_by_name,
 
@@ -668,7 +683,7 @@ function getCurrentBusinessDate(db: ReturnType<typeof getDb>) {
     .prepare(
       `
       SELECT
-        date('now', 'localtime')
+        erp_business_date(CURRENT_TIMESTAMP)
           AS business_date
       `,
     )
@@ -775,7 +790,7 @@ export function getCashDayClosePreview(businessDateInput: string) {
       AND cancelled_at IS NULL
         AND COALESCE(
           NULLIF(business_date, ''),
-          date(created_at, 'localtime')
+          erp_business_date(created_at)
         ) < ?
     `,
     )
@@ -811,7 +826,7 @@ export function getCashDayClosePreview(businessDateInput: string) {
       AND cancelled_at IS NULL
         AND COALESCE(
           NULLIF(business_date, ''),
-          date(created_at, 'localtime')
+          erp_business_date(created_at)
         ) = ?
     `,
     )
@@ -836,7 +851,7 @@ export function getCashDayClosePreview(businessDateInput: string) {
       AND cancelled_at IS NULL
         AND COALESCE(
           NULLIF(business_date, ''),
-          date(created_at, 'localtime')
+          erp_business_date(created_at)
         ) = ?
 
       GROUP BY type, direction

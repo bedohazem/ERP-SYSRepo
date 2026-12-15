@@ -1,3 +1,4 @@
+import { getStoreDateKey, getStoreTimeKey } from '../../shared/business-time';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -189,23 +190,12 @@ export function setAutoBackupDir(dirPath: string) {
 }
 
 function getBackupName(reason: AutoBackupReason) {
-  const now = new Date();
+  const now = Date.now();
 
-  const stamp = [
-    now.getFullYear(),
+  const stamp =
+    getStoreDateKey(now) + '-' + getStoreTimeKey(now).replace(/:/g, '-');
 
-    String(now.getMonth() + 1).padStart(2, '0'),
-
-    String(now.getDate()).padStart(2, '0'),
-
-    String(now.getHours()).padStart(2, '0'),
-
-    String(now.getMinutes()).padStart(2, '0'),
-
-    String(now.getSeconds()).padStart(2, '0'),
-  ].join('-');
-
-  return `erp-auto-${reason}-${stamp}.db`;
+  return 'erp-auto-' + reason + '-' + stamp + '.db';
 }
 
 function makeUniqueBackupPath(backupDir: string, reason: AutoBackupReason) {
@@ -276,15 +266,7 @@ function listAutoBackupFiles(backupDir: string): BackupFile[] {
 }
 
 function getDayKey(time: number) {
-  const date = new Date(time);
-
-  return [
-    date.getFullYear(),
-
-    String(date.getMonth() + 1).padStart(2, '0'),
-
-    String(date.getDate()).padStart(2, '0'),
-  ].join('-');
+  return getStoreDateKey(time);
 }
 
 /*
@@ -292,11 +274,9 @@ function getDayKey(time: number) {
  * للـretention هنا.
  */
 function getWeekKey(time: number) {
-  const date = new Date(time);
+  const dayKey = getStoreDateKey(time);
 
-  const utc = new Date(
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()),
-  );
+  const utc = new Date(dayKey + 'T00:00:00Z');
 
   const day = utc.getUTCDay() || 7;
 
@@ -308,7 +288,7 @@ function getWeekKey(time: number) {
     ((utc.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
   );
 
-  return `${utc.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+  return utc.getUTCFullYear() + '-W' + String(week).padStart(2, '0');
 }
 
 function keepFirstPerGroup(

@@ -5666,7 +5666,9 @@ describe('sales repository', () => {
       `
       UPDATE cash_shifts
 
-      SET opened_at = '2026-10-06 20:00:00'
+      SET
+        opened_at = '2026-10-06 20:00:00',
+        business_date = '2026-10-06'
 
       WHERE id = ?
       `,

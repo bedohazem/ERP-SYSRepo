@@ -1,3 +1,4 @@
+import { formatStoreExecutionTime } from '../../utils/store-time-display';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuthStore } from '../../store/auth.store';
 import {
@@ -901,23 +902,8 @@ export default function CustomersPage() {
     );
   }
 
-  function formatDate(value?: string) {
-    if (!value) return '—';
-
-    try {
-      const raw = String(value);
-      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
-
-      return new Date(normalized).toLocaleString('ar-EG', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return value;
-    }
+  function formatDate(value?: string | null) {
+    return formatStoreExecutionTime(value);
   }
 
   function formatDateOnly(value?: string | null) {

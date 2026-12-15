@@ -487,12 +487,7 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
               <span>التاريخ</span>
 
               <strong>
-                ${escapeHtml(
-                  formatReceiptDate(
-                    exchange.created_at,
-                    exchange.business_date,
-                  ),
-                )}
+                ${escapeHtml(formatReceiptDate(exchange.created_at))}
               </strong>
             </div>
 

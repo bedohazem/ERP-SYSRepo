@@ -1,4 +1,9 @@
 import { useEffect, useState } from 'react';
+import RecordExecutionTime from '../../components/RecordExecutionTime';
+import {
+  formatCalendarDate,
+  formatStoreExecutionTime as formatDate,
+} from '../../utils/store-time-display';
 import { useReceiptPrintCounts } from '../../utils/receipt-print-counts';
 import { showReceiptPrintHistory } from '../../utils/receipt-print-history-dialog';
 import {
@@ -348,7 +353,7 @@ export default function ShiftHistorySection({ users }: Props) {
               </div>
 
               <div
-                className="shift-history-filters"
+                className="shift-history-filters execution-filter-layout"
                 style={{
                   display: 'flex',
                   gap: '8px',
@@ -389,23 +394,25 @@ export default function ShiftHistorySection({ users }: Props) {
                   </select>
                 </Field>
 
-                <Field label="من">
-                  <input
-                    type="date"
-                    value={dateFrom}
-                    onChange={(e) => setDateFrom(e.target.value)}
-                    style={inputStyle}
-                  />
-                </Field>
+                <div className="execution-date-range">
+                  <Field label="فتح من تاريخ">
+                    <input
+                      type="date"
+                      value={dateFrom}
+                      onChange={(e) => setDateFrom(e.target.value)}
+                      style={inputStyle}
+                    />
+                  </Field>
 
-                <Field label="إلى">
-                  <input
-                    type="date"
-                    value={dateTo}
-                    onChange={(e) => setDateTo(e.target.value)}
-                    style={inputStyle}
-                  />
-                </Field>
+                  <Field label="فتح إلى تاريخ">
+                    <input
+                      type="date"
+                      value={dateTo}
+                      onChange={(e) => setDateTo(e.target.value)}
+                      style={inputStyle}
+                    />
+                  </Field>
+                </div>
 
                 {hasShiftHistoryFilters && (
                   <button
@@ -550,22 +557,32 @@ export default function ShiftHistorySection({ users }: Props) {
                           data-label="وقت الشفت"
                           style={tdStyle}
                         >
-                          <div style={stackStyle}>
-                            <span>{formatDate(row.opened_at)}</span>
+                          <div className="shift-history-time-details">
+                            <RecordExecutionTime
+                              label="وقت الفتح"
+                              value={row.opened_at}
+                            />
 
-                            <span
-                              style={{
-                                ...secondaryTextStyle,
+                            {row.closed_at ? (
+                              <RecordExecutionTime
+                                label="وقت الإغلاق"
+                                value={row.closed_at}
+                              />
+                            ) : (
+                              <span className="shift-history-open-label">
+                                الشفت مفتوح
+                              </span>
+                            )}
 
-                                color: '#60a5fa',
+                            <div className="shift-history-accounting-date">
+                              <span>يوم العمل</span>
+                              <bdi dir="ltr">
+                                {formatCalendarDate(row.business_date)}
+                              </bdi>
+                            </div>
 
-                                fontWeight: 900,
-                              }}
-                            >
-                              اليوم المالي: {row.business_date || '—'}
-                            </span>
-
-                            <span style={secondaryTextStyle}>
+                            <span className="shift-history-duration">
+                              المدة:{' '}
                               {formatCashShiftDuration(row.duration_minutes)}
                             </span>
                           </div>
@@ -1647,7 +1664,22 @@ function ShiftDetailsModal({
             title="رصيد الافتتاح"
             value={money(shift.opening_counted_amount)}
           />
-          <InfoCard title="اليوم المالي" value={shift.business_date || '—'} />
+          <InfoCard
+            title="يوم العمل"
+            value={formatCalendarDate(shift.business_date)}
+          />
+
+          <InfoCard
+            title="وقت الفتح الفعلي"
+            value={formatDate(shift.opened_at)}
+          />
+
+          <InfoCard
+            title="وقت الإغلاق الفعلي"
+            value={
+              shift.closed_at ? formatDate(shift.closed_at) : 'لم يغلق بعد'
+            }
+          />
 
           <InfoCard title="داخل الدرج" value={money(details.preview.cash_in)} />
 
@@ -2433,30 +2465,6 @@ function money(value: unknown) {
 
 function tableMoney(value?: number | null) {
   return String(roundFinancial(value));
-}
-
-function formatDate(value?: string | null) {
-  if (!value) {
-    return '—';
-  }
-
-  const raw = String(value);
-
-  const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
-
-  const date = new Date(normalized);
-
-  if (Number.isNaN(date.getTime())) {
-    return raw;
-  }
-
-  return date.toLocaleString('ar-EG', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 function escapeHtml(value: string) {

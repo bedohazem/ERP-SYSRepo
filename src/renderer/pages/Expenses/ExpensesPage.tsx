@@ -11,6 +11,12 @@ import {
 import FinancialCancelModal from '../../components/FinancialCancelModal';
 import { hasUserPermission } from '../../utils/permissions';
 import { formatMoney } from '../../../shared/money';
+import {
+  getStoreDateKey,
+  getStoreTimeKey,
+  parseStoredUtcTimestamp,
+  isValidBusinessDate,
+} from '../../../shared/business-time';
 import { canUseRecordAction } from '../../utils/action-visibility';
 import { useOpenShiftId } from '../../utils/use-open-shift-id';
 
@@ -19,6 +25,8 @@ type Expense = {
   title: string;
   update_count?: number;
   shift_id?: number | null;
+  business_date?: string | null;
+  accounting_date?: string | null;
   category?: string;
   amount: number;
   payment_method: string;
@@ -83,6 +91,10 @@ export default function ExpensesPage() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [expensesTotal, setExpensesTotal] = useState(0);
   const [expensesPage, setExpensesPage] = useState(1);
+  const [dateBasis, setDateBasis] = useState<'created' | 'business'>('created');
+
+  const [shiftFilter, setShiftFilter] = useState('');
+
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [searchDraft, setSearchDraft] = useState('');
@@ -208,6 +220,8 @@ export default function ExpensesPage() {
       const safePage = Math.max(1, Number(page || 1));
 
       const result = await window.api.getExpensesPage({
+        date_basis: dateBasis,
+        shift_id: shiftFilter === '' ? undefined : Number(shiftFilter),
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         search: search || undefined,
@@ -240,7 +254,7 @@ export default function ExpensesPage() {
   useEffect(() => {
     setExpensesPage(1);
     void loadExpenses(1);
-  }, [dateFrom, dateTo, search, selectedUserId]);
+  }, [dateBasis, shiftFilter, dateFrom, dateTo, search, selectedUserId]);
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
@@ -448,20 +462,29 @@ export default function ExpensesPage() {
   }
 
   function formatDate(value?: string) {
-    if (!value) return '—';
-    try {
-      const raw = String(value);
-      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
-      return new Date(normalized).toLocaleString('ar-EG', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return value;
-    }
+    const timestamp = parseStoredUtcTimestamp(value);
+
+    if (timestamp === null) return '—';
+
+    return (
+      getStoreDateKey(timestamp).split('-').reverse().join('/') +
+      ' ' +
+      getStoreTimeKey(timestamp)
+    );
+  }
+
+  function formatExpenseBusinessDate(expense: Expense) {
+    const date = expense.accounting_date ?? expense.business_date;
+
+    return isValidBusinessDate(date)
+      ? date.split('-').reverse().join('/')
+      : '—';
+  }
+
+  function formatExpenseShift(expense: Expense) {
+    return Number(expense.shift_id || 0) > 0
+      ? 'شفت #' + expense.shift_id
+      : 'بدون شفت';
   }
 
   async function printExpensesReport() {
@@ -469,6 +492,8 @@ export default function ExpensesPage() {
 
     try {
       const data = await window.api.getExpenses({
+        date_basis: dateBasis,
+        shift_id: shiftFilter === '' ? undefined : Number(shiftFilter),
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         search: search || undefined,
@@ -501,7 +526,7 @@ export default function ExpensesPage() {
             <td>${escapeHtml(getPaymentMethodLabel(expense.payment_method))}</td>
             <td>${escapeHtml(expense.notes || '—')}</td>
             <td>${escapeHtml(expense.created_by_name || '—')}</td>
-            <td>${escapeHtml(formatDate(expense.created_at))}</td>
+            <td>${escapeHtml(formatDate(expense.created_at))}<br>${escapeHtml(formatExpenseShift(expense))}<br>يوم العمل: ${escapeHtml(formatExpenseBusinessDate(expense))}</td>
           </tr>
         `,
       )
@@ -639,7 +664,7 @@ export default function ExpensesPage() {
               <h1>كشف المصروفات</h1>
               <div class="muted">
                 ERP Store<br />
-                تاريخ الطباعة: ${escapeHtml(new Date().toLocaleString('ar-EG'))}
+                تاريخ الطباعة: ${escapeHtml(formatDate(new Date().toISOString()))}
               </div>
             </div>
 
@@ -649,6 +674,9 @@ export default function ExpensesPage() {
                 filterUsers.find((user) => user.id === Number(selectedUserId))
                   ?.name || 'كل المستخدمين',
               )}<br />
+              أساس التاريخ: ${dateBasis === 'created' ? 'تاريخ التنفيذ' : 'يوم العمل'}<br />
+              من: ${escapeHtml(dateFrom || 'الكل')} — إلى: ${escapeHtml(dateTo || 'الكل')}<br />
+              الشفت: ${escapeHtml(shiftFilter === '' ? 'كل الشفتات' : Number(shiftFilter) === 0 ? 'بدون شفت' : '#' + shiftFilter)}<br />
               عدد المصروفات: ${printExpenses.length}
             </div>
           </div>
@@ -819,9 +847,7 @@ export default function ExpensesPage() {
                 marginBottom: '4px',
               }}
             >
-              {dateFrom || dateTo
-                ? 'إجمالي الفترة المحددة'
-                : 'إجمالي المصروفات'}
+              إجمالي المصروفات حسب الفلتر
             </div>
             <strong style={{ color: '#f87171', fontSize: '24px' }}>
               {money(totalExpenses)}
@@ -975,7 +1001,7 @@ export default function ExpensesPage() {
           <h3 style={{ margin: 0, textAlign: 'right' }}>سجل المصروفات</h3>
 
           <div
-            className="expenses-register-filters"
+            className="expenses-register-filters register-filter-layout"
             style={{
               display: 'flex',
               gap: '10px',
@@ -1036,57 +1062,75 @@ export default function ExpensesPage() {
               </label>
             )}
 
-            <label
-              style={{
-                display: 'grid',
-                gap: '5px',
-                color: '#94a3b8',
-                fontSize: '12px',
-                fontWeight: 800,
-              }}
-            >
-              <span>من تاريخ</span>
+            <label className="register-filter-field">
+              <span>أساس التاريخ</span>
+
+              <select
+                value={dateBasis}
+                onChange={(e) =>
+                  setDateBasis(
+                    e.target.value === 'business' ? 'business' : 'created',
+                  )
+                }
+                style={inputStyle}
+              >
+                <option value="created">تاريخ التنفيذ</option>
+                <option value="business">يوم العمل</option>
+              </select>
+            </label>
+
+            <label className="register-filter-field">
+              <span>الشفت (0 = بدون شفت)</span>
 
               <input
-                type="date"
-                value={dateFrom}
-                max={dateTo || undefined}
-                onChange={(e) => setDateFrom(e.target.value)}
-                style={{
-                  ...inputStyle,
-                  width: '165px',
-                  direction: 'ltr',
-                  colorScheme: 'dark',
+                type="text"
+                inputMode="numeric"
+                placeholder="كل الشفتات"
+                value={shiftFilter}
+                onChange={(e) => {
+                  const value = e.target.value.trim();
+
+                  if (
+                    value === '' ||
+                    (/^[0-9]+$/.test(value) &&
+                      Number.isSafeInteger(Number(value)))
+                  ) {
+                    setShiftFilter(value);
+                  }
                 }}
+                style={inputStyle}
               />
             </label>
 
-            <label
-              style={{
-                display: 'grid',
-                gap: '5px',
-                color: '#94a3b8',
-                fontSize: '12px',
-                fontWeight: 800,
-              }}
-            >
-              <span>إلى تاريخ</span>
+            <div className="register-date-range">
+              <label className="register-filter-field">
+                <span>من تاريخ</span>
 
-              <input
-                type="date"
-                value={dateTo}
-                min={dateFrom || undefined}
-                onChange={(e) => setDateTo(e.target.value)}
-                style={{
-                  ...inputStyle,
-                  width: '165px',
-                  direction: 'ltr',
-                  colorScheme: 'dark',
-                }}
-              />
-            </label>
+                <input
+                  type="date"
+                  value={dateFrom}
+                  max={dateTo || undefined}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  style={inputStyle}
+                />
+              </label>
 
-            {(dateFrom ||
+              <label className="register-filter-field">
+                <span>إلى تاريخ</span>
+
+                <input
+                  type="date"
+                  value={dateTo}
+                  min={dateFrom || undefined}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  style={inputStyle}
+                />
+              </label>
+            </div>
+
+            {(dateBasis !== 'created' ||
+              shiftFilter !== '' ||
+              dateFrom ||
               dateTo ||
               search ||
               searchDraft ||
@@ -1096,6 +1140,8 @@ export default function ExpensesPage() {
                 onClick={() => {
                   setDateFrom('');
                   setDateTo('');
+                  setDateBasis('created');
+                  setShiftFilter('');
                   setSearchDraft('');
                   setSearch('');
                   setSelectedUserId('');
@@ -1235,7 +1281,43 @@ export default function ExpensesPage() {
                       data-label="التاريخ"
                       style={{ ...tdStyle, color: '#94a3b8' }}
                     >
-                      {formatDate(expense.created_at)}
+                      <div className="invoice-operation-time financial-operation-time">
+                        <span className="invoice-operation-created-label">
+                          وقت التنفيذ
+                        </span>
+
+                        <span className="invoice-operation-created">
+                          <bdi dir="ltr">
+                            {formatDate(expense.created_at).split(' ')[0] ||
+                              '—'}
+                          </bdi>
+
+                          <bdi dir="ltr">
+                            {formatDate(expense.created_at).split(' ')[1] ||
+                              '—'}
+                          </bdi>
+                        </span>
+
+                        <span
+                          className="invoice-operation-shift"
+                          data-has-shift={Number(expense.shift_id || 0) > 0}
+                        >
+                          {Number(expense.shift_id || 0) > 0 ? (
+                            <>
+                              شفت <bdi dir="ltr">#{expense.shift_id}</bdi>
+                            </>
+                          ) : (
+                            'بدون شفت'
+                          )}
+                        </span>
+
+                        <span className="invoice-operation-business-date">
+                          <span>يوم العمل</span>
+                          <bdi dir="ltr">
+                            {formatExpenseBusinessDate(expense)}
+                          </bdi>
+                        </span>
+                      </div>
                     </td>
                     <td
                       data-column="notes"

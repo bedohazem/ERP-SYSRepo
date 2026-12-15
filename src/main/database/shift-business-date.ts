@@ -19,10 +19,7 @@ export function getShiftBusinessDate(shiftIdInput: number): string {
             ''
           ),
 
-          date(
-            opened_at,
-            'localtime'
-          )
+          erp_business_date(opened_at)
         ) AS business_date
 
       FROM cash_shifts

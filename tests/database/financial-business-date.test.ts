@@ -113,6 +113,35 @@ describe('financial business date', () => {
     );
   });
 
+  it('uses the closing day of a multi-day shift for no-shift continuity', () => {
+    const db = getDb();
+
+    const shift = openCashShift({
+      opening_counted_amount: 0,
+      opened_by: 1,
+    });
+
+    const currentDate = getLocalBusinessDate();
+
+    const oldBusinessDate = addDays(currentDate, -3);
+
+    db.prepare(
+      `
+      UPDATE cash_shifts
+      SET
+        business_date = ?,
+        status = 'closed',
+        closed_at = CURRENT_TIMESTAMP,
+        closed_by = 1
+      WHERE id = ?
+    `,
+    ).run(oldBusinessDate, shift.id);
+
+    expect(resolveFinancialBusinessDate(null)).toBe(currentDate);
+
+    expect(resolveFinancialBusinessDate(shift.id)).toBe(oldBusinessDate);
+  });
+
   it('always uses the shift snapshot for a shift-bound operation', () => {
     const shift = openCashShift({
       opening_counted_amount: 0,

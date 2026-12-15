@@ -1,3 +1,4 @@
+import { formatStoreExecutionTime } from '../../utils/store-time-display';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import PaginationBar, {
@@ -2226,22 +2227,7 @@ function money(value: unknown) {
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
-
-  try {
-    const raw = String(value);
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
-
-    return new Date(normalized).toLocaleString('ar-EG', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return value;
-  }
+  return formatStoreExecutionTime(value);
 }
 
 const cardStyle: React.CSSProperties = {

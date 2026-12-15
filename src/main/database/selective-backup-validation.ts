@@ -1,3 +1,7 @@
+import {
+  isValidBusinessDate,
+  parseStoredUtcTimestamp,
+} from '../../shared/business-time';
 import { isPermissionKey, PERMISSION_KEYS } from '../../shared/permissions';
 
 import {
@@ -198,17 +202,8 @@ function nullableDate(value: unknown, label: string) {
     required: true,
   });
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) {
-    throw new Error(`${label} غير صحيح`);
-  }
-
-  const parsed = new Date(`${text}T00:00:00Z`);
-
-  if (
-    Number.isNaN(parsed.getTime()) ||
-    parsed.toISOString().slice(0, 10) !== text
-  ) {
-    throw new Error(`${label} غير صحيح`);
+  if (!isValidBusinessDate(text)) {
+    throw new Error(label + ' غير صحيح');
   }
 
   return text;
@@ -223,16 +218,22 @@ function nullableTimestamp(value: unknown, label: string) {
     required: true,
   });
 
-  const normalized = text.includes('T') ? text : text.replace(' ', 'T');
-
-  const withZone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(normalized)
-    ? normalized
-    : `${normalized}Z`;
-
-  if (!Number.isFinite(Date.parse(withZone))) {
-    throw new Error(`${label} غير صحيح`);
+  /*
+   * Preserve supported legacy calendar-only dates.
+   * Never invent an execution time for these records.
+   */
+  if (isValidBusinessDate(text)) {
+    return text;
   }
 
+  if (parseStoredUtcTimestamp(text) === null) {
+    throw new Error(label + ' غير صحيح');
+  }
+
+  /*
+   * Validation only:
+   * do not rewrite timestamps or business dates.
+   */
   return text;
 }
 
@@ -1895,7 +1896,10 @@ export function validateSelectiveBackupPackageDataV1(
     },
   );
 
-  if (!Number.isFinite(Date.parse(createdAt))) {
+  if (
+    !isValidBusinessDate(createdAt) &&
+    parseStoredUtcTimestamp(createdAt) === null
+  ) {
     throw new Error('تاريخ النسخة الانتقائية غير صحيح');
   }
 

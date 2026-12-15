@@ -1,3 +1,4 @@
+import { getExecutionTimeParts } from '../../utils/store-time-display';
 import { useEffect, useMemo, useState } from 'react';
 import {
   getStoredShiftCloseReceiptData,
@@ -81,20 +82,9 @@ function formatShiftTime(value?: string | null) {
     return '';
   }
 
-  const normalized = value.includes('T')
-    ? value
-    : `${value.replace(' ', 'T')}Z`;
+  const parts = getExecutionTimeParts(value);
 
-  const date = new Date(normalized);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleTimeString('ar-EG', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return parts.utc ? parts.time.slice(0, 5) : '—';
 }
 
 export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {

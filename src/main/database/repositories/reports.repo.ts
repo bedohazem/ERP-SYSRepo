@@ -52,7 +52,7 @@ function buildWhere(
   const where: string[] = [...extra];
   const params: any[] = [];
 
-  const dateExpr = dateExpression || `date(${alias}.created_at, 'localtime')`;
+  const dateExpr = dateExpression || `erp_business_date(${alias}.created_at)`;
 
   if (input?.date_from) {
     where.push(`${dateExpr} >= ?`);
@@ -99,10 +99,7 @@ function buildShiftBusinessDateExpression(
               ''
             ),
 
-            date(
-              cs.opened_at,
-              'localtime'
-            )
+            erp_business_date(cs.opened_at)
           )
 
         FROM cash_shifts cs
@@ -115,10 +112,7 @@ function buildShiftBusinessDateExpression(
 
       ${storedBusinessDate}
 
-      date(
-        ${createdAtExpression},
-        'localtime'
-      )
+      erp_business_date(${createdAtExpression})
     )
   `;
 }
@@ -1356,7 +1350,7 @@ export function getReportsSummary(input?: ReportFilter) {
     'cs.opened_by',
     `COALESCE(
     NULLIF(cs.business_date, ''),
-    date(cs.opened_at, 'localtime')
+    erp_business_date(cs.opened_at)
   )`,
   );
 
@@ -1371,7 +1365,7 @@ export function getReportsSummary(input?: ReportFilter) {
     'cs.opened_by',
     `COALESCE(
     NULLIF(cs.business_date, ''),
-    date(cs.opened_at, 'localtime')
+    erp_business_date(cs.opened_at)
   )`,
   );
 
@@ -3214,10 +3208,7 @@ export function getCashierDashboardSummary(input: CashierDashboardInput) {
             ''
           ),
 
-          date(
-            cs.opened_at,
-            'localtime'
-          )
+          erp_business_date(cs.opened_at)
         ) AS business_date
 
       FROM cash_shifts cs

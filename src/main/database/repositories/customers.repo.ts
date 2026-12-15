@@ -12,7 +12,7 @@ function getCurrentBusinessDate(db: ReturnType<typeof getDb>) {
   const row = db
     .prepare(
       `
-      SELECT date('now', 'localtime') AS business_date
+      SELECT erp_business_date(CURRENT_TIMESTAMP) AS business_date
       `,
     )
     .get() as {
@@ -232,10 +232,7 @@ function getAgingSummaryForCustomer(
 
             CAST(
               julianday(
-                date(
-                  'now',
-                  'localtime'
-                )
+                erp_business_date(CURRENT_TIMESTAMP)
               )
               -
               julianday(
@@ -245,10 +242,7 @@ function getAgingSummaryForCustomer(
                     ''
                   ),
 
-                  date(
-                    s.created_at,
-                    'localtime'
-                  )
+                  erp_business_date(s.created_at)
                 )
               )
 
@@ -447,10 +441,7 @@ export function getCustomerDueSummary(
             )
           ) AS due_date,
 
-          date(
-            'now',
-            'localtime'
-          ) AS today_date
+          erp_business_date(CURRENT_TIMESTAMP) AS today_date
 
         FROM sales s
 
@@ -1728,7 +1719,7 @@ export function cancelCustomerPaymentBatch(input: {
 
         COALESCE(
           NULLIF(b.business_date, ''),
-          date(b.created_at, 'localtime')
+          erp_business_date(b.created_at)
         ) AS accounting_date
 
       FROM customer_payment_batches b
@@ -2038,7 +2029,7 @@ export function updateCustomerPaymentBatch(input: {
 
         COALESCE(
           NULLIF(b.business_date, ''),
-          date(b.created_at, 'localtime')
+          erp_business_date(b.created_at)
         ) AS accounting_date
 
       FROM customer_payment_batches b

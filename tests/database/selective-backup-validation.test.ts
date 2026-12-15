@@ -485,6 +485,42 @@ describe('selective backup strict validation', () => {
     );
   }, 30_000);
 
+  it('rejects impossible timestamps before selective restore', () => {
+    const backup = createRichBackup();
+
+    for (const timestamp of [
+      '2026-02-30 10:00:00',
+      '2026-13-01T10:00:00Z',
+      '2026-07-31 25:00:00',
+      '2026-07-31 10:99:00',
+    ]) {
+      const tampered = cloneBackup(backup);
+
+      tampered.manifest.created_at = timestamp;
+
+      expect(() => validateSelectiveBackupPackageV1(tampered)).toThrow();
+    }
+  }, 30_000);
+
+  it('accepts valid historical UTC timestamp formats', () => {
+    const backup = createRichBackup();
+
+    for (const timestamp of [
+      '2026-07-31 22:00:00',
+      '2026-07-31T22:00:00Z',
+      '2026-08-01T01:00:00+03:00',
+      '2026-07-31T22:00:00',
+    ]) {
+      const candidate = cloneBackup(backup);
+
+      candidate.manifest.created_at = timestamp;
+
+      expect(() => validateSelectiveBackupPackageV1(candidate)).not.toThrow();
+
+      expect(candidate.manifest.created_at).toBe(timestamp);
+    }
+  }, 30_000);
+
   it('rejects invalid dates and non-finite numbers', () => {
     const backup = createRichBackup();
 

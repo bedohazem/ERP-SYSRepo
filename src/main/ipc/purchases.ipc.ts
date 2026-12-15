@@ -76,6 +76,8 @@ const PURCHASE_DISCOUNT_TYPES = ['amount', 'percent'] as const;
 const PURCHASE_RETURN_MODES = ['cash', 'credit'] as const;
 const PURCHASE_PAYMENT_FILTERS = ['all', 'paid', 'unpaid'] as const;
 
+const OPERATION_DATE_BASIS_VALUES = ['created', 'business'] as const;
+
 const PURCHASE_ORDER_STATUSES = [
   'all',
   'draft',
@@ -476,6 +478,16 @@ export function registerPurchasesIpc(): void {
         optionalDateOnly(payload.date_to, 'تاريخ نهاية فواتير الشراء') ??
         undefined,
 
+      date_basis:
+        optionalEnumValue(
+          payload.date_basis,
+          OPERATION_DATE_BASIS_VALUES,
+          'أساس التاريخ',
+        ) ?? 'business',
+
+      shift_id:
+        optionalNonNegativeInteger(payload.shift_id, 'رقم الشفت') ?? undefined,
+
       limit: optionalPositiveInteger(payload.limit, 'عدد النتائج') ?? undefined,
 
       offset:
@@ -858,6 +870,16 @@ export function registerPurchasesIpc(): void {
       date_to:
         optionalDateOnly(payload.date_to, 'تاريخ نهاية مرتجعات الشراء') ??
         undefined,
+
+      date_basis:
+        optionalEnumValue(
+          payload.date_basis,
+          OPERATION_DATE_BASIS_VALUES,
+          'أساس التاريخ',
+        ) ?? 'business',
+
+      shift_id:
+        optionalNonNegativeInteger(payload.shift_id, 'رقم الشفت') ?? undefined,
 
       limit: optionalPositiveInteger(payload.limit, 'عدد النتائج') ?? undefined,
 

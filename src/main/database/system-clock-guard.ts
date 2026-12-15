@@ -1,4 +1,5 @@
 import { getDb } from './db';
+import { getStoreDateKey } from '../../shared/business-time';
 
 const MAX_RUNTIME_DRIFT_MS = 10 * 1000;
 
@@ -11,7 +12,7 @@ const MAX_REFERENCE_FORWARD_STEP_MS = 36 * 60 * 60 * 1000;
  * تغيير Time Zone في Windows
  * لا يغيّر تاريخ الشفت.
  */
-export const BUSINESS_TIME_ZONE = 'Africa/Cairo';
+export { BUSINESS_TIME_ZONE } from '../../shared/business-time';
 
 let runtimeWallAnchorMs = Date.now();
 
@@ -81,31 +82,8 @@ export function markSystemClockChangedByWindows() {
   );
 }
 
-function formatBusinessDate(epochMs: number) {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: BUSINESS_TIME_ZONE,
-
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(epochMs));
-
-  const values = new Map(parts.map((part) => [part.type, part.value]));
-
-  const result =
-    `${values.get('year') || ''}-` +
-    `${values.get('month') || ''}-` +
-    `${values.get('day') || ''}`;
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(result)) {
-    throw new Error('تعذر تحديد تاريخ الجهاز');
-  }
-
-  return result;
-}
-
 export function getLocalBusinessDate() {
-  return formatBusinessDate(Date.now());
+  return getStoreDateKey(Date.now());
 }
 
 export function resetSystemClockRuntimeAnchor() {
@@ -123,6 +101,12 @@ export function handleSystemResume() {
     suspendedAtWallMs = null;
 
     resetSystemClockRuntimeAnchor();
+
+    return;
+  }
+
+  if (suspendedAtWallMs === null) {
+    markSystemClockChangedByWindows();
 
     return;
   }

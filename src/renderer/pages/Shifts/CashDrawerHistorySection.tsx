@@ -1,3 +1,4 @@
+import { formatStoreExecutionTime } from '../../utils/store-time-display';
 import { useEffect, useState } from 'react';
 
 import PaginationBar, {
@@ -532,17 +533,7 @@ function getReasonLabel(reason: string) {
 }
 
 function formatDate(value?: string | null) {
-  if (!value) {
-    return '—';
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleString('ar-EG');
+  return formatStoreExecutionTime(value);
 }
 
 const inputStyle: React.CSSProperties = {

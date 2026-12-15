@@ -1,4 +1,9 @@
 import { getDb } from '../db';
+import {
+  appendOperationDateFilters,
+  operationAccountingDateSql,
+  type OperationDateBasis,
+} from '../operation-date-sql';
 import { issueStockForCostReversal } from '../inventory-cost';
 import { calculateInventoryCostReversal } from '../../../shared/inventory-reversal-financials';
 import {
@@ -61,7 +66,7 @@ function getCurrentBusinessDate(db: ReturnType<typeof getDb>) {
     .prepare(
       `
       SELECT
-        date('now', 'localtime')
+        erp_business_date(CURRENT_TIMESTAMP)
           AS business_date
       `,
     )
@@ -1929,8 +1934,8 @@ export function updatePurchaseInvoice(input: UpdatePurchaseInput) {
         SELECT
           COALESCE(
             NULLIF(?, ''),
-            date(?, 'localtime'),
-            date('now', 'localtime')
+            erp_business_date(?),
+            erp_business_date(CURRENT_TIMESTAMP)
           ) AS business_date
         `,
       )
@@ -4452,6 +4457,8 @@ export function listPurchaseInvoices(input?: {
   payment_filter?: 'all' | 'paid' | 'unpaid';
   date_from?: string;
   date_to?: string;
+  date_basis?: OperationDateBasis;
+  shift_id?: number | null;
   limit?: number;
   offset?: number;
 }) {
@@ -4459,8 +4466,6 @@ export function listPurchaseInvoices(input?: {
 
   const search = input?.search?.trim() || '';
   const paymentFilter = input?.payment_filter ?? 'all';
-  const dateFrom = input?.date_from?.trim() || '';
-  const dateTo = input?.date_to?.trim() || '';
   const limit = Math.min(Math.max(Number(input?.limit || 100), 1), 300);
   const offset = Math.max(Number(input?.offset || 0), 0);
 
@@ -4474,27 +4479,7 @@ export function listPurchaseInvoices(input?: {
   ];
   const params: any[] = [];
 
-  if (dateFrom) {
-    where.push(`
-    COALESCE(
-      NULLIF(pi.business_date, ''),
-      date(pi.created_at, 'localtime')
-    ) >= ?
-  `);
-
-    params.push(dateFrom);
-  }
-
-  if (dateTo) {
-    where.push(`
-    COALESCE(
-      NULLIF(pi.business_date, ''),
-      date(pi.created_at, 'localtime')
-    ) <= ?
-  `);
-
-    params.push(dateTo);
-  }
+  appendOperationDateFilters(where, params, 'pi', input);
   const invoiceNumberMatch = search.match(/^#\s*(\d+)$/);
 
   if (invoiceNumberMatch) {
@@ -4545,6 +4530,7 @@ export function listPurchaseInvoices(input?: {
       `
       SELECT
         pi.*,
+        ${operationAccountingDateSql('pi')} AS accounting_date,
 
         IFNULL(
           (
@@ -4636,14 +4622,14 @@ export function listPurchaseReturns(input?: {
   search?: string;
   date_from?: string;
   date_to?: string;
+  date_basis?: OperationDateBasis;
+  shift_id?: number | null;
   limit?: number;
   offset?: number;
 }) {
   const db = getDb();
 
   const search = input?.search?.trim() || '';
-  const dateFrom = input?.date_from?.trim() || '';
-  const dateTo = input?.date_to?.trim() || '';
   const limit = Math.min(Math.max(Number(input?.limit || 100), 1), 300);
   const offset = Math.max(Number(input?.offset || 0), 0);
 
@@ -4658,29 +4644,21 @@ export function listPurchaseReturns(input?: {
 
   const params: any[] = [];
 
-  if (dateFrom) {
-    where.push(`
-      COALESCE(
-        NULLIF(pr.business_date, ''),
-        date(pr.created_at, 'localtime')
-      ) >= ?
-    `);
+  appendOperationDateFilters(where, params, 'pr', input);
 
-    params.push(dateFrom);
-  }
+  const invoiceNumberMatch = search.match(/^#\s*(\d+)$/);
 
-  if (dateTo) {
-    where.push(`
-      COALESCE(
-        NULLIF(pr.business_date, ''),
-        date(pr.created_at, 'localtime')
-      ) <= ?
-    `);
+  const returnCodeMatch = search.match(/^PR-\s*(\d+)$/i);
 
-    params.push(dateTo);
-  }
+  if (invoiceNumberMatch) {
+    where.push('pr.purchase_id = ?');
 
-  if (search) {
+    params.push(Number(invoiceNumberMatch[1]));
+  } else if (returnCodeMatch) {
+    where.push('pr.id = ?');
+
+    params.push(Number(returnCodeMatch[1]));
+  } else if (search) {
     where.push(`
       (
         CAST(pr.id AS TEXT) LIKE ?
@@ -4701,6 +4679,7 @@ export function listPurchaseReturns(input?: {
       `
       SELECT
         pr.*,
+        ${operationAccountingDateSql('pr')} AS accounting_date,
         s.name AS supplier_name,
         s.phone AS supplier_phone,
         COUNT(pri.id) AS items_count,
@@ -5690,7 +5669,7 @@ function getSupplierPaymentBatchMutationContext(batchId: number) {
 
         COALESCE(
           NULLIF(b.business_date, ''),
-          date(b.created_at, 'localtime')
+          erp_business_date(b.created_at)
         ) AS accounting_date
 
       FROM supplier_payment_batches b

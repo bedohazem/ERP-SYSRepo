@@ -350,6 +350,49 @@ describe('system clock guard', () => {
     expect(secondShift.id).toBeGreaterThan(firstShift.id);
   });
 
+  it.each(['2026-04-23T21:59:59Z', '2026-10-29T20:59:59Z'])(
+    'does not lock the runtime clock during a natural DST transition at %s',
+    async (transitionStart) => {
+      delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
+
+      const before = Date.parse(transitionStart);
+
+      const now = vi.spyOn(Date, 'now').mockReturnValue(before);
+
+      vi.resetModules();
+
+      const clockGuard =
+        await import('../../src/main/database/system-clock-guard');
+
+      expect(() => clockGuard.assertRuntimeSystemClockStable()).not.toThrow();
+
+      now.mockReturnValue(before + 1000);
+
+      clockGuard.markSystemClockChangedByWindows();
+
+      expect(() => clockGuard.assertRuntimeSystemClockStable()).not.toThrow();
+    },
+  );
+
+  it('does not hide a real clock jump behind an unexpected resume event', async () => {
+    delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
+
+    const before = Date.parse('2026-12-10T12:00:00Z');
+
+    const now = vi.spyOn(Date, 'now').mockReturnValue(before);
+
+    vi.resetModules();
+
+    const clockGuard =
+      await import('../../src/main/database/system-clock-guard');
+
+    now.mockReturnValue(before + 3_600_000);
+
+    clockGuard.handleSystemResume();
+
+    expect(() => clockGuard.assertRuntimeSystemClockStable()).toThrow();
+  });
+
   it('keeps an open shift unchanged and blocks closing it after a real Windows clock jump', async () => {
     delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
 

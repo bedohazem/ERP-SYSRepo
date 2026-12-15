@@ -10,6 +10,12 @@ import {
 } from '../../utils/payment-method';
 import FinancialCancelModal from '../../components/FinancialCancelModal';
 import { formatMoney } from '../../../shared/money';
+import {
+  getStoreDateKey,
+  getStoreTimeKey,
+  parseStoredUtcTimestamp,
+  isValidBusinessDate,
+} from '../../../shared/business-time';
 
 type Liability = {
   id: number;
@@ -36,6 +42,9 @@ type LiabilityPayment = {
   notes?: string | null;
   created_by_name?: string | null;
   created_at: string;
+  business_date?: string | null;
+  accounting_date?: string | null;
+  shift_id?: number | null;
   cancelled_at?: string | null;
   cancelled_by?: number | null;
   cancel_reason?: string | null;
@@ -60,22 +69,21 @@ function money(value: unknown) {
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  const timestamp = parseStoredUtcTimestamp(value);
 
-  try {
-    const raw = String(value);
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
+  if (timestamp === null) return '—';
 
-    return new Date(normalized).toLocaleString('ar-EG', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return value;
-  }
+  return (
+    getStoreDateKey(timestamp).split('-').reverse().join('/') +
+    ' ' +
+    getStoreTimeKey(timestamp)
+  );
+}
+
+function formatLiabilityBusinessDate(payment: LiabilityPayment) {
+  const date = payment.accounting_date ?? payment.business_date;
+
+  return isValidBusinessDate(date) ? date.split('-').reverse().join('/') : '—';
 }
 
 function getStatusLabel(status: string) {
@@ -1361,6 +1369,23 @@ export default function LiabilitiesPage() {
                     {formatDate(payment.created_at)} •{' '}
                     {payment.created_by_name || '—'}
                   </span>
+
+                  <div className="liability-payment-time">
+                    <span
+                      className="invoice-operation-shift"
+                      data-has-shift={Number(payment.shift_id || 0) > 0}
+                    >
+                      {payment.shift_id
+                        ? 'شفت #' + payment.shift_id
+                        : 'بدون شفت'}
+                    </span>
+
+                    <span>
+                      يوم العمل:{' '}
+                      <bdi>{formatLiabilityBusinessDate(payment)}</bdi>
+                    </span>
+                  </div>
+
                   {payment.notes ? <span>{payment.notes}</span> : null}
 
                   {payment.cancelled_at && payment.cancel_reason && (

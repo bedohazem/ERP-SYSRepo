@@ -1,4 +1,9 @@
 import { useEffect, useState } from 'react';
+import {
+  getStoreDateKey,
+  getCalendarMonthRange,
+} from '../../../shared/business-time';
+import { formatCalendarDate } from '../../utils/store-time-display';
 import { useCatalogVersion } from '../../utils/use-catalog-version';
 
 import { getPaymentMethodLabel } from '../../utils/payment-method';
@@ -146,42 +151,19 @@ const emptyReports: ReportsData = {
 };
 
 function getMonthRange(value: string) {
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
-
-  if (!match) {
-    return null;
-  }
-
-  const year = Number(match[1]);
-
-  const month = Number(match[2]);
-
-  if (!Number.isInteger(year) || month < 1 || month > 12) {
-    return null;
-  }
-
-  const lastDay = new Date(year, month, 0).getDate();
-
-  return {
-    from: `${value}-01`,
-
-    to: `${value}-${String(lastDay).padStart(2, '0')}`,
-  };
+  return getCalendarMonthRange(value);
 }
 
 function formatMonthLabel(value: string) {
-  const range = getMonthRange(value);
+  const range = getCalendarMonthRange(value);
 
-  if (!range) {
-    return '';
-  }
-
-  const [year, month] = value.split('-').map(Number);
+  if (!range) return '';
 
   return new Intl.DateTimeFormat('ar-EG', {
+    timeZone: 'UTC',
     month: 'long',
     year: 'numeric',
-  }).format(new Date(year, month - 1, 1));
+  }).format(new Date(range.from + 'T00:00:00Z'));
 }
 
 export default function ReportsPage() {
@@ -244,7 +226,7 @@ export default function ReportsPage() {
       return `${dateFrom || 'start'}_${dateTo || 'end'}`;
     }
 
-    return new Date().toISOString().slice(0, 10);
+    return getStoreDateKey();
   }
 
   async function exportPdf() {
@@ -258,7 +240,7 @@ export default function ReportsPage() {
       const html = buildReportsPdfHtml(
         data,
 
-        getPeriodLabel(),
+        'حسب يوم العمل: ' + getPeriodLabel(),
       );
 
       const result = await window.api.saveReportPdfFromHtml({
@@ -306,7 +288,7 @@ export default function ReportsPage() {
       const text = buildReportsCsv(
         data,
 
-        getPeriodLabel(),
+        'حسب يوم العمل: ' + getPeriodLabel(),
       );
 
       const result = await window.api.saveReportCsvText({
@@ -440,7 +422,8 @@ export default function ReportsPage() {
           <div>
             <h2 style={{ margin: '0 0 6px' }}>التقارير</h2>
             <p style={{ margin: 0, color: '#94a3b8', fontWeight: 700 }}>
-              ملخص المبيعات، الأرباح، الخزنة، الحسابات المالية، والمرتجعات
+              ملخص الحسابات والأرباح حسب يوم العمل المحاسبي. أرصدة الحسابات
+              الحالية لا تتغير بتغيير الفترة.
             </p>
           </div>
 
@@ -527,27 +510,39 @@ export default function ReportsPage() {
               {exporting === 'csv' ? 'جاري إنشاء CSV...' : 'تصدير CSV'}
             </button>
 
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => {
-                setMonthFilter('');
+            <div className="execution-date-range reports-accounting-range">
+              <label className="execution-date-field">
+                <span>من يوم عمل</span>
+                <input
+                  type="date"
+                  aria-label="من يوم عمل"
+                  max={dateTo || undefined}
+                  value={dateFrom}
+                  onChange={(e) => {
+                    setMonthFilter('');
 
-                setDateFrom(e.target.value);
-              }}
-              style={inputStyle}
-            />
+                    setDateFrom(e.target.value);
+                  }}
+                  style={inputStyle}
+                />
+              </label>
 
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => {
-                setMonthFilter('');
+              <label className="execution-date-field">
+                <span>إلى يوم عمل</span>
+                <input
+                  type="date"
+                  aria-label="إلى يوم عمل"
+                  min={dateFrom || undefined}
+                  value={dateTo}
+                  onChange={(e) => {
+                    setMonthFilter('');
 
-                setDateTo(e.target.value);
-              }}
-              style={inputStyle}
-            />
+                    setDateTo(e.target.value);
+                  }}
+                  style={inputStyle}
+                />
+              </label>
+            </div>
             {hasReportFilters && (
               <button
                 type="button"
@@ -1186,20 +1181,7 @@ function money(value: unknown) {
 }
 
 function formatDateOnly(value?: string) {
-  if (!value) return '—';
-
-  try {
-    const raw = String(value);
-    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
-
-    return new Date(normalized).toLocaleDateString('ar-EG', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-  } catch {
-    return value;
-  }
+  return formatCalendarDate(value);
 }
 
 const cardStyle: React.CSSProperties = {

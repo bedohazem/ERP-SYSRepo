@@ -1,4 +1,9 @@
 import { getDb } from '../db';
+import {
+  appendOperationDateFilters,
+  operationAccountingDateSql,
+  type OperationDateBasis,
+} from '../operation-date-sql';
 import { createCashMovement, resolveCashAccount } from './cash.repo';
 import {
   calculateSaleEarnedPoints,
@@ -49,6 +54,8 @@ export type ListSaleExchangesInput = {
 
   date_from?: string;
   date_to?: string;
+  date_basis?: OperationDateBasis;
+  shift_id?: number | null;
 
   status?: 'all' | 'active' | 'cancelled';
   payment_method?: string | null;
@@ -2038,7 +2045,19 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
 
   const params: any[] = [];
 
-  if (search) {
+  const invoiceNumberMatch = search.match(/^#\s*(\d+)$/);
+
+  const exchangeCodeMatch = search.match(/^EXC-\s*(\d+)$/i);
+
+  if (invoiceNumberMatch) {
+    where.push('se.original_sale_id = ?');
+
+    params.push(Number(invoiceNumberMatch[1]));
+  } else if (exchangeCodeMatch) {
+    where.push('se.id = ?');
+
+    params.push(Number(exchangeCodeMatch[1]));
+  } else if (search) {
     const q = `%${search}%`;
 
     where.push(`
@@ -2077,39 +2096,7 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
     params.push(q, q, q, q, q, q);
   }
 
-  if (input?.date_from) {
-    where.push(`
-      COALESCE(
-        NULLIF(
-          se.business_date,
-          ''
-        ),
-        date(
-          se.created_at,
-          'localtime'
-        )
-      ) >= ?
-    `);
-
-    params.push(input.date_from);
-  }
-
-  if (input?.date_to) {
-    where.push(`
-      COALESCE(
-        NULLIF(
-          se.business_date,
-          ''
-        ),
-        date(
-          se.created_at,
-          'localtime'
-        )
-      ) <= ?
-    `);
-
-    params.push(input.date_to);
-  }
+  appendOperationDateFilters(where, params, 'se', input);
 
   if (status === 'active') {
     where.push(`se.cancelled_at IS NULL`);
@@ -2142,17 +2129,7 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
       SELECT
         se.*,
 
-        COALESCE(
-          NULLIF(
-            se.business_date,
-            ''
-          ),
-          date(
-            se.created_at,
-            'localtime'
-          )
-        )
-          AS accounting_date,
+        ${operationAccountingDateSql('se')} AS accounting_date,
 
         s.customer_id,
 

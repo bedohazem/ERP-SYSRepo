@@ -623,10 +623,7 @@ export function getInventoryAnalytics(input?: InventoryAnalyticsInput) {
       si.quantity
         AS quantity_delta,
 
-      date(
-        s.created_at,
-        'localtime'
-      ) AS activity_date
+      erp_business_date(s.created_at) AS activity_date
 
     FROM sale_items si
 
@@ -650,10 +647,7 @@ export function getInventoryAnalytics(input?: InventoryAnalyticsInput) {
       -sri.quantity
         AS quantity_delta,
 
-      date(
-        sr.created_at,
-        'localtime'
-      ) AS activity_date
+      erp_business_date(sr.created_at) AS activity_date
 
     FROM sale_return_items sri
 
@@ -684,10 +678,7 @@ export function getInventoryAnalytics(input?: InventoryAnalyticsInput) {
       -sei.quantity
         AS quantity_delta,
 
-      date(
-        se.created_at,
-        'localtime'
-      ) AS activity_date
+      erp_business_date(se.created_at) AS activity_date
 
     FROM sale_exchange_items sei
 
@@ -719,10 +710,7 @@ export function getInventoryAnalytics(input?: InventoryAnalyticsInput) {
       sei.quantity
         AS quantity_delta,
 
-      date(
-        se.created_at,
-        'localtime'
-      ) AS activity_date
+      erp_business_date(se.created_at) AS activity_date
 
     FROM sale_exchange_items sei
 
@@ -763,10 +751,7 @@ export function getInventoryAnalytics(input?: InventoryAnalyticsInput) {
       SELECT
         si.variant_id,
 
-        date(
-          s.created_at,
-          'localtime'
-        ) AS activity_date
+        erp_business_date(s.created_at) AS activity_date
 
       FROM sale_items si
 
@@ -789,10 +774,7 @@ export function getInventoryAnalytics(input?: InventoryAnalyticsInput) {
         sei.new_variant_id
           AS variant_id,
 
-        date(
-          se.created_at,
-          'localtime'
-        ) AS activity_date
+        erp_business_date(se.created_at) AS activity_date
 
       FROM sale_exchange_items sei
 
@@ -839,11 +821,7 @@ export function getInventoryAnalytics(input?: InventoryAnalyticsInput) {
             SUM(
               CASE
                 WHEN a.activity_date >=
-                  date(
-                    'now',
-                    'localtime',
-                    '-29 days'
-                  )
+                  date(erp_business_date(CURRENT_TIMESTAMP), '-29 days')
 
                 THEN a.quantity_delta
 
@@ -998,11 +976,7 @@ export function getInventoryAnalytics(input?: InventoryAnalyticsInput) {
                   m.last_sale_date IS NULL
 
                   OR m.last_sale_date <
-                    date(
-                      'now',
-                      'localtime',
-                      '-90 days'
-                    )
+                    date(erp_business_date(CURRENT_TIMESTAMP), '-90 days')
                 )
 
               THEN 1
@@ -1027,11 +1001,7 @@ export function getInventoryAnalytics(input?: InventoryAnalyticsInput) {
                   m.last_sale_date IS NULL
 
                   OR m.last_sale_date <
-                    date(
-                      'now',
-                      'localtime',
-                      '-90 days'
-                    )
+                    date(erp_business_date(CURRENT_TIMESTAMP), '-90 days')
                 )
 
               THEN m.stock
@@ -1056,11 +1026,7 @@ export function getInventoryAnalytics(input?: InventoryAnalyticsInput) {
                   m.last_sale_date IS NULL
 
                   OR m.last_sale_date <
-                    date(
-                      'now',
-                      'localtime',
-                      '-90 days'
-                    )
+                    date(erp_business_date(CURRENT_TIMESTAMP), '-90 days')
                 )
 
               THEN m.inventory_value
@@ -1299,6 +1265,8 @@ export function getStockMovements(
   input: {
     variant_id?: number;
     search?: string;
+    date_from?: string;
+    date_to?: string;
     limit?: number;
     offset?: number;
   } = {},
@@ -1315,6 +1283,16 @@ export function getStockMovements(
 
   const where: string[] = [];
   const params: any[] = [];
+
+  if (input.date_from) {
+    where.push('erp_business_date(sm.created_at) >= ?');
+    params.push(input.date_from);
+  }
+
+  if (input.date_to) {
+    where.push('erp_business_date(sm.created_at) <= ?');
+    params.push(input.date_to);
+  }
 
   if (variantId) {
     where.push(`sm.variant_id = ?`);

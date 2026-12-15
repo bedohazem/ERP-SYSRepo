@@ -121,6 +121,8 @@ const SALE_PAYMENT_ENTRY_METHOD_VALUES = [
 const SALE_PAYMENT_STATUS_VALUES = ['paid', 'partial', 'unpaid'] as const;
 const SALE_LIST_PAYMENT_FILTER_VALUES = ['all', 'paid', 'unpaid'] as const;
 
+const OPERATION_DATE_BASIS_VALUES = ['created', 'business'] as const;
+
 const SALE_EXCHANGE_STATUS_VALUES = ['all', 'active', 'cancelled'] as const;
 const HELD_SALE_DISCOUNT_TYPES = ['amount', 'percent'] as const;
 
@@ -1366,6 +1368,16 @@ export function registerSalesIpc(): void {
 
       date_to: optionalDateOnly(payload.date_to, 'تاريخ النهاية') ?? undefined,
 
+      date_basis:
+        optionalEnumValue(
+          payload.date_basis,
+          OPERATION_DATE_BASIS_VALUES,
+          'أساس التاريخ',
+        ) ?? 'business',
+
+      shift_id:
+        optionalNonNegativeInteger(payload.shift_id, 'رقم الشفت') ?? undefined,
+
       status:
         optionalEnumValue(
           payload.status,
@@ -1526,6 +1538,16 @@ export function registerSalesIpc(): void {
 
       date_to: optionalDateOnly(payload.date_to, 'تاريخ النهاية') ?? undefined,
 
+      date_basis:
+        optionalEnumValue(
+          payload.date_basis,
+          OPERATION_DATE_BASIS_VALUES,
+          'أساس التاريخ',
+        ) ?? 'business',
+
+      shift_id:
+        optionalNonNegativeInteger(payload.shift_id, 'رقم الشفت') ?? undefined,
+
       limit: optionalPositiveInteger(payload.limit, 'عدد النتائج') ?? undefined,
 
       offset:
@@ -1568,6 +1590,16 @@ export function registerSalesIpc(): void {
         optionalDateOnly(payload.date_from, 'تاريخ البداية') ?? undefined,
 
       date_to: optionalDateOnly(payload.date_to, 'تاريخ النهاية') ?? undefined,
+
+      date_basis:
+        optionalEnumValue(
+          payload.date_basis,
+          OPERATION_DATE_BASIS_VALUES,
+          'أساس التاريخ',
+        ) ?? 'business',
+
+      shift_id:
+        optionalNonNegativeInteger(payload.shift_id, 'رقم الشفت') ?? undefined,
 
       limit: optionalPositiveInteger(payload.limit, 'عدد النتائج') ?? undefined,
 

@@ -1,3 +1,4 @@
+import { formatStoreExecutionTime } from './store-time-display';
 import {
   RECEIPT_KIND_LABELS,
   type ReceiptTarget,
@@ -12,19 +13,7 @@ const statuses = {
   pending: 'غير مؤكدة',
 } as const;
 function dateLabel(value: string) {
-  const date = new Date(
-    value.includes('T') ? value : value.replace(' ', 'T') + 'Z',
-  );
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleString('ar-EG', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      });
+  return formatStoreExecutionTime(value);
 }
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,

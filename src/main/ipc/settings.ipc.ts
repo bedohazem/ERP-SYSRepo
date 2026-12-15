@@ -1,3 +1,4 @@
+import { getStoreDateKey, getStoreTimeKey } from '../../shared/business-time';
 import { BrowserWindow, app, dialog, ipcMain, nativeImage } from 'electron';
 import type {
   IpcMainInvokeEvent,
@@ -82,34 +83,25 @@ function getErrorMessage(error: unknown) {
 }
 
 function getDefaultBackupName() {
-  const now = new Date();
-  const stamp = [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, '0'),
-    String(now.getDate()).padStart(2, '0'),
-    String(now.getHours()).padStart(2, '0'),
-    String(now.getMinutes()).padStart(2, '0'),
-  ].join('-');
+  const now = Date.now();
 
-  return `erp-backup-${stamp}.db`;
+  const stamp =
+    getStoreDateKey(now) +
+    '-' +
+    getStoreTimeKey(now).slice(0, 5).replace(/:/g, '-');
+
+  return 'erp-backup-' + stamp + '.db';
 }
 
 function getDefaultSelectiveBackupName() {
-  const now = new Date();
+  const now = Date.now();
 
-  const stamp = [
-    now.getFullYear(),
+  const stamp =
+    getStoreDateKey(now) +
+    '-' +
+    getStoreTimeKey(now).slice(0, 5).replace(/:/g, '-');
 
-    String(now.getMonth() + 1).padStart(2, '0'),
-
-    String(now.getDate()).padStart(2, '0'),
-
-    String(now.getHours()).padStart(2, '0'),
-
-    String(now.getMinutes()).padStart(2, '0'),
-  ].join('-');
-
-  return `erp-selective-${stamp}.erpbackup`;
+  return 'erp-selective-' + stamp + '.erpbackup';
 }
 
 const MAX_SELECTIVE_BACKUP_BYTES = 100 * 1024 * 1024;

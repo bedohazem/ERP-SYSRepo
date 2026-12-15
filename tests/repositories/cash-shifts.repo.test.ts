@@ -1560,6 +1560,71 @@ describe('cash shifts repository', () => {
     expect(summary.ending_drawer_balance).toBe(150);
   });
 
+  it.each([
+    {
+      season: 'summer transition',
+      openedAt: '2026-04-23 21:30:00',
+      closedAt: '2026-04-23 22:30:00',
+      businessDate: '2026-04-23',
+    },
+    {
+      season: 'winter transition',
+      openedAt: '2026-10-29 20:30:00',
+      closedAt: '2026-10-29 21:30:00',
+      businessDate: '2026-10-29',
+    },
+    {
+      season: 'normal winter night',
+      openedAt: '2026-12-10 22:30:00',
+      closedAt: '2026-12-10 23:30:00',
+      businessDate: '2026-12-11',
+    },
+  ])('preserves elapsed shift duration during $season', (scenario) => {
+    const shift = openCashShift({
+      opening_counted_amount: 0,
+      opened_by: 1,
+    });
+
+    closeCashShift({
+      shift_id: shift.id,
+      closing_counted_amount: 0,
+      left_for_next_shift: 0,
+      closed_by: 1,
+    });
+
+    getDb()
+      .prepare(
+        `
+        UPDATE cash_shifts
+        SET
+          opened_at = ?,
+          closed_at = ?,
+          business_date = ?
+        WHERE id = ?
+      `,
+      )
+      .run(
+        scenario.openedAt,
+        scenario.closedAt,
+        scenario.businessDate,
+        shift.id,
+      );
+
+    const result = listCashShifts({
+      status: 'closed',
+      date_from: scenario.businessDate,
+      date_to: scenario.businessDate,
+    });
+
+    expect(result.total).toBe(1);
+
+    expect(result.rows[0]).toMatchObject({
+      id: shift.id,
+      duration_minutes: 60,
+      business_date: scenario.businessDate,
+    });
+  });
+
   it('lists shift history with operational drawer totals', () => {
     const firstShift = openCashShift({
       opening_counted_amount: 500,

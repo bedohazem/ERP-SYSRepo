@@ -140,12 +140,12 @@ export function listActivityLogs(input?: ActivityLogFilter) {
   const offset = Math.max(Number(input?.offset || 0), 0);
 
   if (input?.date_from) {
-    where.push(`datetime(al.created_at, 'localtime') >= datetime(?)`);
+    where.push(`erp_business_date(al.created_at) >= date(?)`);
     params.push(`${input.date_from} 00:00:00`);
   }
 
   if (input?.date_to) {
-    where.push(`datetime(al.created_at, 'localtime') <= datetime(?)`);
+    where.push(`erp_business_date(al.created_at) <= date(?)`);
     params.push(`${input.date_to} 23:59:59`);
   }
 
@@ -332,10 +332,7 @@ export function listCashDrawerNoSaleEvents(input?: CashDrawerNoSaleFilter) {
 
   if (input?.date_from) {
     baseWhere.push(`
-      datetime(
-        al.created_at,
-        'localtime'
-      ) >= datetime(?)
+      erp_business_date(al.created_at) >= date(?)
     `);
 
     baseParams.push(`${input.date_from} 00:00:00`);
@@ -343,10 +340,7 @@ export function listCashDrawerNoSaleEvents(input?: CashDrawerNoSaleFilter) {
 
   if (input?.date_to) {
     baseWhere.push(`
-      datetime(
-        al.created_at,
-        'localtime'
-      ) <= datetime(?)
+      erp_business_date(al.created_at) <= date(?)
     `);
 
     baseParams.push(`${input.date_to} 23:59:59`);

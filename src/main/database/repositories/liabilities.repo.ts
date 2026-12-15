@@ -462,6 +462,10 @@ export function getLiabilityStatement(liabilityId: number) {
       `
       SELECT
         p.*,
+        COALESCE(
+          NULLIF(p.business_date, ''),
+          erp_business_date(p.created_at)
+        ) AS accounting_date,
         u.name AS created_by_name
       FROM store_liability_payments p
       LEFT JOIN users u ON u.id = p.created_by
@@ -731,12 +735,12 @@ export function getLiabilitiesSummary(input?: {
   const params: any[] = [];
 
   if (input?.date_from) {
-    where.push(`datetime(p.created_at, 'localtime') >= datetime(?)`);
+    where.push(`erp_business_date(p.created_at) >= date(?)`);
     params.push(`${input.date_from} 00:00:00`);
   }
 
   if (input?.date_to) {
-    where.push(`datetime(p.created_at, 'localtime') <= datetime(?)`);
+    where.push(`erp_business_date(p.created_at) <= date(?)`);
     params.push(`${input.date_to} 23:59:59`);
   }
 

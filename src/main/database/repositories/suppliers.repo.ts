@@ -226,10 +226,7 @@ export function getSupplierAgingSummary(
 
             CAST(
               julianday(
-                date(
-                  'now',
-                  'localtime'
-                )
+                erp_business_date(CURRENT_TIMESTAMP)
               )
               -
               julianday(
@@ -239,10 +236,7 @@ export function getSupplierAgingSummary(
                     ''
                   ),
 
-                  date(
-                    pi.created_at,
-                    'localtime'
-                  )
+                  erp_business_date(pi.created_at)
                 )
               )
 
@@ -552,10 +546,7 @@ export function getSupplierDueSummary(
             )
           ) AS due_date,
 
-          date(
-            'now',
-            'localtime'
-          ) AS today_date
+          erp_business_date(CURRENT_TIMESTAMP) AS today_date
 
         FROM purchase_invoices pi
 

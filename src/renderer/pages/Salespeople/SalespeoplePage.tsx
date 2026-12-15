@@ -5,6 +5,12 @@ import PaginationBar, {
 } from '../../components/PaginationBar';
 
 import { formatMoney } from '../../../shared/money';
+import {
+  getStoreDateKey,
+  getCalendarMonthRange,
+} from '../../../shared/business-time';
+import { formatCalendarDate } from '../../utils/store-time-display';
+import RecordExecutionTime from '../../components/RecordExecutionTime';
 
 type SalespersonPerformance = {
   id: number;
@@ -33,36 +39,17 @@ type SalespersonPerformance = {
 };
 
 function getCurrentMonth() {
-  const now = new Date();
-
-  const year = now.getFullYear();
-
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-
-  return `${year}-${month}`;
+  return getStoreDateKey().slice(0, 7);
 }
 
 function getMonthRange(month: string) {
-  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  const range = getCalendarMonthRange(month);
 
-  if (!match) {
-    return null;
-  }
-
-  const year = Number(match[1]);
-
-  const monthNumber = Number(match[2]);
-
-  if (monthNumber < 1 || monthNumber > 12) {
-    return null;
-  }
-
-  const lastDay = new Date(year, monthNumber, 0).getDate();
+  if (!range) return null;
 
   return {
-    date_from: `${month}-01`,
-
-    date_to: `${month}-${String(lastDay).padStart(2, '0')}`,
+    date_from: range.from,
+    date_to: range.to,
   };
 }
 
@@ -179,6 +166,7 @@ export default function SalespeoplePage() {
     try {
       const result = await window.api.listSales({
         salesperson_id: salespersonId,
+        date_basis: 'business',
 
         date_from: range.date_from,
 
@@ -1151,7 +1139,7 @@ export default function SalespeoplePage() {
                   fontWeight: 700,
                 }}
               >
-                الفواتير المرتبطة بالبائع خلال {month}
+                فواتير البائع حسب الشهر المحاسبي {month}
               </div>
             </div>
 
@@ -1240,9 +1228,31 @@ export default function SalespeoplePage() {
                         data-label="التاريخ"
                         style={tdStyle}
                       >
-                        {sale.business_date ||
-                          String(sale.created_at || '').slice(0, 10) ||
-                          '—'}
+                        <div className="seller-invoice-time">
+                          <RecordExecutionTime value={sale.created_at} />
+
+                          <span
+                            className="invoice-operation-shift"
+                            data-has-shift={Number(sale.shift_id || 0) > 0}
+                          >
+                            {Number(sale.shift_id || 0) > 0 ? (
+                              <>
+                                شفت <bdi dir="ltr">#{sale.shift_id}</bdi>
+                              </>
+                            ) : (
+                              'بدون شفت'
+                            )}
+                          </span>
+
+                          <div className="seller-invoice-business-date">
+                            <span>يوم العمل</span>
+                            <bdi dir="ltr">
+                              {formatCalendarDate(
+                                sale.accounting_date ?? sale.business_date,
+                              )}
+                            </bdi>
+                          </div>
+                        </div>
                       </td>
 
                       <td

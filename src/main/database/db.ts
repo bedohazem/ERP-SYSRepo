@@ -4,6 +4,7 @@ import { app } from 'electron';
 import { hashPassword } from '../security/password';
 import { runDatabaseMigrations } from './migrations/migrations';
 import { isTestAdminSeedAllowed } from '../test-runtime';
+import { getStoredTimestampBusinessDate } from '../../shared/business-time';
 
 let db: Database.Database;
 
@@ -578,6 +579,12 @@ export function getDb(): Database.Database {
     const dbPath = getDbPath();
 
     db = new Database(dbPath);
+
+    db.function(
+      'erp_business_date',
+      { deterministic: true },
+      (value: unknown) => getStoredTimestampBusinessDate(value),
+    );
 
     db.exec(`
       PRAGMA foreign_keys = ON;
@@ -1866,7 +1873,7 @@ export function getDb(): Database.Database {
           db.prepare(
             `
             UPDATE sales
-            SET business_date = date(created_at, 'localtime')
+            SET business_date = erp_business_date(created_at)
             WHERE business_date IS NULL
               OR TRIM(business_date) = ''
             `,
@@ -2372,7 +2379,7 @@ export function getDb(): Database.Database {
             UPDATE purchase_invoices
 
             SET business_date =
-              date(created_at, 'localtime')
+              erp_business_date(created_at)
 
             WHERE
               business_date IS NULL
@@ -3229,10 +3236,7 @@ export function getDb(): Database.Database {
             UPDATE cash_shifts
 
             SET business_date =
-              date(
-                opened_at,
-                'localtime'
-              )
+              erp_business_date(opened_at)
 
             WHERE
               business_date IS NULL
@@ -3285,10 +3289,7 @@ export function getDb(): Database.Database {
                         ''
                       ),
 
-                      date(
-                        cs.opened_at,
-                        'localtime'
-                      )
+                      erp_business_date(cs.opened_at)
                     )
 
                   FROM cash_shifts cs
@@ -3300,10 +3301,7 @@ export function getDb(): Database.Database {
                   LIMIT 1
                 ),
 
-                date(
-                  expenses.created_at,
-                  'localtime'
-                )
+                erp_business_date(expenses.created_at)
               )
 
             WHERE
@@ -3357,10 +3355,7 @@ export function getDb(): Database.Database {
                         ''
                       ),
 
-                      date(
-                        cs.opened_at,
-                        'localtime'
-                      )
+                      erp_business_date(cs.opened_at)
                     )
 
                   FROM cash_shifts cs
@@ -3372,10 +3367,7 @@ export function getDb(): Database.Database {
                   LIMIT 1
                 ),
 
-                date(
-                  purchase_returns.created_at,
-                  'localtime'
-                )
+                erp_business_date(purchase_returns.created_at)
               )
 
             WHERE
@@ -3392,10 +3384,7 @@ export function getDb(): Database.Database {
             UPDATE store_liabilities
 
             SET business_date =
-              date(
-                created_at,
-                'localtime'
-              )
+              erp_business_date(created_at)
 
             WHERE
               business_date IS NULL
@@ -3420,10 +3409,7 @@ export function getDb(): Database.Database {
                         ''
                       ),
 
-                      date(
-                        cs.opened_at,
-                        'localtime'
-                      )
+                      erp_business_date(cs.opened_at)
                     )
 
                   FROM cash_shifts cs
@@ -3435,10 +3421,7 @@ export function getDb(): Database.Database {
                   LIMIT 1
                 ),
 
-                date(
-                  store_liability_payments.created_at,
-                  'localtime'
-                )
+                erp_business_date(store_liability_payments.created_at)
               )
 
             WHERE
