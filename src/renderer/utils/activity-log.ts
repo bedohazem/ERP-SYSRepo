@@ -110,6 +110,7 @@ export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
   cash_day_closed: 'تقفيل يوم الخزنة',
   cash_day_close_updated: 'تعديل تقفيل يوم',
   cash_day_close_cancelled: 'إلغاء تقفيل يوم',
+  cash_shift_clock_approved: 'اعتماد توقيت شفت مفتوح',
   cash_shift_opened: 'فتح شفت',
   cash_shift_closed: 'إغلاق شفت',
   cash_shift_force_closed: 'إغلاق طارئ لشفت بدون جرد',

@@ -3294,6 +3294,21 @@ declare global {
 
         requires_date_confirmation: boolean;
       }>;
+      getOpenShiftClockApproval: () => Promise<{
+        shift_id: number;
+        business_date: string;
+        previous_reference_ms: number;
+        current_epoch_ms: number;
+      } | null>;
+
+      approveOpenShiftClock: (input: {
+        shift_id: number;
+        previous_reference_ms: number;
+        current_epoch_ms: number;
+        admin_username?: string;
+        admin_password: string;
+      }) => Promise<{ ok: boolean }>;
+
       checkCashShiftClock: () => Promise<{
         ok: boolean;
       }>;

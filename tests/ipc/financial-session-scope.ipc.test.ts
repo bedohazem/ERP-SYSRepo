@@ -71,6 +71,13 @@ async function invoke(
   return handler(event, ...args);
 }
 
+import { resetSystemClockRuntimeAnchor } from '../../src/main/database/system-clock-guard';
+
+import {
+  getSessionSettings,
+  saveSessionSettings,
+} from '../../src/main/database/repositories/session-settings.repo';
+
 describe('financial IPC session scope', () => {
   beforeAll(() => {
     vi.mocked(ipcMain.handle).mockImplementation((channel, handler) => {
@@ -92,6 +99,377 @@ describe('financial IPC session scope', () => {
 
     closeDb();
   });
+
+  it('requires valid administrator credentials for open shift clock approval', async () => {
+    const admin = findUserByUsername('admin')!;
+
+    const cashier = createUser(
+      'Clock Approval Cashier',
+      'clock_approval_cashier',
+      'Cashier5678',
+      'cashier',
+    );
+
+    const shift = openCashShift({
+      opened_by: cashier.id,
+      opening_counted_amount: 0,
+    });
+
+    const previous = Date.now() - 25 * 60 * 60 * 1000;
+    const openedAt = new Date(previous).toISOString();
+
+    const db = getDb();
+
+    db.prepare(
+      `
+      UPDATE cash_shifts
+      SET
+        opened_at = ?,
+        business_date = erp_business_date(?)
+      WHERE id = ?
+    `,
+    ).run(openedAt, openedAt, shift.id);
+
+    db.prepare(
+      `
+      INSERT INTO app_settings (key, value)
+      VALUES (
+        'system_clock_last_seen_epoch_ms',
+        ?
+      )
+      ON CONFLICT(key)
+      DO UPDATE SET value = excluded.value
+    `,
+    ).run(String(previous));
+
+    const anonymous = makeClient();
+    const client = makeClient();
+
+    startAuthSession(client.event, cashier.id);
+
+    const oldBypass = process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
+
+    try {
+      delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
+
+      await expect(
+        invoke(anonymous.event, 'cash-shifts:clock-approval-status'),
+      ).rejects.toThrow();
+
+      const pending = await invoke(
+        client.event,
+        'cash-shifts:clock-approval-status',
+      );
+
+      expect(pending.shift_id).toBe(shift.id);
+
+      await expect(
+        invoke(anonymous.event, 'cash-shifts:approve-clock', {
+          ...pending,
+          admin_username: 'admin',
+          admin_password: 'Admin1234',
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        invoke(client.event, 'cash-shifts:approve-clock', {
+          ...pending,
+          admin_username: 'admin',
+          admin_password: 'wrong-password',
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        invoke(client.event, 'cash-shifts:approve-clock', {
+          ...pending,
+          admin_username: 'clock_approval_cashier',
+          admin_password: 'Cashier5678',
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        invoke(client.event, 'cash-shifts:clock-check'),
+      ).rejects.toThrow();
+
+      expect(
+        await invoke(client.event, 'cash-shifts:approve-clock', {
+          ...pending,
+          admin_username: 'admin',
+          admin_password: 'Admin1234',
+        }),
+      ).toEqual({ ok: true });
+
+      expect(
+        await invoke(client.event, 'cash-shifts:clock-approval-status'),
+      ).toBeNull();
+
+      expect(await invoke(client.event, 'cash-shifts:clock-check')).toEqual({
+        ok: true,
+      });
+
+      expect(
+        db
+          .prepare(
+            `
+          SELECT user_id, approved_by, entity_id
+          FROM activity_logs
+          WHERE action = 'cash_shift_clock_approved'
+        `,
+          )
+          .get(),
+      ).toEqual({
+        user_id: cashier.id,
+        approved_by: admin.id,
+        entity_id: shift.id,
+      });
+
+      expect(
+        db
+          .prepare(
+            `
+          SELECT status, business_date, opened_at
+          FROM cash_shifts
+          WHERE id = ?
+        `,
+          )
+          .get(shift.id),
+      ).toEqual({
+        status: 'open',
+        business_date: pending.business_date,
+        opened_at: openedAt,
+      });
+    } finally {
+      if (oldBypass === undefined) {
+        delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
+      } else {
+        process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS = oldBypass;
+      }
+    }
+  }, 30000);
+
+  it('does not extend idle sessions through passive clock polling', async () => {
+    const admin = findUserByUsername('admin')!;
+    const originalSettings = getSessionSettings();
+
+    vi.useFakeTimers();
+
+    try {
+      saveSessionSettings({
+        auto_lock_enabled: true,
+        idle_minutes: 5,
+      });
+
+      const { event } = makeClient();
+
+      startAuthSession(event, admin.id);
+
+      vi.advanceTimersByTime(2 * 60 * 1000);
+
+      expect(
+        await invoke(event, 'cash-shifts:clock-approval-status'),
+      ).toBeNull();
+
+      vi.advanceTimersByTime(2 * 60 * 1000);
+
+      expect(
+        await invoke(event, 'cash-shifts:clock-approval-status'),
+      ).toBeNull();
+
+      vi.advanceTimersByTime(61 * 1000);
+
+      await expect(
+        invoke(event, 'cash-shifts:clock-approval-status'),
+      ).rejects.toThrow('عدم الاستخدام');
+    } finally {
+      vi.useRealTimers();
+
+      saveSessionSettings(originalSettings);
+
+      resetSystemClockRuntimeAnchor();
+    }
+  });
+
+  it('requires real administrator credentials for open shift clock approval', async () => {
+    const db = getDb();
+
+    const admin = findUserByUsername('admin')!;
+
+    const cashier = createUser(
+      'Clock Approval Cashier',
+      'clock_approval_cashier',
+      'Cashier5678',
+      'cashier',
+    );
+
+    const shift = openCashShift({
+      opened_by: cashier.id,
+      opening_counted_amount: 0,
+    });
+
+    const before = Date.now() - 25 * 60 * 60 * 1000;
+
+    db.prepare(
+      `
+      UPDATE cash_shifts
+      SET
+        opened_at = ?,
+        business_date = erp_business_date(?)
+      WHERE id = ?
+    `,
+    ).run(
+      new Date(before).toISOString(),
+      new Date(before).toISOString(),
+      shift.id,
+    );
+
+    db.prepare(
+      `
+      INSERT INTO app_settings (key, value)
+      VALUES (
+        'system_clock_last_seen_epoch_ms',
+        ?
+      )
+      ON CONFLICT(key)
+      DO UPDATE SET value = excluded.value
+    `,
+    ).run(String(before));
+
+    const anonymous = makeClient();
+
+    const cashierClient = makeClient();
+
+    startAuthSession(cashierClient.event, cashier.id);
+
+    resetSystemClockRuntimeAnchor();
+
+    delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
+
+    try {
+      await expect(
+        invoke(anonymous.event, 'cash-shifts:clock-approval-status'),
+      ).rejects.toThrow('سجل الدخول أولًا');
+
+      const pending = await invoke(
+        cashierClient.event,
+        'cash-shifts:clock-approval-status',
+      );
+
+      expect(pending).toMatchObject({
+        shift_id: shift.id,
+        previous_reference_ms: before,
+      });
+
+      const payload = {
+        shift_id: pending.shift_id,
+        previous_reference_ms: pending.previous_reference_ms,
+        current_epoch_ms: pending.current_epoch_ms,
+        admin_username: admin.username,
+        admin_password: 'Admin1234',
+      };
+
+      await expect(
+        invoke(anonymous.event, 'cash-shifts:approve-clock', payload),
+      ).rejects.toThrow('سجل الدخول أولًا');
+
+      await expect(
+        invoke(cashierClient.event, 'cash-shifts:approve-clock', {
+          ...payload,
+          admin_password: 'WrongPassword',
+        }),
+      ).rejects.toThrow('بيانات اعتماد المدير غير صحيحة');
+
+      await expect(
+        invoke(cashierClient.event, 'cash-shifts:approve-clock', {
+          ...payload,
+          admin_username: cashier.username,
+          admin_password: 'Cashier5678',
+        }),
+      ).rejects.toThrow('بيانات اعتماد المدير غير صحيحة');
+
+      await expect(
+        invoke(cashierClient.event, 'cash-shifts:clock-check'),
+      ).rejects.toThrow('يلزم اعتماد المدير');
+
+      db.exec(`
+        CREATE TEMP TRIGGER reject_clock_approval_audit
+        BEFORE INSERT ON activity_logs
+        WHEN NEW.action = 'cash_shift_clock_approved'
+        BEGIN
+          SELECT RAISE(ABORT, 'Audit failed');
+        END;
+      `);
+
+      try {
+        await expect(
+          invoke(cashierClient.event, 'cash-shifts:approve-clock', payload),
+        ).rejects.toThrow('تعذر تسجيل سجل المراجعة');
+
+        expect(
+          await invoke(
+            cashierClient.event,
+            'cash-shifts:clock-approval-status',
+          ),
+        ).toMatchObject({
+          previous_reference_ms: before,
+        });
+      } finally {
+        db.exec('DROP TRIGGER IF EXISTS reject_clock_approval_audit');
+      }
+
+      expect(
+        await invoke(cashierClient.event, 'cash-shifts:approve-clock', payload),
+      ).toEqual({ ok: true });
+
+      expect(
+        await invoke(cashierClient.event, 'cash-shifts:clock-approval-status'),
+      ).toBeNull();
+
+      expect(
+        await invoke(cashierClient.event, 'cash-shifts:clock-check'),
+      ).toEqual({ ok: true });
+
+      expect(
+        db
+          .prepare(
+            `
+          SELECT user_id, approved_by, entity_id
+          FROM activity_logs
+          WHERE action = 'cash_shift_clock_approved'
+        `,
+          )
+          .all(),
+      ).toEqual([
+        {
+          user_id: cashier.id,
+          approved_by: admin.id,
+          entity_id: shift.id,
+        },
+      ]);
+
+      expect(
+        db
+          .prepare(
+            `
+          SELECT status, business_date
+          FROM cash_shifts
+          WHERE id = ?
+        `,
+          )
+          .get(shift.id),
+      ).toEqual({
+        status: 'open',
+        business_date: pending.business_date,
+      });
+
+      await expect(
+        invoke(cashierClient.event, 'cash-shifts:approve-clock', payload),
+      ).rejects.toThrow('لا يوجد اعتماد توقيت مطلوب');
+    } finally {
+      process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS = '1';
+
+      resetSystemClockRuntimeAnchor();
+    }
+  }, 30000);
 
   it('requires authentication for cash and reports summaries', async () => {
     const { event } = makeClient();

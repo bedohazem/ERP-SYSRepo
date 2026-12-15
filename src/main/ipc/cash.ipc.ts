@@ -58,7 +58,11 @@ import {
   userHasPermission,
 } from '../database/repositories/user.repo';
 import { resolveFinancialBusinessDate } from '../database/financial-business-date';
-import { assertSystemClockStable } from '../database/system-clock-guard';
+import {
+  assertSystemClockStable,
+  getOpenShiftClockApproval,
+  approveOpenShiftClock,
+} from '../database/system-clock-guard';
 import { protectSalesCostData } from './sales-cost-protection';
 
 const CASH_ACCOUNT_INPUT_VALUES = [
@@ -711,6 +715,52 @@ export function registerCashIpc(): void {
       };
     },
   );
+
+  ipcMain.handle('cash-shifts:clock-approval-status', (event) => {
+    requirePermission(event, 'shifts.operate_own', false);
+
+    return getOpenShiftClockApproval();
+  });
+
+  ipcMain.handle('cash-shifts:approve-clock', (event, input: unknown) => {
+    const actor = requirePermission(event, 'shifts.operate_own');
+
+    const payload = requireObjectInput(input, 'بيانات اعتماد توقيت الشفت');
+
+    const shiftId = requirePositiveInteger(payload.shift_id, 'رقم الشفت');
+
+    const previousReference = requirePositiveInteger(
+      payload.previous_reference_ms,
+      'المرجع الزمني',
+    );
+
+    const currentEpoch = requirePositiveInteger(
+      payload.current_epoch_ms,
+      'التوقيت الحالي',
+    );
+
+    const username = optionalStringValue(
+      payload.admin_username,
+      'اسم مستخدم المدير',
+      200,
+    );
+
+    const password = optionalStringValue(
+      payload.admin_password,
+      'كلمة مرور المدير',
+      256,
+    );
+
+    const approval = requireAdminApprovalForActor(actor, username, password);
+
+    return approveOpenShiftClock(
+      actor.id,
+      approval.id,
+      shiftId,
+      previousReference,
+      currentEpoch,
+    );
+  });
 
   ipcMain.handle('cash-shifts:opening-preview', (event) => {
     const actor = requirePermission(event, 'shifts.operate_own');

@@ -375,6 +375,10 @@ contextBridge.exposeInMainWorld('api', {
   getCashShiftDetails: (shiftId) => invokeMain('cash-shifts:details', shiftId),
   listCashShiftVariances: (input) =>
     invokeMain('cash-shifts:list-variances', input),
+  getOpenShiftClockApproval: () =>
+    invokeMain('cash-shifts:clock-approval-status'),
+  approveOpenShiftClock: (input) =>
+    invokeMain('cash-shifts:approve-clock', input),
   checkCashShiftClock: () => invokeMain('cash-shifts:clock-check'),
   resolveCashShiftVariance: (input) =>
     invokeMain('cash-shifts:resolve-variance', input),

@@ -112,6 +112,19 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
   const [openingAdminUsername, setOpeningAdminUsername] = useState('');
 
   const [openingAdminPassword, setOpeningAdminPassword] = useState('');
+  const [clockApproval, setClockApproval] =
+    useState<Awaited<ReturnType<typeof window.api.getOpenShiftClockApproval>>>(
+      null,
+    );
+
+  const [clockApprovalOpen, setClockApprovalOpen] = useState(false);
+
+  const [clockAdminUsername, setClockAdminUsername] = useState('');
+
+  const [clockAdminPassword, setClockAdminPassword] = useState('');
+
+  const [clockApprovalError, setClockApprovalError] = useState('');
+
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{
     id: number;
@@ -158,6 +171,111 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
 
     void refreshShift();
   }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !openShift?.id) {
+      return;
+    }
+
+    let active = true;
+
+    async function checkApproval() {
+      try {
+        const result = await window.api.getOpenShiftClockApproval();
+
+        if (active) {
+          setClockApproval(result);
+        }
+      } catch {
+        // Runtime clock failures remain hard locks.
+        // They must not become administrator overrides.
+      }
+    }
+
+    void checkApproval();
+
+    const timer = window.setInterval(checkApproval, 15000);
+
+    window.addEventListener('focus', checkApproval);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+
+      window.removeEventListener('focus', checkApproval);
+    };
+  }, [user?.id, openShift?.id]);
+
+  async function openClockApprovalDialog() {
+    setBusy(true);
+
+    try {
+      const result = await window.api.getOpenShiftClockApproval();
+
+      setClockApproval(result);
+
+      if (!result) {
+        showToast('success', 'لا يوجد اعتماد توقيت مطلوب');
+
+        return;
+      }
+
+      setClockAdminUsername('');
+      setClockAdminPassword('');
+      setClockApprovalError('');
+      setClockApprovalOpen(true);
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof Error ? err.message : 'تعذر التحقق من توقيت الجهاز',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitClockApproval() {
+    if (!clockApproval) {
+      return;
+    }
+
+    if (
+      !clockAdminPassword.trim() ||
+      (user?.role !== 'admin' && !clockAdminUsername.trim())
+    ) {
+      setClockApprovalError('أدخل بيانات اعتماد المدير');
+
+      return;
+    }
+
+    setBusy(true);
+    setClockApprovalError('');
+
+    try {
+      await window.api.approveOpenShiftClock({
+        shift_id: clockApproval.shift_id,
+        previous_reference_ms: clockApproval.previous_reference_ms,
+        current_epoch_ms: clockApproval.current_epoch_ms,
+        admin_username: clockAdminUsername || undefined,
+        admin_password: clockAdminPassword,
+      });
+
+      setClockAdminPassword('');
+      setClockAdminUsername('');
+      setClockApproval(null);
+      setClockApprovalOpen(false);
+
+      showToast('success', 'تم اعتماد التوقيت واستكمال الشفت');
+
+      await refreshShift();
+    } catch (err) {
+      setClockApprovalError(
+        err instanceof Error ? err.message : 'تعذر اعتماد التوقيت',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const canCloseShift = useMemo(() => {
     if (!openShift || !user) {
@@ -659,7 +777,21 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
           )}
         </div>
 
-        {!openShift ? (
+        {openShift && clockApproval ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void openClockApprovalDialog()}
+            style={{
+              ...primaryButtonStyle,
+              minHeight: '34px',
+              padding: '0 12px',
+              background: '#b45309',
+            }}
+          >
+            اعتماد التوقيت
+          </button>
+        ) : !openShift ? (
           <button
             type="button"
             disabled={busy}
@@ -697,6 +829,137 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
           </span>
         )}
       </div>
+
+      {clockApprovalOpen && clockApproval && (
+        <div
+          className="theme-modal-overlay shift-header-dialog-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1000000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'rgba(0,0,0,0.65)',
+            padding: '16px',
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="اعتماد توقيت الشفت"
+            dir="rtl"
+            style={{
+              width: '460px',
+              maxWidth: '100%',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              background: panelBackground,
+              color: textColor,
+              padding: '22px',
+              borderRadius: '18px',
+              display: 'grid',
+              gap: '14px',
+              boxSizing: 'border-box',
+            }}
+          >
+            <h3 style={{ margin: 0 }}>اعتماد توقيت الشفت المفتوح</h3>
+
+            <div
+              style={{
+                padding: '12px',
+                borderRadius: '12px',
+                background: 'rgba(245,158,11,0.12)',
+                border: '1px solid rgba(245,158,11,0.4)',
+                lineHeight: 1.8,
+              }}
+            >
+              تم اكتشاف انقطاع زمني كبير. تأكد من صحة تاريخ ووقت الجهاز قبل
+              الاعتماد.
+              <br />
+              الشفت: #{clockApproval.shift_id}
+              <br />
+              يوم العمل: {clockApproval.business_date}
+              <br />
+              لن يتم تغيير يوم العمل المحفوظ.
+            </div>
+
+            <div style={{ color: mutedColor }}>
+              آخر وقت معتمد:{' '}
+              <bdi dir="ltr">
+                {new Date(clockApproval.previous_reference_ms).toLocaleString(
+                  'en-GB',
+                  {
+                    timeZone: 'Africa/Cairo',
+                  },
+                )}
+              </bdi>
+              <br />
+              الوقت المطلوب اعتماده:{' '}
+              <bdi dir="ltr">
+                {new Date(clockApproval.current_epoch_ms).toLocaleString(
+                  'en-GB',
+                  {
+                    timeZone: 'Africa/Cairo',
+                  },
+                )}
+              </bdi>
+            </div>
+
+            {user?.role !== 'admin' && (
+              <input
+                aria-label="اسم مستخدم المدير"
+                placeholder="اسم مستخدم المدير"
+                autoComplete="off"
+                value={clockAdminUsername}
+                onChange={(event) => setClockAdminUsername(event.target.value)}
+                disabled={busy}
+                style={inputStyle}
+              />
+            )}
+
+            <input
+              type="password"
+              aria-label="كلمة مرور المدير"
+              placeholder="كلمة مرور المدير"
+              autoComplete="off"
+              value={clockAdminPassword}
+              onChange={(event) => setClockAdminPassword(event.target.value)}
+              disabled={busy}
+              style={inputStyle}
+            />
+
+            {clockApprovalError && (
+              <div role="alert" style={{ color: '#ef4444' }}>
+                {clockApprovalError}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void submitClockApproval()}
+              style={primaryButtonStyle}
+            >
+              اعتماد التوقيت واستكمال الشفت
+            </button>
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setClockApprovalOpen(false);
+                setClockAdminPassword('');
+                setClockAdminUsername('');
+                setClockApprovalError('');
+              }}
+              style={secondaryButtonStyle}
+            >
+              إلغاء
+            </button>
+          </div>
+        </div>
+      )}
 
       {modal === 'open' && (
         <div

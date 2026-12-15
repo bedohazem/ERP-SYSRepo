@@ -1,3 +1,5 @@
+import { createCriticalActivityLog } from './repositories/activity.repo';
+import { parseStoredUtcTimestamp } from '../../shared/business-time';
 import { getDb } from './db';
 import { getStoreDateKey } from '../../shared/business-time';
 
@@ -6,6 +8,8 @@ const MAX_RUNTIME_DRIFT_MS = 10 * 1000;
 const MAX_BACKWARD_MS = 2 * 60 * 1000;
 
 const MAX_REFERENCE_FORWARD_STEP_MS = 36 * 60 * 60 * 1000;
+
+const MAX_OPEN_SHIFT_FORWARD_STEP_MS = 24 * 60 * 60 * 1000;
 /*
  * المنطقة الزمنية الثابتة للمتجر.
  *
@@ -183,12 +187,178 @@ export function assertRuntimeSystemClockStable() {
   }
 }
 
+type OpenShiftClockApproval = {
+  shift_id: number;
+  business_date: string;
+  previous_reference_ms: number;
+  current_epoch_ms: number;
+};
+
+function readClockReference(): number | null {
+  const row = getDb()
+    .prepare(
+      `
+    SELECT value
+    FROM app_settings
+    WHERE key = 'system_clock_last_seen_epoch_ms'
+  `,
+    )
+    .get() as { value: string } | undefined;
+
+  if (!row?.value?.trim()) {
+    return null;
+  }
+
+  const value = Number(row.value);
+
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+export function getOpenShiftClockApproval(): OpenShiftClockApproval | null {
+  if (isClockGuardBypassed()) {
+    return null;
+  }
+
+  assertRuntimeSystemClockStable();
+
+  const db = getDb();
+  const now = Date.now();
+
+  const shift = db
+    .prepare(
+      `
+    SELECT
+      id,
+      opened_at,
+      COALESCE(
+        NULLIF(business_date, ''),
+        erp_business_date(opened_at)
+      ) AS business_date
+    FROM cash_shifts
+    WHERE status = 'open'
+    ORDER BY id DESC
+    LIMIT 1
+  `,
+    )
+    .get() as
+    | {
+        id: number;
+        opened_at: string;
+        business_date: string;
+      }
+    | undefined;
+
+  if (!shift) {
+    return null;
+  }
+
+  const saved = readClockReference();
+  const opened = parseStoredUtcTimestamp(shift.opened_at);
+
+  const previous = saved ?? opened;
+
+  if (previous === null) {
+    throw new Error('تعذر التحقق من المرجع الزمني للشفت المفتوح');
+  }
+
+  if (now + MAX_BACKWARD_MS < previous) {
+    lockClock(
+      'ساعة الجهاز أقدم من آخر وقت مسجل في النظام. اضبط التاريخ والوقت ثم أعد تشغيل البرنامج.',
+    );
+
+    throw new Error(clockLockedMessage!);
+  }
+
+  if (now - previous <= MAX_OPEN_SHIFT_FORWARD_STEP_MS) {
+    return null;
+  }
+
+  return {
+    shift_id: shift.id,
+    business_date: shift.business_date,
+    previous_reference_ms: previous,
+    current_epoch_ms: now,
+  };
+}
+
+export function approveOpenShiftClock(
+  actorId: number,
+  approvedBy: number,
+  expectedShiftId: number,
+  expectedReferenceMs: number,
+  expectedEpochMs: number,
+) {
+  assertRuntimeSystemClockStable();
+
+  const db = getDb();
+
+  return db.transaction(() => {
+    const pending = getOpenShiftClockApproval();
+
+    if (!pending) {
+      throw new Error('لا يوجد اعتماد توقيت مطلوب للشفت الحالي');
+    }
+
+    if (
+      pending.shift_id !== expectedShiftId ||
+      pending.previous_reference_ms !== expectedReferenceMs ||
+      Math.abs(pending.current_epoch_ms - expectedEpochMs) > 5 * 60 * 1000
+    ) {
+      throw new Error('تغيرت بيانات الاعتماد. أعد فتح نافذة اعتماد التوقيت');
+    }
+
+    const admin = db
+      .prepare(
+        `
+      SELECT id
+      FROM users
+      WHERE id = ?
+        AND role = 'admin'
+        AND is_active = 1
+    `,
+      )
+      .get(approvedBy);
+
+    if (!admin) {
+      throw new Error('موافقة المدير غير صالحة');
+    }
+
+    createCriticalActivityLog({
+      user_id: actorId,
+      approved_by: approvedBy,
+      action: 'cash_shift_clock_approved',
+      entity: 'cash_shift',
+      entity_id: pending.shift_id,
+      details: JSON.stringify({
+        shift_id: pending.shift_id,
+        business_date: pending.business_date,
+        previous_reference_at: new Date(
+          pending.previous_reference_ms,
+        ).toISOString(),
+        approved_reference_at: new Date(pending.current_epoch_ms).toISOString(),
+      }),
+    });
+
+    saveSystemClockReference(pending.current_epoch_ms);
+
+    return { ok: true };
+  })();
+}
+
 export function assertSystemClockStable() {
   if (isClockGuardBypassed()) {
     return;
   }
 
   assertRuntimeSystemClockStable();
+
+  const pending = getOpenShiftClockApproval();
+
+  if (pending) {
+    throw new Error(
+      'يلزم اعتماد المدير لتوقيت الجهاز قبل استكمال الشفت المفتوح',
+    );
+  }
 
   const nowMs = Date.now();
 

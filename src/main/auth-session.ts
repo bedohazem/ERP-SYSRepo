@@ -110,6 +110,7 @@ export function startAuthSession(
 function validateSession(
   event: IpcMainInvokeEvent,
   allowPasswordChange: boolean,
+  touchActivity = true,
 ): {
   id: number;
   role: string;
@@ -153,7 +154,9 @@ function validateSession(
    * أي IPC Authenticated حقيقية
    * تعتبر نشاطًا للمستخدم.
    */
-  session.lastActivityMonotonicMs = nowMonotonicMs;
+  if (touchActivity) {
+    session.lastActivityMonotonicMs = nowMonotonicMs;
+  }
 
   return {
     id: user.id,
@@ -163,11 +166,14 @@ function validateSession(
   };
 }
 
-export function requireAuthenticatedUser(event: IpcMainInvokeEvent): {
+export function requireAuthenticatedUser(
+  event: IpcMainInvokeEvent,
+  touchActivity = true,
+): {
   id: number;
   role: string;
 } {
-  const user = validateSession(event, false);
+  const user = validateSession(event, false, touchActivity);
 
   return {
     id: user.id,
@@ -178,11 +184,12 @@ export function requireAuthenticatedUser(event: IpcMainInvokeEvent): {
 export function requirePermission(
   event: IpcMainInvokeEvent,
   permission: PermissionKey,
+  touchActivity = true,
 ): {
   id: number;
   role: string;
 } {
-  const user = requireAuthenticatedUser(event);
+  const user = requireAuthenticatedUser(event, touchActivity);
 
   /*
    * Admin Full Access دائمًا.

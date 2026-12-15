@@ -13,6 +13,195 @@ describe('system clock guard', () => {
     closeDb();
   });
 
+  it('requires approval after a large forward gap with an open shift', async () => {
+    const before = Date.parse('2026-12-10T12:00:00Z');
+
+    const now = before + 48 * 60 * 60 * 1000;
+
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+
+    vi.resetModules();
+
+    const dbModule = await import('../../src/main/database/db');
+
+    const shifts =
+      await import('../../src/main/database/repositories/cash-shifts.repo');
+
+    const guard = await import('../../src/main/database/system-clock-guard');
+
+    dbModule.resetDatabaseData();
+
+    const shift = shifts.openCashShift({
+      opened_by: 1,
+      opening_counted_amount: 0,
+    });
+
+    const db = dbModule.getDb();
+
+    db.prepare(
+      `
+      UPDATE cash_shifts
+      SET
+        opened_at = '2026-12-10 12:00:00',
+        business_date = '2026-12-10'
+      WHERE id = ?
+    `,
+    ).run(shift.id);
+
+    db.prepare(
+      `
+      INSERT INTO app_settings (key, value)
+      VALUES (
+        'system_clock_last_seen_epoch_ms',
+        ?
+      )
+      ON CONFLICT(key)
+      DO UPDATE SET value = excluded.value
+    `,
+    ).run(String(before));
+
+    delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
+
+    const pending = guard.getOpenShiftClockApproval();
+
+    expect(pending).toMatchObject({
+      shift_id: shift.id,
+      business_date: '2026-12-10',
+      previous_reference_ms: before,
+    });
+
+    expect(() => guard.assertSystemClockStable()).toThrow();
+
+    expect(() =>
+      shifts.closeCashShift({
+        shift_id: shift.id,
+        closed_by: 1,
+        closing_counted_amount: 0,
+        left_for_next_shift: 0,
+      }),
+    ).toThrow();
+
+    expect(() =>
+      guard.approveOpenShiftClock(1, 999999, shift.id, before, now),
+    ).toThrow();
+
+    expect(() =>
+      guard.approveOpenShiftClock(1, 1, shift.id + 1, before, now),
+    ).toThrow();
+
+    expect(() => guard.assertSystemClockStable()).toThrow();
+
+    expect(guard.approveOpenShiftClock(1, 1, shift.id, before, now)).toEqual({
+      ok: true,
+    });
+
+    expect(guard.getOpenShiftClockApproval()).toBeNull();
+
+    expect(() => guard.assertSystemClockStable()).not.toThrow();
+
+    expect(shifts.getCashShiftById(shift.id)).toMatchObject({
+      status: 'open',
+      business_date: '2026-12-10',
+      opened_at: '2026-12-10 12:00:00',
+    });
+
+    expect(
+      db
+        .prepare(
+          `
+        SELECT user_id, approved_by, entity_id
+        FROM activity_logs
+        WHERE action = 'cash_shift_clock_approved'
+      `,
+        )
+        .get(),
+    ).toEqual({
+      user_id: 1,
+      approved_by: 1,
+      entity_id: shift.id,
+    });
+
+    expect(() =>
+      guard.approveOpenShiftClock(1, 1, shift.id, before, now),
+    ).toThrow();
+
+    dbModule.closeDb();
+  }, 30000);
+
+  it.each([
+    { elapsed: 23 * 60 * 60 * 1000, required: false },
+    { elapsed: 24 * 60 * 60 * 1000, required: false },
+    { elapsed: 24 * 60 * 60 * 1000 + 1, required: true },
+    { elapsed: 30 * 60 * 60 * 1000, required: true },
+  ])(
+    'checks open shift approval after $elapsed milliseconds',
+    async ({ elapsed, required }) => {
+      const before = Date.parse('2026-12-10T12:00:00Z');
+      const now = before + elapsed;
+
+      vi.spyOn(Date, 'now').mockReturnValue(now);
+      vi.resetModules();
+
+      const dbModule = await import('../../src/main/database/db');
+
+      const shifts =
+        await import('../../src/main/database/repositories/cash-shifts.repo');
+
+      const clock = await import('../../src/main/database/system-clock-guard');
+
+      dbModule.resetDatabaseData();
+
+      const shift = shifts.openCashShift({
+        opened_by: 1,
+        opening_counted_amount: 0,
+      });
+
+      const db = dbModule.getDb();
+
+      try {
+        db.prepare(
+          `
+          UPDATE cash_shifts
+          SET
+            opened_at = '2026-12-10 12:00:00',
+            business_date = '2026-12-10'
+          WHERE id = ?
+        `,
+        ).run(shift.id);
+
+        db.prepare(
+          `
+          INSERT INTO app_settings (key, value)
+          VALUES (
+            'system_clock_last_seen_epoch_ms',
+            ?
+          )
+          ON CONFLICT(key)
+          DO UPDATE SET value = excluded.value
+        `,
+        ).run(String(before));
+
+        delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
+
+        expect(Boolean(clock.getOpenShiftClockApproval())).toBe(required);
+
+        if (required) {
+          expect(() => clock.assertSystemClockStable()).toThrow();
+        } else {
+          expect(() => clock.assertSystemClockStable()).not.toThrow();
+        }
+
+        expect(shifts.getCashShiftById(shift.id)).toMatchObject({
+          status: 'open',
+          business_date: '2026-12-10',
+        });
+      } finally {
+        dbModule.closeDb();
+      }
+    },
+    30000,
+  );
+
   it('detects clock rollback across application restart', async () => {
     delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
 
