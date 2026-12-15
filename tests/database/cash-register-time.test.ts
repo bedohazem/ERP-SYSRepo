@@ -12,7 +12,7 @@ import { openCashShift } from '../../src/main/database/repositories/cash-shifts.
 describe('cash register date basis', () => {
   beforeEach(() => {
     closeDb();
-    vi.stubEnv('TZ', 'UTC');
+    vi.stubEnv('TZ', process.env.TZ || 'UTC');
     getDb();
     resetDatabaseData();
   }, 30_000);

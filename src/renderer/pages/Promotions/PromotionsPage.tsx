@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from '../../../shared/business-time';
 import { useEffect, useMemo, useState } from 'react';
 
 type PromotionType =
@@ -851,6 +852,7 @@ export default function PromotionsPage() {
                         ينتهي:{' '}
                         {new Date(Number(promotion.ends_at)).toLocaleString(
                           'ar-EG',
+                          { timeZone: BUSINESS_TIME_ZONE },
                         )}
                       </div>
                     )}

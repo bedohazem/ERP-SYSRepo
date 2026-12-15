@@ -12,7 +12,7 @@ import { getStockMovements } from '../../src/main/database/repositories/inventor
 describe('stock register execution time', () => {
   beforeEach(() => {
     closeDb();
-    vi.stubEnv('TZ', 'UTC');
+    vi.stubEnv('TZ', process.env.TZ || 'UTC');
     getDb();
     resetDatabaseData();
   }, 30_000);

@@ -12,7 +12,7 @@ import {
 describe('purchase register time policy', () => {
   beforeEach(() => {
     closeDb();
-    vi.stubEnv('TZ', 'UTC');
+    vi.stubEnv('TZ', process.env.TZ || 'UTC');
     getDb();
     resetDatabaseData();
   }, 30_000);

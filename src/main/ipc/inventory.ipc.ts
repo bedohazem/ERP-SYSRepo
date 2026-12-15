@@ -1,3 +1,4 @@
+import { getStoreDateKey } from '../../shared/business-time';
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import path from 'node:path';
 import { runCriticalActionWithAudit } from './activity-helper';
@@ -194,7 +195,7 @@ export function registerInventoryIpc(): void {
   ipcMain.handle('inventory:export-excel', async (event) => {
     requireAuthenticatedAdmin(event);
 
-    const defaultFileName = `inventory-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const defaultFileName = `inventory-${getStoreDateKey()}.xlsx`;
 
     const options = {
       title: 'حفظ Excel المخزون',

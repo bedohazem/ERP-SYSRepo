@@ -14,7 +14,7 @@ import { openCashShift } from '../../src/main/database/repositories/cash-shifts.
 describe('expense and liability register time', () => {
   beforeEach(() => {
     closeDb();
-    vi.stubEnv('TZ', 'UTC');
+    vi.stubEnv('TZ', process.env.TZ || 'UTC');
     getDb();
     resetDatabaseData();
   }, 30_000);

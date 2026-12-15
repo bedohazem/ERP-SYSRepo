@@ -17,7 +17,7 @@ describe('SQLite unified business time', () => {
   });
 
   it('uses Cairo calendar dates instead of host-local dates', () => {
-    vi.stubEnv('TZ', 'UTC');
+    vi.stubEnv('TZ', process.env.TZ || 'UTC');
 
     expect(readBusinessDate('2026-07-10 21:30:00')).toEqual({
       day: '2026-07-11',

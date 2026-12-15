@@ -1,3 +1,5 @@
+import { formatStoreExecutionTime } from '../../utils/store-time-display';
+import { getStoreDateKey } from '../../../shared/business-time';
 import { useEffect, useRef, useState } from 'react';
 import RecordExecutionTime from '../../components/RecordExecutionTime';
 import PaginationBar, {
@@ -528,7 +530,7 @@ export default function InventoryPage() {
 
       const result = await window.api.savePdfFromHtml({
         html,
-        defaultFileName: `inventory-employees-${new Date().toISOString().slice(0, 10)}.pdf`,
+        defaultFileName: `inventory-employees-${getStoreDateKey()}.pdf`,
         landscape: true,
       });
 
@@ -1726,7 +1728,7 @@ function buildInventoryEmployeesPdfHtml(printRows: InventoryRow[]) {
             <h1>تقرير مخزون الموظفين</h1>
             <div class="muted">
               تقرير كامل للمخزون بدون سعر الشراء<br />
-              تاريخ التصدير: ${new Date().toLocaleString('ar-EG')}
+              تاريخ التصدير: ${formatStoreExecutionTime(new Date().toISOString())}
             </div>
           </div>
 

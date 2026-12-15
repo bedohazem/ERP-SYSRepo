@@ -76,6 +76,32 @@ jobs:
       - name: Run test shard
         run: npm test -- --run --shard=${{ matrix.shard }}/3
 
+      - name: Run business time timezone regression
+        if: matrix.shard == 1
+        shell: pwsh
+        run: |
+          $tests = @(
+            'tests/shared/business-time.test.ts'
+            'tests/database/business-time.test.ts'
+            'tests/database/business-time-query.test.ts'
+            'tests/database/sales-register-time.test.ts'
+            'tests/database/purchase-register-time.test.ts'
+            'tests/database/cash-register-time.test.ts'
+            'tests/database/expense-liability-register-time.test.ts'
+            'tests/database/stock-register-time.test.ts'
+            'tests/renderer/receipt-clock.test.ts'
+          )
+
+          foreach ($zone in @('UTC', 'America/New_York', 'Asia/Tokyo')) {
+            $env:TZ = $zone
+            Write-Host "Testing business time in $zone"
+            npx vitest run @tests
+
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            }
+          }
+
   electron-e2e:
     name: Electron E2E
 

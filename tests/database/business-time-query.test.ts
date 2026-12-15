@@ -19,7 +19,7 @@ import { listSaleReturns } from '../../src/main/database/repositories/sales.repo
 describe('unified business time repository queries', () => {
   beforeEach(() => {
     closeDb();
-    vi.stubEnv('TZ', 'UTC');
+    vi.stubEnv('TZ', process.env.TZ || 'UTC');
     getDb();
     resetDatabaseData();
   }, 30_000);

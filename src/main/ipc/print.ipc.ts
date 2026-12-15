@@ -1,3 +1,4 @@
+import { getStoreDateKey } from '../../shared/business-time';
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { registerTrackedReceiptPrintIpc } from './tracked-receipt-print.ipc';
 import fs from 'node:fs/promises';
@@ -127,8 +128,7 @@ export function registerPrintIpc(): void {
     }
 
     const defaultFileName = cleanFileName(
-      requestedFileName ||
-        `inventory-employees-${new Date().toISOString().slice(0, 10)}.pdf`,
+      requestedFileName || `inventory-employees-${getStoreDateKey()}.pdf`,
     );
 
     const saveResult = await dialog.showSaveDialog({
@@ -203,8 +203,7 @@ export function registerPrintIpc(): void {
     }
 
     const defaultFileName = cleanFileName(
-      requestedFileName ||
-        `report-${new Date().toISOString().slice(0, 10)}.pdf`,
+      requestedFileName || `report-${getStoreDateKey()}.pdf`,
     );
 
     const saveResult = await dialog.showSaveDialog({
@@ -303,8 +302,7 @@ export function registerPrintIpc(): void {
     }
 
     const defaultFileName = cleanCsvFileName(
-      requestedFileName ||
-        `report-${new Date().toISOString().slice(0, 10)}.csv`,
+      requestedFileName || `report-${getStoreDateKey()}.csv`,
     );
 
     const saveResult = await dialog.showSaveDialog({

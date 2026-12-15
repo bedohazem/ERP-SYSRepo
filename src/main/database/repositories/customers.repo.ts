@@ -1,3 +1,4 @@
+import { parseStoredUtcTimestamp } from '../../../shared/business-time';
 import { getDb } from '../db';
 import { createCashMovement, resolveCashAccount } from './cash.repo';
 import {
@@ -3117,7 +3118,8 @@ export function getCustomerStatement(
     ...adjustmentEntries,
   ].sort(
     (a, b) =>
-      new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      (parseStoredUtcTimestamp(b.created_at) ?? -Infinity) -
+      (parseStoredUtcTimestamp(a.created_at) ?? -Infinity),
   );
 
   const totalSales = entries.reduce((sum, entry) => {
