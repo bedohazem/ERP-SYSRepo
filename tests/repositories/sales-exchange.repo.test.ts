@@ -36,6 +36,10 @@ import {
 import { createUser } from '../../src/main/database/repositories/user.repo';
 import { getReportsSummary } from '../../src/main/database/repositories/reports.repo';
 
+import { updateSaleExchange } from '../../src/main/database/repositories/sales-corrections.repo';
+
+import { previewSaleExchangeCorrection } from '../../src/main/database/repositories/sales-correction-preview.repo';
+
 type TestVariant = {
   variant_id: number;
   product_id: number;
@@ -636,6 +640,276 @@ describe('sale promotion exchanges', () => {
     expect(cashMovement.direction).toBe('in');
 
     expect(Number(cashMovement.amount)).toBe(50);
+  });
+
+  it('atomically updates an exchange and changes its settlement account', () => {
+    const result = createRegularExchangeSale();
+
+    const state = getSaleExchangeState(result.sale.saleId);
+
+    const group = state.groups.find((row: any) => row.group_kind === 'regular');
+
+    if (!group) {
+      throw new Error('Regular exchange group was not created');
+    }
+
+    const item = {
+      promotion_unit_id: Number(group.units[0].id),
+
+      new_variant_id: result.newVariant.variant_id,
+    };
+
+    const original = createSaleExchange({
+      original_sale_id: result.sale.saleId,
+      user_id: 1,
+      payment_method: 'store_cash',
+      items: [item],
+    });
+
+    expect(original.amount_to_collect).toBe(50);
+
+    const readSnapshot = () => ({
+      exchanges: getDb()
+        .prepare('SELECT * FROM sale_exchanges ORDER BY id')
+        .all(),
+
+      exchangeItems: getDb()
+        .prepare('SELECT * FROM sale_exchange_items ORDER BY id')
+        .all(),
+
+      movements: getDb()
+        .prepare('SELECT * FROM cash_movements ORDER BY id')
+        .all(),
+
+      inventory: getDb()
+        .prepare('SELECT * FROM stock_movements ORDER BY id')
+        .all(),
+
+      oldStock: getStock('REG100'),
+
+      newStock: getStock('REG150'),
+
+      current: getSaleCurrentState(result.sale.saleId),
+    });
+
+    const beforeFailure = readSnapshot();
+
+    // Regression: missing actor must not mutate state
+    expect(() =>
+      updateSaleExchange({
+        exchange_id: original.exchangeId,
+        actor_id: 999999,
+        edit_reason: 'Unauthorized correction attempt',
+        payment_method: 'owner_bank',
+        items: [item],
+      }),
+    ).toThrow();
+
+    expect(readSnapshot()).toEqual(beforeFailure);
+
+    expect(() =>
+      previewSaleExchangeCorrection({
+        exchange_id: original.exchangeId,
+        actor_id: 999999,
+        edit_reason: 'Unauthorized preview attempt',
+        payment_method: 'owner_bank',
+        items: [item],
+      }),
+    ).toThrow();
+
+    expect(readSnapshot()).toEqual(beforeFailure);
+
+    expect(() =>
+      updateSaleExchange({
+        exchange_id: original.exchangeId,
+        actor_id: 1,
+        edit_reason: 'Invalid replacement',
+        payment_method: 'owner_bank',
+        items: [
+          {
+            ...item,
+            new_variant_id: 999999999,
+          },
+        ],
+      }),
+    ).toThrow();
+
+    expect(readSnapshot()).toEqual(beforeFailure);
+
+    const updated = updateSaleExchange({
+      exchange_id: original.exchangeId,
+      actor_id: 1,
+      edit_reason: 'Correct payment account',
+      payment_method: 'owner_bank',
+      items: [item],
+    });
+
+    expect(updated.edited).toBe(true);
+
+    expect(updated.replaced_exchange_id).toBe(original.exchangeId);
+
+    expect(updated.exchangeId).not.toBe(original.exchangeId);
+
+    expect(updated.previous_cash_collection).toBe(50);
+
+    expect(updated.amount_to_collect).toBe(50);
+
+    expect(getStock('REG100')).toBe(20);
+
+    expect(getStock('REG150')).toBe(19);
+
+    expect(
+      getCashSummary({
+        payment_method: 'store_cash',
+      }).balance,
+    ).toBe(100);
+
+    expect(
+      getCashSummary({
+        payment_method: 'owner_bank',
+      }).balance,
+    ).toBe(50);
+
+    const originalRow = getDb()
+      .prepare('SELECT * FROM sale_exchanges WHERE id = ?')
+      .get(original.exchangeId) as any;
+
+    expect(originalRow.cancelled_at).toBeTruthy();
+
+    expect(originalRow.replacement_exchange_id).toBe(updated.exchangeId);
+
+    const afterSuccess = readSnapshot();
+
+    expect(() =>
+      updateSaleExchange({
+        exchange_id: original.exchangeId,
+        actor_id: 1,
+        edit_reason: 'Repeat old correction',
+        items: [item],
+      }),
+    ).toThrow();
+
+    expect(readSnapshot()).toEqual(afterSuccess);
+  });
+
+  it('previews exchange account changes without persisting the correction', () => {
+    const sale = createRegularExchangeSale();
+
+    const state = getSaleExchangeState(sale.sale.saleId);
+
+    const group = state.groups.find(
+      (entry: any) => entry.group_kind === 'regular',
+    );
+
+    if (!group) {
+      throw new Error('Regular group not found');
+    }
+
+    const item = {
+      promotion_unit_id: Number(group.units[0].id),
+
+      new_variant_id: sale.newVariant.variant_id,
+    };
+
+    const original = createSaleExchange({
+      original_sale_id: sale.sale.saleId,
+      user_id: 1,
+      payment_method: 'store_cash',
+      items: [item],
+    });
+
+    const db = getDb();
+
+    function snapshot() {
+      return {
+        exchanges: db.prepare('SELECT * FROM sale_exchanges ORDER BY id').all(),
+
+        cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+
+        inventory: db
+          .prepare('SELECT * FROM stock_movements ORDER BY id')
+          .all(),
+
+        oldStock: getStock('REG100'),
+        newStock: getStock('REG150'),
+      };
+    }
+
+    const before = snapshot();
+
+    const preview = previewSaleExchangeCorrection({
+      exchange_id: original.exchangeId,
+      actor_id: 1,
+      edit_reason: 'Change settlement account',
+      payment_method: 'owner_bank',
+      items: [item],
+    });
+
+    expect(preview.kind).toBe('exchange');
+
+    expect(preview.previous.cash_collection).toBe(50);
+
+    expect(preview.proposed.cash_collection).toBe(50);
+
+    expect(
+      preview.cash_accounts.find((account) => account.account === 'store_cash')
+        ?.delta,
+    ).toBe(-50);
+
+    expect(
+      preview.cash_accounts.find((account) => account.account === 'owner_bank')
+        ?.delta,
+    ).toBe(50);
+
+    expect(preview.inventory).toEqual([]);
+
+    expect(snapshot()).toEqual(before);
+
+    // PREVIEW_SAVE_PARITY_REGRESSION
+    const applied = updateSaleExchange({
+      exchange_id: original.exchangeId,
+      actor_id: 1,
+      edit_reason: 'Change settlement account',
+      payment_method: 'owner_bank',
+      items: [item],
+    });
+
+    expect(applied.amount_to_collect).toBe(preview.proposed.cash_collection);
+
+    expect(applied.amount_to_refund).toBe(preview.proposed.cash_refund);
+
+    expect(applied.debt_reduction_amount).toBe(preview.proposed.debt_reduction);
+
+    const stored = db
+      .prepare(
+        'SELECT payment_method, cash_collection_amount, cash_refund_amount, debt_reduction_amount FROM sale_exchanges WHERE id = ?',
+      )
+      .get(applied.exchangeId) as any;
+
+    expect(stored.payment_method).toBe(preview.proposed.payment_method);
+
+    expect(Number(stored.cash_collection_amount || 0)).toBe(
+      preview.proposed.cash_collection,
+    );
+
+    expect(Number(stored.cash_refund_amount || 0)).toBe(
+      preview.proposed.cash_refund,
+    );
+
+    expect(Number(stored.debt_reduction_amount || 0)).toBe(
+      preview.proposed.debt_reduction,
+    );
+
+    for (const account of preview.cash_accounts) {
+      const actual = getCashSummary({
+        payment_method: account.account,
+      }).balance;
+
+      expect(actual).toBeCloseTo(account.after, 2);
+    }
+
+    expect(getStock('REG100')).toBe(before.oldStock);
+    expect(getStock('REG150')).toBe(before.newStock);
   });
 
   it('preserves inventory values through a regular exchange and its cancellation', () => {

@@ -1,3 +1,13 @@
+import { getDb } from '../database/db';
+
+import {
+  updateSaleReturn,
+  updateSaleExchange,
+} from '../database/repositories/sales-corrections.repo';
+import {
+  previewSaleReturnCorrection,
+  previewSaleExchangeCorrection,
+} from '../database/repositories/sales-correction-preview.repo';
 import { ipcMain } from 'electron';
 import {
   getSaleAuditItems,
@@ -526,6 +536,92 @@ function normalizeSaleExchangeInput(input: unknown) {
         ),
       };
     }),
+  };
+}
+
+function getReturnCorrectionInput(input: unknown) {
+  const data = requireObjectInput(input, 'بيانات تعديل المرتجع');
+
+  const returnId = requirePositiveInteger(data.return_id, 'رقم المرتجع');
+
+  const existing = getDb()
+    .prepare('SELECT original_sale_id FROM sale_returns WHERE id = ?')
+    .get(returnId) as { original_sale_id: number } | undefined;
+
+  if (!existing) {
+    throw new Error('مرتجع البيع غير موجود');
+  }
+
+  const normalized = normalizeSaleReturnInput({
+    ...data,
+    original_sale_id: existing.original_sale_id,
+  });
+
+  return {
+    return_id: returnId,
+    edit_reason: requireTrimmedString(data.edit_reason, 'سبب التعديل', 500),
+    reason: normalized.reason,
+    refund_payment_method: normalized.refund_payment_method,
+    items: normalized.items,
+    admin_username: optionalStringValue(
+      data.admin_username,
+      'اسم مستخدم المدير',
+      200,
+    ),
+    admin_password: optionalStringValue(
+      data.admin_password,
+      'كلمة مرور المدير',
+      256,
+    ),
+  };
+}
+
+function getExchangeCorrectionInput(input: unknown) {
+  const data = requireObjectInput(input, 'بيانات تعديل الاستبدال');
+
+  const exchangeId = requirePositiveInteger(data.exchange_id, 'رقم الاستبدال');
+
+  const existing = getDb()
+    .prepare(
+      'SELECT original_sale_id, discount_type, discount_input FROM sale_exchanges WHERE id = ?',
+    )
+    .get(exchangeId) as
+    | {
+        original_sale_id: number;
+        discount_type: 'amount' | 'percent' | null;
+        discount_input: number | null;
+      }
+    | undefined;
+
+  if (!existing) {
+    throw new Error('عملية الاستبدال غير موجودة');
+  }
+
+  const normalized = normalizeSaleExchangeInput({
+    ...data,
+    original_sale_id: existing.original_sale_id,
+    discount_type: data.discount_type ?? existing.discount_type ?? 'amount',
+    discount_input: data.discount_input ?? existing.discount_input ?? 0,
+  });
+
+  return {
+    exchange_id: exchangeId,
+    edit_reason: requireTrimmedString(data.edit_reason, 'سبب التعديل', 500),
+    reason: normalized.reason,
+    payment_method: normalized.payment_method,
+    discount_type: normalized.discount_type,
+    discount_input: normalized.discount_input,
+    items: normalized.items,
+    admin_username: optionalStringValue(
+      data.admin_username,
+      'اسم مستخدم المدير',
+      200,
+    ),
+    admin_password: optionalStringValue(
+      data.admin_password,
+      'كلمة مرور المدير',
+      256,
+    ),
   };
 }
 
@@ -1399,6 +1495,110 @@ export function registerSalesIpc(): void {
     return protectSalesCostData(actor, result);
   });
 
+  ipcMain.handle(
+    'sales:preview-exchange-update',
+    (event, rawInput: unknown) => {
+      const actor = requirePermission(event, 'sales.exchanges');
+
+      const input = getExchangeCorrectionInput(rawInput);
+
+      const access = getSaleExchangeCancellationAccess(
+        input.exchange_id,
+        actor.id,
+      );
+
+      if (Number(access.user_id || 0) !== actor.id) {
+        requireAdmin(actor.id);
+      }
+
+      return previewSaleExchangeCorrection({
+        exchange_id: input.exchange_id,
+        actor_id: actor.id,
+        edit_reason: input.edit_reason,
+        reason: input.reason,
+        payment_method: input.payment_method,
+        discount_type: input.discount_type,
+        discount_input: input.discount_input,
+        items: input.items,
+      });
+    },
+  );
+
+  ipcMain.handle('sales:update-exchange', (event, rawInput) => {
+    const actor = requirePermission(event, 'sales.exchanges');
+
+    try {
+      const input = getExchangeCorrectionInput(rawInput);
+
+      const access = getSaleExchangeCancellationAccess(
+        input.exchange_id,
+        actor.id,
+      );
+
+      if (Number(access.user_id) !== actor.id) {
+        requireAdmin(actor.id);
+      }
+
+      const approvedBy = access.requires_admin_password
+        ? requireAdminApprovalForActor(
+            actor,
+            input.admin_username,
+            input.admin_password,
+          ).id
+        : null;
+
+      const result = runCriticalActionWithAudit(
+        () => {
+          const beforeItems = getExchangeAuditItems(input.exchange_id);
+
+          const updated = updateSaleExchange({
+            ...input,
+            actor_id: actor.id,
+          });
+
+          return {
+            ...updated,
+            beforeItems,
+          };
+        },
+        (updated) => ({
+          actor_id: actor.id,
+          approved_by: approvedBy,
+          action: 'sale_exchange_updated',
+          entity: 'sale_exchanges',
+          entity_id: updated.exchangeId,
+          details: {
+            reason: input.edit_reason,
+            original_sale_id: updated.original_sale_id,
+            previous_id: input.exchange_id,
+            replacement_id: updated.exchangeId,
+            previous_account: updated.previous_payment_method,
+            new_account: updated.payment_method,
+            previous_collection: updated.previous_cash_collection,
+            new_collection: updated.amount_to_collect,
+            previous_refund: updated.previous_cash_refund,
+            new_refund: updated.amount_to_refund,
+            previous_debt: updated.previous_debt_reduction,
+            new_debt: updated.debt_reduction_amount,
+            discount_type: updated.discount_type,
+            discount_input: updated.discount_input,
+            before_items: updated.beforeItems,
+            after_items: getExchangeAuditItems(updated.exchangeId),
+            shift_id: updated.shift_id,
+          },
+        }),
+      );
+
+      return { ...result, success: true };
+    } catch (error) {
+      return {
+        success: false,
+        message:
+          error instanceof Error ? error.message : 'تعذر تعديل الاستبدال',
+      };
+    }
+  });
+
   ipcMain.handle('sales:cancel-exchange', (event, input) => {
     const actor = requirePermission(event, 'sales.exchanges');
 
@@ -1749,6 +1949,94 @@ export function registerSalesIpc(): void {
         success: false,
         message:
           error instanceof Error ? error.message : 'تعذر إلغاء فاتورة البيع',
+      };
+    }
+  });
+
+  ipcMain.handle('sales:preview-return-update', (event, rawInput: unknown) => {
+    const actor = requirePermission(event, 'sales.returns');
+
+    const input = getReturnCorrectionInput(rawInput);
+
+    const access = getSaleReturnCancellationAccess(input.return_id, actor.id);
+
+    if (Number(access.user_id || 0) !== actor.id) {
+      requireAdmin(actor.id);
+    }
+
+    return previewSaleReturnCorrection({
+      return_id: input.return_id,
+      actor_id: actor.id,
+      edit_reason: input.edit_reason,
+      reason: input.reason,
+      refund_payment_method: input.refund_payment_method,
+      items: input.items,
+    });
+  });
+
+  ipcMain.handle('sales:update-return', (event, rawInput) => {
+    const actor = requirePermission(event, 'sales.returns');
+
+    try {
+      const input = getReturnCorrectionInput(rawInput);
+
+      const access = getSaleReturnCancellationAccess(input.return_id, actor.id);
+
+      if (Number(access.user_id) !== actor.id) {
+        requireAdmin(actor.id);
+      }
+
+      const approvedBy = access.requires_admin_password
+        ? requireAdminApprovalForActor(
+            actor,
+            input.admin_username,
+            input.admin_password,
+          ).id
+        : null;
+
+      const result = runCriticalActionWithAudit(
+        () => {
+          const beforeItems = getReturnAuditItems(input.return_id);
+
+          const updated = updateSaleReturn({
+            ...input,
+            actor_id: actor.id,
+          });
+
+          return {
+            ...updated,
+            beforeItems,
+          };
+        },
+        (updated) => ({
+          actor_id: actor.id,
+          approved_by: approvedBy,
+          action: 'sale_return_updated',
+          entity: 'sale_returns',
+          entity_id: updated.returnId,
+          details: {
+            reason: input.edit_reason,
+            original_sale_id: updated.originalSaleId,
+            previous_id: input.return_id,
+            replacement_id: updated.returnId,
+            previous_account: updated.previous_payment_method,
+            new_account: updated.payment_method,
+            previous_cash_refund: updated.previous_cash_refund,
+            new_cash_refund: updated.refundAmount,
+            previous_debt: updated.previous_debt_reduction,
+            new_debt: updated.debt_reduction_amount,
+            before_items: updated.beforeItems,
+            after_items: getReturnAuditItems(updated.returnId),
+            shift_id: updated.shift_id,
+          },
+        }),
+      );
+
+      return { ...result, success: true };
+    } catch (error) {
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'تعذر تعديل المرتجع',
       };
     }
   });

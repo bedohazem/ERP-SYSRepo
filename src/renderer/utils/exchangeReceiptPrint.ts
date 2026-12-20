@@ -120,7 +120,13 @@ export function buildSaleExchangeReceiptHtml(
 
   const difference = Number(exchange.difference_amount || 0);
 
-  const statusText = exchange.cancelled_at ? 'ملغي' : 'فعال';
+  const statusText = exchange.replacement_exchange_id
+    ? 'تم تعديله'
+    : exchange.cancelled_at
+      ? 'ملغي'
+      : Number(exchange.is_replacement || 0) === 1
+        ? 'نسخة معدلة'
+        : 'فعال';
 
   return `
     <!doctype html>
@@ -706,7 +712,7 @@ html { font-size: ${printSettings.receipt_font_size_px}px; }
             exchange.cancelled_at
               ? `
                 <div class="cancelled">
-                  ملغي
+                  ${statusText}${Number(exchange.replacement_exchange_id || 0) > 0 ? ` إلى EXC-${String(exchange.replacement_exchange_id).padStart(5, '0')}` : ''}
 
                   ${
                     exchange.cancel_reason

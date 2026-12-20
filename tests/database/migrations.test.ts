@@ -497,11 +497,17 @@ describe('database migrations', () => {
         version: 45,
       },
       { name: 'purchase-item-price-basis', version: 46 },
+      {
+        name: 'sale-return-and-exchange-corrections',
+        version: 47,
+      },
     ]);
 
     const expectedColumns = [
       ['purchase_items', 'supplier_price'],
       ['purchase_items', 'price_units'],
+      ['sale_returns', 'replacement_return_id'],
+      ['sale_exchanges', 'replacement_exchange_id'],
       ['purchase_returns', 'cost_adjustment'],
       ['purchase_return_items', 'inventory_cost'],
       ['stock_movements', 'reversal_cost_adjustment'],

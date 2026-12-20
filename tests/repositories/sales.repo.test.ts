@@ -44,6 +44,12 @@ import {
 } from '../../src/main/database/repositories/salespeople.repo';
 import { createUser } from '../../src/main/database/repositories/user.repo';
 
+import { updateSaleReturn } from '../../src/main/database/repositories/sales-corrections.repo';
+
+import { getCashSummary } from '../../src/main/database/repositories/cash.repo';
+
+import { previewSaleReturnCorrection } from '../../src/main/database/repositories/sales-correction-preview.repo';
+
 type SaleVariantTestRow = {
   variant_id: number;
   product_id: number;
@@ -1559,6 +1565,570 @@ describe('sales repository', () => {
     });
 
     expect(bankReturns.total).toBe(0);
+  });
+
+  it('atomically updates a sale return and changes its refund account', () => {
+    const variant = seedProduct();
+
+    const sale = createSale({
+      user_id: 1,
+      customer_id: null,
+      sub_total: 300,
+      discount_value: 0,
+      grand_total: 300,
+      change_amount: 0,
+      payment_method: 'cash',
+      paid: 300,
+      items: [
+        {
+          variant_id: variant.variant_id,
+          product_name: variant.product_name,
+          barcode: variant.barcode,
+          size: variant.size,
+          color: variant.color,
+          quantity: 2,
+          unit_price: 150,
+        },
+      ],
+    });
+
+    createCashMovement({
+      type: 'deposit',
+      direction: 'in',
+      amount: 300,
+      payment_method: 'owner_bank',
+      created_by: 1,
+    });
+
+    const receipt = getSaleReceipt(sale.saleId) as any;
+
+    const item = {
+      sale_item_id: receipt.items[0].id,
+      variant_id: variant.variant_id,
+      quantity: 1,
+    };
+
+    const original = createSaleReturn({
+      original_sale_id: sale.saleId,
+      user_id: 1,
+      refund_payment_method: 'store_cash',
+      items: [item],
+    });
+
+    const readSnapshot = () => ({
+      returns: getDb().prepare('SELECT * FROM sale_returns ORDER BY id').all(),
+
+      returnItems: getDb()
+        .prepare('SELECT * FROM sale_return_items ORDER BY id')
+        .all(),
+
+      movements: getDb()
+        .prepare('SELECT * FROM cash_movements ORDER BY id')
+        .all(),
+
+      inventory: getDb()
+        .prepare('SELECT * FROM stock_movements ORDER BY id')
+        .all(),
+
+      stock: getStockByBarcode('SALE001'),
+
+      current: getSaleCurrentState(sale.saleId),
+    });
+
+    const beforeFailure = readSnapshot();
+
+    // Regression: missing actor must not mutate state
+    expect(() =>
+      updateSaleReturn({
+        return_id: original.returnId,
+        actor_id: 999999,
+        edit_reason: 'Unauthorized correction attempt',
+        refund_payment_method: 'owner_bank',
+        items: [item],
+      }),
+    ).toThrow();
+
+    expect(readSnapshot()).toEqual(beforeFailure);
+
+    expect(() =>
+      previewSaleReturnCorrection({
+        return_id: original.returnId,
+        actor_id: 999999,
+        edit_reason: 'Unauthorized preview attempt',
+        refund_payment_method: 'owner_bank',
+        items: [item],
+      }),
+    ).toThrow();
+
+    expect(readSnapshot()).toEqual(beforeFailure);
+
+    expect(() =>
+      updateSaleReturn({
+        return_id: original.returnId,
+        actor_id: 1,
+        edit_reason: 'Invalid quantity',
+        refund_payment_method: 'owner_bank',
+        items: [
+          {
+            ...item,
+            quantity: 3,
+          },
+        ],
+      }),
+    ).toThrow();
+
+    expect(readSnapshot()).toEqual(beforeFailure);
+
+    const updated = updateSaleReturn({
+      return_id: original.returnId,
+      actor_id: 1,
+      edit_reason: 'Correct quantity and account',
+      refund_payment_method: 'owner_bank',
+      items: [
+        {
+          ...item,
+          quantity: 2,
+        },
+      ],
+    });
+
+    expect(updated.edited).toBe(true);
+
+    expect(updated.replaced_return_id).toBe(original.returnId);
+
+    expect(updated.returnId).not.toBe(original.returnId);
+
+    expect(updated.return_value).toBe(300);
+
+    expect(updated.refundAmount).toBe(300);
+
+    expect(updated.previous_cash_refund).toBe(150);
+
+    expect(getStockByBarcode('SALE001')).toBe(10);
+
+    expect(
+      getCashSummary({
+        payment_method: 'store_cash',
+      }).balance,
+    ).toBe(300);
+
+    expect(
+      getCashSummary({
+        payment_method: 'owner_bank',
+      }).balance,
+    ).toBe(0);
+
+    const originalRow = getDb()
+      .prepare('SELECT * FROM sale_returns WHERE id = ?')
+      .get(original.returnId) as any;
+
+    expect(originalRow.cancelled_at).toBeTruthy();
+
+    expect(originalRow.replacement_return_id).toBe(updated.returnId);
+
+    const active = listSaleReturns({
+      payment_method: 'owner_bank',
+    });
+
+    expect(
+      active.rows.some(
+        (row: any) => Number(row.id) === updated.returnId && !row.cancelled_at,
+      ),
+    ).toBe(true);
+
+    const afterSuccess = readSnapshot();
+
+    expect(() =>
+      updateSaleReturn({
+        return_id: original.returnId,
+        actor_id: 1,
+        edit_reason: 'Repeat old correction',
+        items: [item],
+      }),
+    ).toThrow();
+
+    expect(readSnapshot()).toEqual(afterSuccess);
+  });
+
+  it('reconciles customer debt when correcting a credit sale return', () => {
+    const db = getDb();
+    const variant = seedProduct();
+
+    const customerId = Number(
+      db
+        .prepare(
+          `
+        INSERT INTO customers (
+          name, phone, credit_limit, balance
+        )
+        VALUES (?, ?, ?, ?)
+      `,
+        )
+        .run('Return Credit Correction Customer', '01098765432', 5000, 0)
+        .lastInsertRowid,
+    );
+
+    const customerBalance = () => {
+      const row = db
+        .prepare('SELECT balance FROM customers WHERE id = ?')
+        .get(customerId) as { balance: number };
+
+      return Number(row.balance);
+    };
+
+    const sale = createSale({
+      user_id: 1,
+      customer_id: customerId,
+      sub_total: 300,
+      discount_value: 0,
+      grand_total: 300,
+      change_amount: 0,
+      payment_method: 'cash',
+      paid: 0,
+      items: [
+        {
+          variant_id: variant.variant_id,
+          product_name: variant.product_name,
+          barcode: variant.barcode,
+          size: variant.size,
+          color: variant.color,
+          quantity: 2,
+          unit_price: 150,
+        },
+      ],
+    });
+
+    expect(customerBalance()).toBe(300);
+
+    const receipt = getSaleReceipt(sale.saleId) as any;
+
+    const item = {
+      sale_item_id: receipt.items[0].id,
+      variant_id: variant.variant_id,
+      quantity: 1,
+    };
+
+    const original = createSaleReturn({
+      original_sale_id: sale.saleId,
+      user_id: 1,
+      refund_payment_method: 'store_cash',
+      reason: 'Original partial credit return',
+      items: [item],
+    });
+
+    expect(customerBalance()).toBe(150);
+
+    const oldReturn = db
+      .prepare('SELECT * FROM sale_returns WHERE id = ?')
+      .get(original.returnId) as any;
+
+    expect(Number(oldReturn.refund_amount)).toBe(150);
+    expect(Number(oldReturn.debt_reduction_amount)).toBe(150);
+    expect(Number(oldReturn.cash_refund_amount)).toBe(0);
+
+    const cashBefore = getCashSummary({
+      payment_method: 'store_cash',
+    }).balance;
+
+    const snapshot = () => ({
+      customer: db
+        .prepare('SELECT * FROM customers WHERE id = ?')
+        .get(customerId),
+      sale: db.prepare('SELECT * FROM sales WHERE id = ?').get(sale.saleId),
+      returns: db.prepare('SELECT * FROM sale_returns ORDER BY id').all(),
+      cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+      stock: db.prepare('SELECT * FROM stock_movements ORDER BY id').all(),
+    });
+
+    const beforePreview = snapshot();
+
+    const input = {
+      return_id: original.returnId,
+      actor_id: 1,
+      edit_reason: 'Return both unpaid items',
+      refund_payment_method: 'store_cash',
+      items: [
+        {
+          ...item,
+          quantity: 2,
+        },
+      ],
+    };
+
+    // 1. Preview the financial change without saving.
+    const preview = previewSaleReturnCorrection(input);
+
+    expect(preview.previous.value).toBe(150);
+    expect(preview.proposed.value).toBe(300);
+
+    expect(preview.proposed.debt_reduction).toBe(300);
+    expect(preview.proposed.cash_refund).toBe(0);
+
+    expect(preview.customer).toBeTruthy();
+    expect(preview.customer!.balance_before).toBe(150);
+    expect(preview.customer!.balance_after).toBe(0);
+    expect(preview.customer!.balance_delta).toBe(-150);
+
+    expect(snapshot()).toEqual(beforePreview);
+
+    // 2. Save the correction using the real engine.
+    const updated = updateSaleReturn(input);
+
+    expect(updated.edited).toBe(true);
+    expect(updated.returnId).not.toBe(original.returnId);
+
+    const newReturn = db
+      .prepare('SELECT * FROM sale_returns WHERE id = ?')
+      .get(updated.returnId) as any;
+
+    expect(Number(newReturn.refund_amount)).toBe(preview.proposed.value);
+
+    expect(Number(newReturn.debt_reduction_amount)).toBe(
+      preview.proposed.debt_reduction,
+    );
+
+    expect(Number(newReturn.cash_refund_amount)).toBe(
+      preview.proposed.cash_refund,
+    );
+
+    // 3. Check the actual customer and cash balances.
+    expect(customerBalance()).toBe(preview.customer!.balance_after);
+
+    expect(
+      getCashSummary({
+        payment_method: 'store_cash',
+      }).balance,
+    ).toBe(cashBefore);
+
+    // 4. Verify old and replacement operation linkage.
+    const previous = db
+      .prepare(
+        'SELECT cancelled_at, replacement_return_id FROM sale_returns WHERE id = ?',
+      )
+      .get(original.returnId) as any;
+
+    expect(previous.cancelled_at).toBeTruthy();
+    expect(Number(previous.replacement_return_id)).toBe(updated.returnId);
+
+    const active = db
+      .prepare(
+        `
+      SELECT
+        COUNT(*) AS count,
+        COALESCE(SUM(refund_amount), 0) AS amount,
+        COALESCE(SUM(debt_reduction_amount), 0) AS debt
+      FROM sale_returns
+      WHERE original_sale_id = ?
+        AND cancelled_at IS NULL
+    `,
+      )
+      .get(sale.saleId) as any;
+
+    expect(Number(active.count)).toBe(1);
+    expect(Number(active.amount)).toBe(300);
+    expect(Number(active.debt)).toBe(300);
+    // RETURN_COST_PROFIT_REGRESSION
+    const costOfSale = db
+      .prepare(
+        `
+      SELECT COALESCE(SUM(
+        COALESCE(cost_value, unit_cost * quantity, 0)
+      ), 0) AS cost
+      FROM sale_items WHERE sale_id = ?
+    `,
+      )
+      .get(sale.saleId) as { cost: number };
+
+    const costOfReturn = db
+      .prepare(
+        `
+      SELECT COALESCE(SUM(
+        COALESCE(cost_value, unit_cost * quantity, 0)
+      ), 0) AS cost
+      FROM sale_return_items WHERE return_id = ?
+    `,
+      )
+      .get(updated.returnId) as { cost: number };
+
+    const soldCost = Number(costOfSale.cost);
+    const returnedCost = Number(costOfReturn.cost);
+
+    // Returning every sold unit must reverse its full cost.
+    expect(returnedCost).toBeCloseTo(soldCost, 2);
+
+    const originalSaleAmount = db
+      .prepare('SELECT grand_total FROM sales WHERE id = ?')
+      .get(sale.saleId) as { grand_total: number };
+
+    const remainingRevenue =
+      Number(originalSaleAmount.grand_total) - Number(newReturn.refund_amount);
+
+    const remainingCost = soldCost - returnedCost;
+
+    expect(remainingRevenue).toBeCloseTo(0, 2);
+    expect(remainingCost).toBeCloseTo(0, 2);
+    expect(remainingRevenue - remainingCost).toBeCloseTo(0, 2);
+
+    // Cancelled predecessor must not double-count returned cost.
+    const activeReturnCost = db
+      .prepare(
+        `
+      SELECT COALESCE(SUM(
+        COALESCE(sri.cost_value, sri.unit_cost * sri.quantity, 0)
+      ), 0) AS cost
+      FROM sale_return_items sri
+      JOIN sale_returns sr ON sr.id = sri.return_id
+      WHERE sr.original_sale_id = ?
+        AND sr.cancelled_at IS NULL
+    `,
+      )
+      .get(sale.saleId) as { cost: number };
+
+    expect(Number(activeReturnCost.cost)).toBeCloseTo(soldCost, 2);
+  });
+  it('previews a return account correction without changing any database rows', () => {
+    const variant = seedProduct();
+
+    const sale = createSale({
+      user_id: 1,
+      customer_id: null,
+      sub_total: 300,
+      discount_value: 0,
+      grand_total: 300,
+      change_amount: 0,
+      payment_method: 'cash',
+      paid: 300,
+      items: [
+        {
+          variant_id: variant.variant_id,
+          product_name: variant.product_name,
+          barcode: variant.barcode,
+          size: variant.size,
+          color: variant.color,
+          quantity: 2,
+          unit_price: 150,
+        },
+      ],
+    });
+
+    createCashMovement({
+      type: 'deposit',
+      direction: 'in',
+      amount: 300,
+      payment_method: 'owner_bank',
+      created_by: 1,
+    });
+
+    const receipt = getSaleReceipt(sale.saleId) as any;
+
+    const item = {
+      sale_item_id: receipt.items[0].id,
+      variant_id: variant.variant_id,
+      quantity: 2,
+    };
+
+    const original = createSaleReturn({
+      original_sale_id: sale.saleId,
+      user_id: 1,
+      refund_payment_method: 'store_cash',
+      items: [
+        {
+          ...item,
+          quantity: 1,
+        },
+      ],
+    });
+
+    const db = getDb();
+
+    function snapshot() {
+      return {
+        returns: db.prepare('SELECT * FROM sale_returns ORDER BY id').all(),
+
+        cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+
+        stockMovements: db
+          .prepare('SELECT * FROM stock_movements ORDER BY id')
+          .all(),
+
+        stock: getStockByBarcode('SALE001'),
+      };
+    }
+
+    const before = snapshot();
+
+    const preview = previewSaleReturnCorrection({
+      return_id: original.returnId,
+      actor_id: 1,
+      edit_reason: 'Preview corrected return',
+      refund_payment_method: 'owner_bank',
+      items: [item],
+    });
+
+    expect(preview.kind).toBe('return');
+    expect(preview.previous.cash_refund).toBe(150);
+    expect(preview.proposed.cash_refund).toBe(300);
+
+    expect(
+      preview.cash_accounts.find((account) => account.account === 'store_cash')
+        ?.delta,
+    ).toBe(150);
+
+    expect(
+      preview.cash_accounts.find((account) => account.account === 'owner_bank')
+        ?.delta,
+    ).toBe(-300);
+
+    expect(
+      preview.inventory.find((stock) => stock.variant_id === variant.variant_id)
+        ?.delta,
+    ).toBe(1);
+
+    expect(snapshot()).toEqual(before);
+
+    // PREVIEW_SAVE_PARITY_REGRESSION
+    const applied = updateSaleReturn({
+      return_id: original.returnId,
+      actor_id: 1,
+      edit_reason: 'Preview corrected return',
+      refund_payment_method: 'owner_bank',
+      items: [item],
+    });
+
+    expect(applied.refundAmount).toBe(preview.proposed.cash_refund);
+
+    expect(applied.debt_reduction_amount).toBe(preview.proposed.debt_reduction);
+
+    const stored = db
+      .prepare(
+        'SELECT payment_method, cash_refund_amount, debt_reduction_amount FROM sale_returns WHERE id = ?',
+      )
+      .get(applied.returnId) as any;
+
+    expect(stored.payment_method).toBe(preview.proposed.payment_method);
+
+    expect(Number(stored.cash_refund_amount)).toBe(
+      preview.proposed.cash_refund,
+    );
+
+    expect(Number(stored.debt_reduction_amount || 0)).toBe(
+      preview.proposed.debt_reduction,
+    );
+
+    for (const account of preview.cash_accounts) {
+      const actual = getCashSummary({
+        payment_method: account.account,
+      }).balance;
+
+      expect(actual).toBeCloseTo(account.after, 2);
+    }
+
+    const stockPreview = preview.inventory.find(
+      (row) => row.variant_id === variant.variant_id,
+    );
+
+    expect(stockPreview).toBeTruthy();
+    expect(getStockByBarcode('SALE001')).toBe(stockPreview!.after);
   });
 
   it('requires a new open shift for return and links refund to current shift', () => {

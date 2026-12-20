@@ -1,3 +1,4 @@
+import { getReportsSummary } from '../../src/main/database/repositories/reports.repo';
 import { EventEmitter } from 'node:events';
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
@@ -12,7 +13,13 @@ import {
   vi,
 } from 'vitest';
 import { registerProductsIpc } from '../../src/main/ipc/products.ipc';
-import { openCashShift } from '../../src/main/database/repositories/cash-shifts.repo';
+import {
+  openCashShift,
+  closeCashShift,
+  getOpenCashShift,
+  getCashShiftExpectedBalance,
+  getCashShiftDetails,
+} from '../../src/main/database/repositories/cash-shifts.repo';
 
 import { closeDb, getDb, resetDatabaseData } from '../../src/main/database/db';
 import {
@@ -1162,6 +1169,1774 @@ describe('domain IPC session scope', () => {
     await expect(invoke(event, 'sales:get-receipt', true)).rejects.toThrow(
       'رقم فاتورة البيع غير صحيح',
     );
+  });
+
+  it('protects return and exchange update IPC inputs', async () => {
+    const admin = findUserByUsername('admin')!;
+
+    const anonymous = makeClient();
+
+    await expect(
+      invoke(anonymous.event, 'sales:update-return', { return_id: 1 }),
+    ).rejects.toThrow();
+
+    const client = makeClient();
+
+    startAuthSession(client.event, admin.id);
+
+    const invalidReturn = await invoke(client.event, 'sales:update-return', {
+      return_id: true,
+      edit_reason: 'Test',
+      items: [],
+    });
+
+    expect(invalidReturn.success).toBe(false);
+
+    const invalidExchange = await invoke(
+      client.event,
+      'sales:update-exchange',
+      {
+        exchange_id: true,
+        edit_reason: 'Test',
+        items: [],
+      },
+    );
+
+    expect(invalidExchange.success).toBe(false);
+  });
+
+  it('protects return and exchange correction previews', async () => {
+    const anonymous = makeClient();
+
+    await expect(
+      invoke(anonymous.event, 'sales:preview-return-update', {
+        return_id: 1,
+        edit_reason: 'Unauthorized preview',
+        items: [],
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      invoke(anonymous.event, 'sales:preview-exchange-update', {
+        exchange_id: 1,
+        edit_reason: 'Unauthorized preview',
+        items: [],
+      }),
+    ).rejects.toThrow();
+
+    const admin = findUserByUsername('admin')!;
+    const client = makeClient();
+
+    startAuthSession(client.event, admin.id);
+
+    await expect(
+      invoke(client.event, 'sales:preview-return-update', {
+        return_id: true,
+        edit_reason: 'Invalid return identifier',
+        items: [],
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      invoke(client.event, 'sales:preview-exchange-update', {
+        exchange_id: true,
+        edit_reason: 'Invalid exchange identifier',
+        items: [],
+      }),
+    ).rejects.toThrow();
+  });
+  it('enforces real admin approval for an aged sale return update', async () => {
+    const db = getDb();
+
+    const cashier = createUser(
+      'Correction Cashier',
+      'correction_approval_cashier',
+      'Cashier5678',
+      'cashier',
+    );
+
+    const approver = createUser(
+      'Correction Approver',
+      'correction_approval_admin',
+      'Admin1234',
+      'admin',
+    );
+
+    setUserPermissions(cashier.id, [
+      ...getEffectiveUserPermissions(cashier.id),
+      'sales.returns',
+    ]);
+
+    openCashShift({
+      opened_by: cashier.id,
+      opening_counted_amount: 0,
+    });
+
+    createProduct({
+      name: 'Correction Approval Product',
+      category_id: null,
+      variants: [
+        {
+          barcode: 'CORRECTION-APPROVAL-001',
+          size: 'M',
+          color: 'Black',
+          buy_price: 50,
+          sell_price: 150,
+          min_stock: 0,
+          opening_qty: 10,
+        },
+      ],
+    });
+
+    const variant = getVariantByBarcode('CORRECTION-APPROVAL-001') as any;
+
+    const client = makeClient();
+    startAuthSession(client.event, cashier.id);
+
+    const sale = await invoke(client.event, 'sales:create', {
+      customer_id: null,
+      promotion_ids: [],
+      sub_total: 300,
+      discount_value: 0,
+      grand_total: 300,
+      paid: 300,
+      remaining_amount: 0,
+      payment_status: 'paid',
+      change_amount: 0,
+      payment_method: 'cash',
+      items: [
+        {
+          variant_id: variant.variant_id,
+          product_name: variant.product_name,
+          barcode: variant.barcode,
+          size: variant.size,
+          color: variant.color,
+          quantity: 2,
+          unit_price: 150,
+        },
+      ],
+    });
+
+    expect(sale.success).toBe(true);
+
+    const receipt = await invoke(
+      client.event,
+      'sales:get-receipt',
+      sale.saleId,
+    );
+
+    const item = {
+      sale_item_id: Number(receipt.items[0].id),
+      variant_id: Number(variant.variant_id),
+      quantity: 1,
+    };
+
+    const original = await invoke(client.event, 'sales:return', {
+      original_sale_id: sale.saleId,
+      refund_payment_method: 'store_cash',
+      items: [item],
+    });
+
+    expect(Number(original.returnId)).toBeGreaterThan(0);
+    expect(Number(original.returnId)).toBeGreaterThan(0);
+
+    // جعل المرتجع قديمًا داخل قاعدة الاختبارات فقط.
+    db.prepare(
+      "UPDATE sale_returns SET created_at = datetime('now', '-25 hours') WHERE id = ?",
+    ).run(original.returnId);
+
+    const snapshot = () => ({
+      returns: db.prepare('SELECT * FROM sale_returns ORDER BY id').all(),
+      items: db.prepare('SELECT * FROM sale_return_items ORDER BY id').all(),
+      cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+      stock: db.prepare('SELECT * FROM stock_movements ORDER BY id').all(),
+      audits: db
+        .prepare(
+          "SELECT * FROM activity_logs WHERE action = 'sale_return_updated' ORDER BY id",
+        )
+        .all(),
+    });
+
+    const before = snapshot();
+
+    const payload = {
+      return_id: original.returnId,
+      edit_reason: 'Approved return correction test',
+      reason: 'Corrected return details',
+      refund_payment_method: 'store_cash',
+      items: [item],
+    };
+
+    // الحالة الأولى: بدون اعتماد.
+    const missing = await invoke(client.event, 'sales:update-return', payload);
+
+    expect(missing.success).toBe(false);
+    expect(snapshot()).toEqual(before);
+
+    // الحالة الثانية: كلمة مرور مدير خاطئة.
+    const wrong = await invoke(client.event, 'sales:update-return', {
+      ...payload,
+      admin_username: 'correction_approval_admin',
+      admin_password: 'wrong-password',
+    });
+
+    expect(wrong.success).toBe(false);
+    expect(snapshot()).toEqual(before);
+
+    // الحالة الثالثة: اعتماد مدير صحيح.
+    const approved = await invoke(client.event, 'sales:update-return', {
+      ...payload,
+      admin_username: 'correction_approval_admin',
+      admin_password: 'Admin1234',
+    });
+
+    expect(approved.success, approved.message).toBe(true);
+
+    expect(Number(approved.returnId)).not.toBe(Number(original.returnId));
+
+    const previous = db
+      .prepare(
+        'SELECT cancelled_at, replacement_return_id FROM sale_returns WHERE id = ?',
+      )
+      .get(original.returnId) as any;
+
+    expect(previous.cancelled_at).toBeTruthy();
+
+    expect(Number(previous.replacement_return_id)).toBe(
+      Number(approved.returnId),
+    );
+
+    // التحقق من سجل التعديل والاعتماد.
+    // SHIFT_RETURN_CORRECTION_REGRESSION
+    const returnShift = db
+      .prepare('SELECT shift_id FROM sales WHERE id = ?')
+      .get(sale.saleId) as { shift_id: number };
+
+    const returnReviewer = makeClient();
+    startAuthSession(returnReviewer.event, approver.id);
+
+    const returnShiftDetails = await invoke(
+      returnReviewer.event,
+      'cash-shifts:details',
+      returnShift.shift_id,
+    );
+
+    expect(Number(returnShiftDetails.operations_summary.returns_count)).toBe(1);
+    expect(Number(returnShiftDetails.operations_summary.returns_total)).toBe(
+      150,
+    );
+    expect(
+      Number(returnShiftDetails.operations_summary.returns_cash_refund),
+    ).toBe(150);
+    expect(Number(returnShiftDetails.sales_summary.net_sales)).toBe(150);
+
+    const returnCorrectionEvent = returnShiftDetails.timeline.find(
+      (entry: any) =>
+        entry.action === 'sale_return_updated' &&
+        Number(entry.entity_id) === Number(approved.returnId),
+    );
+
+    expect(returnCorrectionEvent).toBeTruthy();
+    expect(returnCorrectionEvent.approved_by_name).toBe(approver.name);
+
+    const audit = db
+      .prepare(
+        "SELECT * FROM activity_logs WHERE action = 'sale_return_updated' ORDER BY id DESC LIMIT 1",
+      )
+      .get() as Record<string, any> | undefined;
+
+    expect(audit).toBeTruthy();
+
+    const details = JSON.parse(String(audit!.details));
+
+    expect(Number(details.previous_id)).toBe(Number(original.returnId));
+
+    expect(Number(details.replacement_id)).toBe(Number(approved.returnId));
+
+    expect(Number(audit!.approved_by ?? details.approved_by)).toBe(approver.id);
+  });
+  it('preserves two shifts when correcting an aged sale return', async () => {
+    const db = getDb();
+
+    const cashier = createUser(
+      'Correction Cashier',
+      'correction_approval_cashier',
+      'Cashier5678',
+      'cashier',
+    );
+
+    const approver = createUser(
+      'Correction Approver',
+      'correction_approval_admin',
+      'Admin1234',
+      'admin',
+    );
+
+    setUserPermissions(cashier.id, [
+      ...getEffectiveUserPermissions(cashier.id),
+      'sales.returns',
+    ]);
+
+    openCashShift({
+      opened_by: cashier.id,
+      opening_counted_amount: 0,
+    });
+
+    createProduct({
+      name: 'Correction Approval Product',
+      category_id: null,
+      variants: [
+        {
+          barcode: 'CORRECTION-APPROVAL-001',
+          size: 'M',
+          color: 'Black',
+          buy_price: 50,
+          sell_price: 150,
+          min_stock: 0,
+          opening_qty: 10,
+        },
+      ],
+    });
+
+    const variant = getVariantByBarcode('CORRECTION-APPROVAL-001') as any;
+
+    const client = makeClient();
+    startAuthSession(client.event, cashier.id);
+
+    const sale = await invoke(client.event, 'sales:create', {
+      customer_id: null,
+      promotion_ids: [],
+      sub_total: 300,
+      discount_value: 0,
+      grand_total: 300,
+      paid: 300,
+      remaining_amount: 0,
+      payment_status: 'paid',
+      change_amount: 0,
+      payment_method: 'cash',
+      items: [
+        {
+          variant_id: variant.variant_id,
+          product_name: variant.product_name,
+          barcode: variant.barcode,
+          size: variant.size,
+          color: variant.color,
+          quantity: 2,
+          unit_price: 150,
+        },
+      ],
+    });
+
+    expect(sale.success).toBe(true);
+
+    const receipt = await invoke(
+      client.event,
+      'sales:get-receipt',
+      sale.saleId,
+    );
+
+    const item = {
+      sale_item_id: Number(receipt.items[0].id),
+      variant_id: Number(variant.variant_id),
+      quantity: 1,
+    };
+
+    const original = await invoke(client.event, 'sales:return', {
+      original_sale_id: sale.saleId,
+      refund_payment_method: 'store_cash',
+      items: [item],
+    });
+
+    expect(Number(original.returnId)).toBeGreaterThan(0);
+    expect(Number(original.returnId)).toBeGreaterThan(0);
+
+    // جعل المرتجع قديمًا داخل قاعدة الاختبارات فقط.
+    db.prepare(
+      "UPDATE sale_returns SET created_at = datetime('now', '-25 hours') WHERE id = ?",
+    ).run(original.returnId);
+
+    const snapshot = () => ({
+      returns: db.prepare('SELECT * FROM sale_returns ORDER BY id').all(),
+      items: db.prepare('SELECT * FROM sale_return_items ORDER BY id').all(),
+      cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+      stock: db.prepare('SELECT * FROM stock_movements ORDER BY id').all(),
+      audits: db
+        .prepare(
+          "SELECT * FROM activity_logs WHERE action = 'sale_return_updated' ORDER BY id",
+        )
+        .all(),
+    });
+
+    // CROSS_SHIFT_CORRECTION_SETUP
+    const crossOriginalShift = getOpenCashShift();
+
+    expect(crossOriginalShift).toBeTruthy();
+
+    const crossOldBefore = getCashShiftDetails(crossOriginalShift!.id);
+
+    const crossClosingAmount = Number(
+      getCashShiftExpectedBalance(crossOriginalShift!.id)
+        .expected_closing_amount,
+    );
+
+    expect(crossClosingAmount).toBeGreaterThanOrEqual(0);
+
+    closeCashShift({
+      shift_id: crossOriginalShift!.id,
+      closing_counted_amount: crossClosingAmount,
+      left_for_next_shift: crossClosingAmount,
+      closed_by: cashier.id,
+    });
+
+    const crossNewShift = openCashShift({
+      opening_counted_amount: crossClosingAmount,
+      opened_by: approver.id,
+    });
+
+    expect(crossNewShift.id).not.toBe(crossOriginalShift!.id);
+
+    // CROSS_DATE_REPORT_REGRESSION
+    // Simulate an original shift belonging to the previous business day.
+    const currentReportDay = (
+      db
+        .prepare('SELECT business_date AS day FROM cash_shifts WHERE id = ?')
+        .get(crossNewShift.id) as { day: string }
+    ).day;
+
+    const previousReportDay = (
+      db.prepare("SELECT date(?, '-1 day') AS day").get(currentReportDay) as {
+        day: string;
+      }
+    ).day;
+
+    expect(previousReportDay).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    db.prepare('UPDATE cash_shifts SET business_date = ? WHERE id = ?').run(
+      previousReportDay,
+      crossOriginalShift!.id,
+    );
+
+    const historicalReportBefore = getReportsSummary({
+      date_from: previousReportDay,
+      date_to: previousReportDay,
+    });
+
+    const currentDayReportBefore = getReportsSummary({
+      date_from: currentReportDay,
+      date_to: currentReportDay,
+    });
+    const crossManagerClient = makeClient();
+    startAuthSession(crossManagerClient.event, approver.id);
+
+    const before = snapshot();
+
+    const payload = {
+      return_id: original.returnId,
+      edit_reason: 'Approved return correction test',
+      reason: 'Corrected return details',
+      refund_payment_method: 'store_cash',
+      items: [item],
+    };
+
+    // الحالة الأولى: بدون اعتماد.
+    const missing = await invoke(
+      crossManagerClient.event,
+      'sales:update-return',
+      payload,
+    );
+
+    expect(missing.success).toBe(false);
+    expect(snapshot()).toEqual(before);
+
+    // الحالة الثانية: كلمة مرور مدير خاطئة.
+    const wrong = await invoke(
+      crossManagerClient.event,
+      'sales:update-return',
+      {
+        ...payload,
+        admin_username: 'correction_approval_admin',
+        admin_password: 'wrong-password',
+      },
+    );
+
+    expect(wrong.success).toBe(false);
+    expect(snapshot()).toEqual(before);
+
+    // الحالة الثالثة: اعتماد مدير صحيح.
+    const approved = await invoke(
+      crossManagerClient.event,
+      'sales:update-return',
+      {
+        ...payload,
+        admin_username: 'correction_approval_admin',
+        admin_password: 'Admin1234',
+      },
+    );
+
+    expect(approved.success, approved.message).toBe(true);
+
+    expect(Number(approved.returnId)).not.toBe(Number(original.returnId));
+
+    const previous = db
+      .prepare(
+        'SELECT cancelled_at, replacement_return_id FROM sale_returns WHERE id = ?',
+      )
+      .get(original.returnId) as any;
+
+    expect(previous.cancelled_at).toBeTruthy();
+
+    expect(Number(previous.replacement_return_id)).toBe(
+      Number(approved.returnId),
+    );
+
+    // التحقق من سجل التعديل والاعتماد.
+    // CROSS_SHIFT_CORRECTION_ASSERTIONS
+    // CROSS_DATE_REPORT_ASSERTIONS
+    // CURRENT_DAY_RETURN_REPORT_REGRESSION
+    const currentDayReportAfter = getReportsSummary({
+      date_from: currentReportDay,
+      date_to: currentReportDay,
+    });
+
+    const getCurrentDayCashierNetSales = (
+      report: ReturnType<typeof getReportsSummary>,
+    ) => {
+      expect(Array.isArray(report.cashierSales)).toBe(true);
+
+      return report.cashierSales.reduce(
+        (sum, row) => sum + Number(row.net_sales || 0),
+        0,
+      );
+    };
+
+    const currentDayNetBefore = getCurrentDayCashierNetSales(
+      currentDayReportBefore,
+    );
+
+    const currentDayNetAfter = getCurrentDayCashierNetSales(
+      currentDayReportAfter,
+    );
+
+    // Cancelling and recreating the same-value operation
+    // must not generate new net sales in the correction day.
+    expect(currentDayNetAfter).toBeCloseTo(currentDayNetBefore, 2);
+
+    const historicalReportAfter = getReportsSummary({
+      date_from: previousReportDay,
+      date_to: previousReportDay,
+    });
+
+    // A correction in the new shift must not rewrite
+    // the previous business day's financial report.
+    // Compare all historical report fields, excluding only
+    // cumulative gross cash movement turnover.
+    const stableHistoricalReport = (report: typeof historicalReportBefore) => ({
+      ...report,
+      cashAccounts: report.cashAccounts.map((account) => {
+        const stable: Record<string, unknown> = { ...account };
+        delete stable.total_in;
+        delete stable.total_out;
+        return stable;
+      }),
+    });
+
+    expect(stableHistoricalReport(historicalReportAfter)).toEqual(
+      stableHistoricalReport(historicalReportBefore),
+    );
+
+    // Reversal and replacement can increase gross movements,
+    // but their net cash effect must remain zero.
+    expect(historicalReportAfter.cashAccounts.length).toBe(
+      historicalReportBefore.cashAccounts.length,
+    );
+
+    for (const currentAccount of historicalReportAfter.cashAccounts) {
+      const previousAccount = historicalReportBefore.cashAccounts.find(
+        (account) => account.payment_method === currentAccount.payment_method,
+      );
+
+      expect(previousAccount).toBeDefined();
+
+      const addedIn =
+        Number(currentAccount.total_in || 0) -
+        Number(previousAccount?.total_in || 0);
+
+      const addedOut =
+        Number(currentAccount.total_out || 0) -
+        Number(previousAccount?.total_out || 0);
+
+      expect(addedIn).toBeGreaterThanOrEqual(0);
+      expect(addedOut).toBeGreaterThanOrEqual(0);
+      expect(addedIn).toBeCloseTo(addedOut, 2);
+    }
+
+    // RETURN_REPORT_PROFIT_PARITY
+    const returnSaleAccounting = db
+      .prepare(
+        `
+      SELECT
+        s.grand_total AS revenue,
+        COALESCE(SUM(
+          COALESCE(si.cost_value, si.unit_cost * si.quantity, 0)
+        ), 0) AS cost
+      FROM sales s
+      JOIN sale_items si ON si.sale_id = s.id
+      WHERE s.id = ?
+      GROUP BY s.id
+    `,
+      )
+      .get(sale.saleId) as {
+      revenue: number;
+      cost: number;
+    };
+
+    const historicalReturnAccounting = db
+      .prepare(
+        `
+      SELECT
+        sr.refund_amount AS reversed_revenue,
+        COALESCE(SUM(
+          COALESCE(sri.cost_value, sri.unit_cost * sri.quantity, 0)
+        ), 0) AS reversed_cost
+      FROM sale_returns sr
+      JOIN sale_return_items sri ON sri.return_id = sr.id
+      WHERE sr.replacement_return_id = ?
+      GROUP BY sr.id
+    `,
+      )
+      .get(approved.returnId) as
+      | {
+          reversed_revenue: number;
+          reversed_cost: number;
+        }
+      | undefined;
+
+    expect(historicalReturnAccounting).toBeDefined();
+
+    const expectedHistoricalReturnProfit =
+      Number(returnSaleAccounting.revenue) -
+      Number(returnSaleAccounting.cost) -
+      Number(historicalReturnAccounting!.reversed_revenue) +
+      Number(historicalReturnAccounting!.reversed_cost);
+
+    // The historical report must contain the actual old operation.
+    expect(historicalReportBefore.summary.sales_count).toBe(1);
+    expect(historicalReportBefore.summary.gross_sales).toBeCloseTo(300, 2);
+    expect(historicalReportBefore.summary.total_returns).toBeCloseTo(150, 2);
+    expect(historicalReportBefore.summary.net_sales).toBeCloseTo(150, 2);
+
+    expect(
+      historicalReportBefore.summary.net_profit_after_discounts,
+    ).toBeCloseTo(expectedHistoricalReturnProfit, 2);
+
+    expect(
+      historicalReportAfter.summary.net_profit_after_discounts,
+    ).toBeCloseTo(expectedHistoricalReturnProfit, 2);
+
+    // Equal-value correction: reversal + replacement = zero today.
+    expect(currentDayReportBefore.summary.net_sales).toBeCloseTo(0, 2);
+    expect(currentDayReportAfter.summary.net_sales).toBeCloseTo(0, 2);
+
+    expect(
+      currentDayReportBefore.summary.net_profit_after_discounts,
+    ).toBeCloseTo(0, 2);
+
+    expect(
+      currentDayReportAfter.summary.net_profit_after_discounts,
+    ).toBeCloseTo(0, 2);
+
+    expect(currentDayReportAfter.summary.final_net_profit).toBeCloseTo(
+      currentDayReportBefore.summary.final_net_profit,
+      2,
+    );
+
+    const crossOldAfter = getCashShiftDetails(crossOriginalShift!.id);
+    const crossNewAfter = getCashShiftDetails(crossNewShift.id);
+
+    expect(crossOldAfter.sales_summary.net_sales).toBe(
+      crossOldBefore.sales_summary.net_sales,
+    );
+
+    expect(crossOldAfter.operations_summary.returns_count).toBe(
+      crossOldBefore.operations_summary.returns_count,
+    );
+
+    expect(crossOldAfter.operations_summary.returns_total).toBe(
+      crossOldBefore.operations_summary.returns_total,
+    );
+
+    expect(Number(approved.cancellation_shift_id)).toBe(crossNewShift.id);
+
+    const crossReplacement = db
+      .prepare('SELECT shift_id FROM sale_returns WHERE id = ?')
+      .get(approved.returnId) as { shift_id: number };
+
+    expect(Number(crossReplacement.shift_id)).toBe(crossNewShift.id);
+
+    // The correction repeats the same financial amount.
+    // Reversing the old operation and creating its replacement
+    // must have a net sales effect of zero in the new shift.
+    expect(Number(crossNewAfter.sales_summary.net_sales)).toBeCloseTo(0, 2);
+
+    const audit = db
+      .prepare(
+        "SELECT * FROM activity_logs WHERE action = 'sale_return_updated' ORDER BY id DESC LIMIT 1",
+      )
+      .get() as Record<string, any> | undefined;
+
+    expect(audit).toBeTruthy();
+
+    const details = JSON.parse(String(audit!.details));
+
+    expect(Number(details.previous_id)).toBe(Number(original.returnId));
+
+    expect(Number(details.replacement_id)).toBe(Number(approved.returnId));
+
+    expect(Number(audit!.approved_by ?? details.approved_by)).toBe(approver.id);
+  });
+
+  it('reconciles customer debt when correcting a credit sale exchange', async () => {
+    const db = getDb();
+    const admin = findUserByUsername('admin')!;
+
+    const client = makeClient();
+    startAuthSession(client.event, admin.id);
+
+    const customer = await invoke(client.event, 'customers:create', {
+      name: 'Credit Exchange Correction Customer',
+      phone: '01088997766',
+      credit_limit: 5000,
+      credit_days: 30,
+    });
+
+    expect(Number(customer.id)).toBeGreaterThan(0);
+
+    const balance = () => {
+      const row = db
+        .prepare('SELECT balance FROM customers WHERE id = ?')
+        .get(customer.id) as { balance: number };
+
+      return Number(row.balance);
+    };
+
+    const variants = [
+      { barcode: 'CREDIT-EXC-150', price: 150 },
+      { barcode: 'CREDIT-EXC-100', price: 100 },
+      { barcode: 'CREDIT-EXC-050', price: 50 },
+    ];
+
+    for (const [index, variant] of variants.entries()) {
+      createProduct({
+        name: `Credit Exchange Product ${index + 1}`,
+        category_id: null,
+        variants: [
+          {
+            barcode: variant.barcode,
+            size: 'M',
+            color: 'Black',
+            buy_price: 25,
+            sell_price: variant.price,
+            min_stock: 0,
+            opening_qty: 10,
+          },
+        ],
+      });
+    }
+
+    const oldVariant = getVariantByBarcode('CREDIT-EXC-150') as any;
+    const middleVariant = getVariantByBarcode('CREDIT-EXC-100') as any;
+    const finalVariant = getVariantByBarcode('CREDIT-EXC-050') as any;
+
+    expect(oldVariant).toBeTruthy();
+    expect(middleVariant).toBeTruthy();
+    expect(finalVariant).toBeTruthy();
+
+    const shift = openCashShift({
+      opened_by: admin.id,
+      opening_counted_amount: 0,
+    });
+
+    expect(shift.id).toBeGreaterThan(0);
+
+    // Credit sale: customer owes 150.
+    const sale = await invoke(client.event, 'sales:create', {
+      customer_id: customer.id,
+      promotion_ids: [],
+      sub_total: 150,
+      discount_value: 0,
+      grand_total: 150,
+      paid: 0,
+      remaining_amount: 150,
+      payment_status: 'unpaid',
+      change_amount: 0,
+      payment_method: 'cash',
+      items: [
+        {
+          variant_id: oldVariant.variant_id,
+          product_name: oldVariant.product_name,
+          barcode: oldVariant.barcode,
+          size: oldVariant.size,
+          color: oldVariant.color,
+          quantity: 1,
+          unit_price: 150,
+        },
+      ],
+    });
+
+    expect(sale.success, sale.message).toBe(true);
+    expect(balance()).toBe(150);
+
+    const state = await invoke(
+      client.event,
+      'sales:exchange-state',
+      sale.saleId,
+    );
+
+    const group = state.groups.find(
+      (entry: any) => entry.group_kind === 'regular',
+    );
+
+    expect(group).toBeTruthy();
+    expect(group.units.length).toBeGreaterThan(0);
+
+    const unitId = Number(group.units[0].id);
+
+    // First exchange: 150 -> 100.
+    const original = await invoke(client.event, 'sales:exchange', {
+      original_sale_id: sale.saleId,
+      payment_method: 'store_cash',
+      discount_type: 'amount',
+      discount_input: 0,
+      items: [
+        {
+          promotion_unit_id: unitId,
+          new_variant_id: middleVariant.variant_id,
+        },
+      ],
+    });
+
+    expect(Number(original.exchangeId)).toBeGreaterThan(0);
+    expect(Number(original.difference_amount)).toBe(-50);
+    expect(balance()).toBe(100);
+
+    const previous = db
+      .prepare('SELECT * FROM sale_exchanges WHERE id = ?')
+      .get(original.exchangeId) as any;
+
+    expect(Number(previous.debt_reduction_amount)).toBe(50);
+    expect(Number(previous.cash_refund_amount)).toBe(0);
+
+    // Correct the exchange from 100 to 50.
+    const payload = {
+      exchange_id: original.exchangeId,
+      edit_reason: 'Correct replacement product on credit sale',
+      reason: 'Correct product price',
+      payment_method: 'store_cash',
+      discount_type: 'amount',
+      discount_input: 0,
+      items: [
+        {
+          promotion_unit_id: unitId,
+          new_variant_id: finalVariant.variant_id,
+        },
+      ],
+    };
+
+    const financialSnapshot = () => ({
+      customer: db
+        .prepare('SELECT * FROM customers WHERE id = ?')
+        .get(customer.id),
+      sale: db.prepare('SELECT * FROM sales WHERE id = ?').get(sale.saleId),
+      exchanges: db.prepare('SELECT * FROM sale_exchanges ORDER BY id').all(),
+      movements: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+      stock: db.prepare('SELECT * FROM stock_movements ORDER BY id').all(),
+    });
+
+    const beforePreview = financialSnapshot();
+
+    const preview = await invoke(
+      client.event,
+      'sales:preview-exchange-update',
+      payload,
+    );
+
+    expect(preview.previous.value).toBe(-50);
+    expect(preview.proposed.value).toBe(-100);
+    expect(preview.proposed.debt_reduction).toBe(100);
+    expect(preview.proposed.cash_refund).toBe(0);
+    expect(preview.proposed.cash_collection).toBe(0);
+
+    expect(preview.customer).toBeTruthy();
+    expect(preview.customer.balance_before).toBe(100);
+    expect(preview.customer.balance_after).toBe(50);
+    expect(preview.customer.balance_delta).toBe(-50);
+
+    expect(financialSnapshot()).toEqual(beforePreview);
+
+    const updated = await invoke(
+      client.event,
+      'sales:update-exchange',
+      payload,
+    );
+
+    expect(updated.success, updated.message).toBe(true);
+    expect(Number(updated.exchangeId)).toBeGreaterThan(0);
+    expect(updated.exchangeId).not.toBe(original.exchangeId);
+
+    // Actual customer debt must match the preview.
+    expect(balance()).toBe(50);
+    expect(balance()).toBe(preview.customer.balance_after);
+
+    const replacement = db
+      .prepare('SELECT * FROM sale_exchanges WHERE id = ?')
+      .get(updated.exchangeId) as any;
+
+    expect(Number(replacement.difference_amount)).toBe(-100);
+    expect(Number(replacement.debt_reduction_amount)).toBe(100);
+    expect(Number(replacement.cash_refund_amount)).toBe(0);
+    expect(Number(replacement.cash_collection_amount)).toBe(0);
+
+    expect(Number(replacement.difference_amount)).toBe(preview.proposed.value);
+
+    expect(Number(replacement.debt_reduction_amount)).toBe(
+      preview.proposed.debt_reduction,
+    );
+
+    const cancelled = db
+      .prepare(
+        'SELECT cancelled_at, replacement_exchange_id FROM sale_exchanges WHERE id = ?',
+      )
+      .get(original.exchangeId) as any;
+
+    expect(cancelled.cancelled_at).toBeTruthy();
+    expect(Number(cancelled.replacement_exchange_id)).toBe(
+      Number(updated.exchangeId),
+    );
+
+    const active = db
+      .prepare(
+        `SELECT COUNT(*) AS count
+         FROM sale_exchanges
+         WHERE original_sale_id = ?
+           AND cancelled_at IS NULL`,
+      )
+      .get(sale.saleId) as { count: number };
+
+    expect(Number(active.count)).toBe(1);
+
+    // A debt-only correction must not change cash account balances.
+    expect(
+      preview.cash_accounts.every(
+        (account: any) => Math.abs(Number(account.delta)) < 0.001,
+      ),
+    ).toBe(true);
+    // EXCHANGE_COST_PROFIT_REGRESSION
+    const originalCost = db
+      .prepare(
+        `
+      SELECT COALESCE(SUM(
+        COALESCE(cost_value, unit_cost * quantity, 0)
+      ), 0) AS cost
+      FROM sale_items WHERE sale_id = ?
+    `,
+      )
+      .get(sale.saleId) as { cost: number };
+
+    const replacementCosts = db
+      .prepare(
+        `
+      SELECT
+        COALESCE(SUM(
+          COALESCE(old_cost_value, old_unit_cost * quantity, 0)
+        ), 0) AS old_cost,
+        COALESCE(SUM(
+          COALESCE(new_cost_value, new_unit_cost * quantity, 0)
+        ), 0) AS new_cost
+      FROM sale_exchange_items
+      WHERE exchange_id = ?
+    `,
+      )
+      .get(updated.exchangeId) as {
+      old_cost: number;
+      new_cost: number;
+    };
+
+    const originalCostValue = Number(originalCost.cost);
+    const oldCostValue = Number(replacementCosts.old_cost);
+    const newCostValue = Number(replacementCosts.new_cost);
+
+    expect(originalCostValue).toBeCloseTo(25, 2);
+    expect(oldCostValue).toBeCloseTo(25, 2);
+    expect(newCostValue).toBeCloseTo(25, 2);
+
+    const currentCost = originalCostValue - oldCostValue + newCostValue;
+
+    const saleTotal = db
+      .prepare('SELECT grand_total FROM sales WHERE id = ?')
+      .get(sale.saleId) as { grand_total: number };
+
+    const finalRevenue =
+      Number(saleTotal.grand_total) + Number(replacement.difference_amount);
+
+    expect(finalRevenue).toBeCloseTo(50, 2);
+    expect(currentCost).toBeCloseTo(25, 2);
+    expect(finalRevenue - currentCost).toBeCloseTo(25, 2);
+
+    const availableStock = (variantId: number) => {
+      const result = db
+        .prepare(
+          `
+        SELECT COALESCE(SUM(
+          CASE
+            WHEN type = 'in' THEN quantity
+            WHEN type = 'out' THEN -quantity
+            ELSE 0
+          END
+        ), 0) AS quantity
+        FROM stock_movements WHERE variant_id = ?
+      `,
+        )
+        .get(variantId) as { quantity: number };
+
+      return Number(result.quantity);
+    };
+
+    expect(availableStock(Number(oldVariant.variant_id))).toBe(10);
+    expect(availableStock(Number(middleVariant.variant_id))).toBe(10);
+    expect(availableStock(Number(finalVariant.variant_id))).toBe(9);
+  });
+  it('enforces real admin approval for an aged sale exchange update', async () => {
+    const db = getDb();
+
+    const cashier = createUser(
+      'Exchange Correction Cashier',
+      'exchange_correction_cashier',
+      'Cashier5678',
+      'cashier',
+    );
+
+    const approver = createUser(
+      'Exchange Correction Approver',
+      'exchange_correction_admin',
+      'Admin1234',
+      'admin',
+    );
+
+    setUserPermissions(cashier.id, [
+      ...getEffectiveUserPermissions(cashier.id),
+      'sales.exchanges',
+    ]);
+
+    openCashShift({
+      opened_by: cashier.id,
+      opening_counted_amount: 0,
+    });
+
+    createProduct({
+      name: 'Exchange Original Product',
+      category_id: null,
+      variants: [
+        {
+          barcode: 'EXC-APPROVAL-OLD',
+          size: 'M',
+          color: 'Black',
+          buy_price: 50,
+          sell_price: 100,
+          min_stock: 0,
+          opening_qty: 10,
+        },
+      ],
+    });
+
+    createProduct({
+      name: 'Exchange Replacement Product',
+      category_id: null,
+      variants: [
+        {
+          barcode: 'EXC-APPROVAL-NEW',
+          size: 'L',
+          color: 'Blue',
+          buy_price: 75,
+          sell_price: 150,
+          min_stock: 0,
+          opening_qty: 10,
+        },
+      ],
+    });
+
+    const oldVariant = getVariantByBarcode('EXC-APPROVAL-OLD') as any;
+
+    const newVariant = getVariantByBarcode('EXC-APPROVAL-NEW') as any;
+
+    const client = makeClient();
+    startAuthSession(client.event, cashier.id);
+
+    const sale = await invoke(client.event, 'sales:create', {
+      customer_id: null,
+      promotion_ids: [],
+      sub_total: 100,
+      discount_value: 0,
+      grand_total: 100,
+      paid: 100,
+      remaining_amount: 0,
+      payment_status: 'paid',
+      change_amount: 0,
+      payment_method: 'cash',
+      items: [
+        {
+          variant_id: oldVariant.variant_id,
+          product_name: oldVariant.product_name,
+          barcode: oldVariant.barcode,
+          size: oldVariant.size,
+          color: oldVariant.color,
+          quantity: 1,
+          unit_price: 100,
+        },
+      ],
+    });
+
+    expect(sale.success).toBe(true);
+
+    const state = await invoke(
+      client.event,
+      'sales:exchange-state',
+      sale.saleId,
+    );
+
+    const group = state.groups.find((row: any) => row.group_kind === 'regular');
+
+    expect(group).toBeTruthy();
+    expect(group.units.length).toBeGreaterThan(0);
+
+    const item = {
+      promotion_unit_id: Number(group.units[0].id),
+      new_variant_id: Number(newVariant.variant_id),
+    };
+
+    const original = await invoke(client.event, 'sales:exchange', {
+      original_sale_id: sale.saleId,
+      payment_method: 'store_cash',
+      items: [item],
+    });
+
+    expect(Number(original.exchangeId)).toBeGreaterThan(0);
+
+    expect(Number(original.amount_to_collect)).toBe(50);
+
+    // تغيير تاريخ العملية في قاعدة الاختبارات فقط.
+    db.prepare(
+      "UPDATE sale_exchanges SET created_at = datetime('now', '-25 hours') WHERE id = ?",
+    ).run(original.exchangeId);
+
+    const snapshot = () => ({
+      exchanges: db.prepare('SELECT * FROM sale_exchanges ORDER BY id').all(),
+      items: db.prepare('SELECT * FROM sale_exchange_items ORDER BY id').all(),
+      cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+      stock: db.prepare('SELECT * FROM stock_movements ORDER BY id').all(),
+      audit: db
+        .prepare(
+          "SELECT * FROM activity_logs WHERE action = 'sale_exchange_updated' ORDER BY id",
+        )
+        .all(),
+    });
+
+    const before = snapshot();
+
+    const payload = {
+      exchange_id: original.exchangeId,
+      edit_reason: 'Approved exchange correction test',
+      reason: 'Corrected exchange details',
+      payment_method: 'store_cash',
+      items: [item],
+    };
+
+    // 1. رفض التعديل بدون اعتماد.
+    const missing = await invoke(
+      client.event,
+      'sales:update-exchange',
+      payload,
+    );
+
+    expect(missing.success).toBe(false);
+    expect(snapshot()).toEqual(before);
+
+    // 2. رفض كلمة مرور المدير الخاطئة.
+    const wrong = await invoke(client.event, 'sales:update-exchange', {
+      ...payload,
+      admin_username: 'exchange_correction_admin',
+      admin_password: 'wrong-password',
+    });
+
+    expect(wrong.success).toBe(false);
+    expect(snapshot()).toEqual(before);
+
+    // 3. قبول الاعتماد الصحيح.
+    const approved = await invoke(client.event, 'sales:update-exchange', {
+      ...payload,
+      admin_username: 'exchange_correction_admin',
+      admin_password: 'Admin1234',
+    });
+
+    expect(approved.success, approved.message).toBe(true);
+
+    expect(Number(approved.exchangeId)).not.toBe(Number(original.exchangeId));
+
+    const previous = db
+      .prepare(
+        'SELECT cancelled_at, replacement_exchange_id FROM sale_exchanges WHERE id = ?',
+      )
+      .get(original.exchangeId) as any;
+
+    expect(previous.cancelled_at).toBeTruthy();
+
+    expect(Number(previous.replacement_exchange_id)).toBe(
+      Number(approved.exchangeId),
+    );
+
+    // 4. التحقق من سجل التعديل وهوية المدير.
+    // SHIFT_EXCHANGE_CORRECTION_REGRESSION
+    const exchangeShift = db
+      .prepare('SELECT shift_id FROM sales WHERE id = ?')
+      .get(sale.saleId) as { shift_id: number };
+
+    const exchangeReviewer = makeClient();
+    startAuthSession(exchangeReviewer.event, approver.id);
+
+    const exchangeShiftDetails = await invoke(
+      exchangeReviewer.event,
+      'cash-shifts:details',
+      exchangeShift.shift_id,
+    );
+
+    expect(
+      Number(exchangeShiftDetails.operations_summary.exchanges_count),
+    ).toBe(1);
+    expect(
+      Number(exchangeShiftDetails.operations_summary.exchange_cash_collection),
+    ).toBe(50);
+    expect(
+      Number(exchangeShiftDetails.operations_summary.exchange_difference),
+    ).toBe(50);
+    expect(Number(exchangeShiftDetails.sales_summary.net_sales)).toBe(150);
+
+    const exchangeCorrectionEvent = exchangeShiftDetails.timeline.find(
+      (entry: any) =>
+        entry.action === 'sale_exchange_updated' &&
+        Number(entry.entity_id) === Number(approved.exchangeId),
+    );
+
+    expect(exchangeCorrectionEvent).toBeTruthy();
+    expect(exchangeCorrectionEvent.approved_by_name).toBe(approver.name);
+
+    const audit = db
+      .prepare(
+        "SELECT * FROM activity_logs WHERE action = 'sale_exchange_updated' ORDER BY id DESC LIMIT 1",
+      )
+      .get() as Record<string, any> | undefined;
+
+    expect(audit).toBeTruthy();
+
+    const details = JSON.parse(String(audit!.details));
+
+    expect(Number(details.previous_id)).toBe(Number(original.exchangeId));
+
+    expect(Number(details.replacement_id)).toBe(Number(approved.exchangeId));
+
+    expect(Number(audit!.approved_by ?? details.approved_by)).toBe(approver.id);
+
+    // 5. منع تعديل النسخة القديمة مرة ثانية.
+    const repeated = await invoke(client.event, 'sales:update-exchange', {
+      ...payload,
+      admin_username: 'exchange_correction_admin',
+      admin_password: 'Admin1234',
+    });
+
+    expect(repeated.success).toBe(false);
+  });
+  it('preserves two shifts when correcting an aged sale exchange', async () => {
+    const db = getDb();
+
+    const cashier = createUser(
+      'Exchange Correction Cashier',
+      'exchange_correction_cashier',
+      'Cashier5678',
+      'cashier',
+    );
+
+    const approver = createUser(
+      'Exchange Correction Approver',
+      'exchange_correction_admin',
+      'Admin1234',
+      'admin',
+    );
+
+    setUserPermissions(cashier.id, [
+      ...getEffectiveUserPermissions(cashier.id),
+      'sales.exchanges',
+    ]);
+
+    openCashShift({
+      opened_by: cashier.id,
+      opening_counted_amount: 0,
+    });
+
+    createProduct({
+      name: 'Exchange Original Product',
+      category_id: null,
+      variants: [
+        {
+          barcode: 'EXC-APPROVAL-OLD',
+          size: 'M',
+          color: 'Black',
+          buy_price: 50,
+          sell_price: 100,
+          min_stock: 0,
+          opening_qty: 10,
+        },
+      ],
+    });
+
+    createProduct({
+      name: 'Exchange Replacement Product',
+      category_id: null,
+      variants: [
+        {
+          barcode: 'EXC-APPROVAL-NEW',
+          size: 'L',
+          color: 'Blue',
+          buy_price: 75,
+          sell_price: 150,
+          min_stock: 0,
+          opening_qty: 10,
+        },
+      ],
+    });
+
+    const oldVariant = getVariantByBarcode('EXC-APPROVAL-OLD') as any;
+
+    const newVariant = getVariantByBarcode('EXC-APPROVAL-NEW') as any;
+
+    const client = makeClient();
+    startAuthSession(client.event, cashier.id);
+
+    const sale = await invoke(client.event, 'sales:create', {
+      customer_id: null,
+      promotion_ids: [],
+      sub_total: 100,
+      discount_value: 0,
+      grand_total: 100,
+      paid: 100,
+      remaining_amount: 0,
+      payment_status: 'paid',
+      change_amount: 0,
+      payment_method: 'cash',
+      items: [
+        {
+          variant_id: oldVariant.variant_id,
+          product_name: oldVariant.product_name,
+          barcode: oldVariant.barcode,
+          size: oldVariant.size,
+          color: oldVariant.color,
+          quantity: 1,
+          unit_price: 100,
+        },
+      ],
+    });
+
+    expect(sale.success).toBe(true);
+
+    const state = await invoke(
+      client.event,
+      'sales:exchange-state',
+      sale.saleId,
+    );
+
+    const group = state.groups.find((row: any) => row.group_kind === 'regular');
+
+    expect(group).toBeTruthy();
+    expect(group.units.length).toBeGreaterThan(0);
+
+    const item = {
+      promotion_unit_id: Number(group.units[0].id),
+      new_variant_id: Number(newVariant.variant_id),
+    };
+
+    const original = await invoke(client.event, 'sales:exchange', {
+      original_sale_id: sale.saleId,
+      payment_method: 'store_cash',
+      items: [item],
+    });
+
+    expect(Number(original.exchangeId)).toBeGreaterThan(0);
+
+    expect(Number(original.amount_to_collect)).toBe(50);
+
+    // تغيير تاريخ العملية في قاعدة الاختبارات فقط.
+    db.prepare(
+      "UPDATE sale_exchanges SET created_at = datetime('now', '-25 hours') WHERE id = ?",
+    ).run(original.exchangeId);
+
+    const snapshot = () => ({
+      exchanges: db.prepare('SELECT * FROM sale_exchanges ORDER BY id').all(),
+      items: db.prepare('SELECT * FROM sale_exchange_items ORDER BY id').all(),
+      cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+      stock: db.prepare('SELECT * FROM stock_movements ORDER BY id').all(),
+      audit: db
+        .prepare(
+          "SELECT * FROM activity_logs WHERE action = 'sale_exchange_updated' ORDER BY id",
+        )
+        .all(),
+    });
+
+    // CROSS_SHIFT_CORRECTION_SETUP
+    const crossOriginalShift = getOpenCashShift();
+
+    expect(crossOriginalShift).toBeTruthy();
+
+    const crossOldBefore = getCashShiftDetails(crossOriginalShift!.id);
+
+    const crossClosingAmount = Number(
+      getCashShiftExpectedBalance(crossOriginalShift!.id)
+        .expected_closing_amount,
+    );
+
+    expect(crossClosingAmount).toBeGreaterThanOrEqual(0);
+
+    closeCashShift({
+      shift_id: crossOriginalShift!.id,
+      closing_counted_amount: crossClosingAmount,
+      left_for_next_shift: crossClosingAmount,
+      closed_by: cashier.id,
+    });
+
+    const crossNewShift = openCashShift({
+      opening_counted_amount: crossClosingAmount,
+      opened_by: approver.id,
+    });
+
+    expect(crossNewShift.id).not.toBe(crossOriginalShift!.id);
+
+    // CROSS_DATE_REPORT_REGRESSION
+    // Simulate an original shift belonging to the previous business day.
+    const currentReportDay = (
+      db
+        .prepare('SELECT business_date AS day FROM cash_shifts WHERE id = ?')
+        .get(crossNewShift.id) as { day: string }
+    ).day;
+
+    const previousReportDay = (
+      db.prepare("SELECT date(?, '-1 day') AS day").get(currentReportDay) as {
+        day: string;
+      }
+    ).day;
+
+    expect(previousReportDay).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    db.prepare('UPDATE cash_shifts SET business_date = ? WHERE id = ?').run(
+      previousReportDay,
+      crossOriginalShift!.id,
+    );
+
+    const historicalReportBefore = getReportsSummary({
+      date_from: previousReportDay,
+      date_to: previousReportDay,
+    });
+
+    const currentDayReportBefore = getReportsSummary({
+      date_from: currentReportDay,
+      date_to: currentReportDay,
+    });
+    const crossManagerClient = makeClient();
+    startAuthSession(crossManagerClient.event, approver.id);
+
+    const before = snapshot();
+
+    const payload = {
+      exchange_id: original.exchangeId,
+      edit_reason: 'Approved exchange correction test',
+      reason: 'Corrected exchange details',
+      payment_method: 'store_cash',
+      items: [item],
+    };
+
+    // 1. رفض التعديل بدون اعتماد.
+    const missing = await invoke(
+      crossManagerClient.event,
+      'sales:update-exchange',
+      payload,
+    );
+
+    expect(missing.success).toBe(false);
+    expect(snapshot()).toEqual(before);
+
+    // 2. رفض كلمة مرور المدير الخاطئة.
+    const wrong = await invoke(
+      crossManagerClient.event,
+      'sales:update-exchange',
+      {
+        ...payload,
+        admin_username: 'exchange_correction_admin',
+        admin_password: 'wrong-password',
+      },
+    );
+
+    expect(wrong.success).toBe(false);
+    expect(snapshot()).toEqual(before);
+
+    // 3. قبول الاعتماد الصحيح.
+    const approved = await invoke(
+      crossManagerClient.event,
+      'sales:update-exchange',
+      {
+        ...payload,
+        admin_username: 'exchange_correction_admin',
+        admin_password: 'Admin1234',
+      },
+    );
+
+    expect(approved.success, approved.message).toBe(true);
+
+    expect(Number(approved.exchangeId)).not.toBe(Number(original.exchangeId));
+
+    const previous = db
+      .prepare(
+        'SELECT cancelled_at, replacement_exchange_id FROM sale_exchanges WHERE id = ?',
+      )
+      .get(original.exchangeId) as any;
+
+    expect(previous.cancelled_at).toBeTruthy();
+
+    expect(Number(previous.replacement_exchange_id)).toBe(
+      Number(approved.exchangeId),
+    );
+
+    // 4. التحقق من سجل التعديل وهوية المدير.
+    // CROSS_SHIFT_CORRECTION_ASSERTIONS
+    // CROSS_DATE_REPORT_ASSERTIONS
+    // CURRENT_DAY_EXCHANGE_REPORT_REGRESSION
+    const currentDayReportAfter = getReportsSummary({
+      date_from: currentReportDay,
+      date_to: currentReportDay,
+    });
+
+    const getCurrentDayCashierNetSales = (
+      report: ReturnType<typeof getReportsSummary>,
+    ) => {
+      expect(Array.isArray(report.cashierSales)).toBe(true);
+
+      return report.cashierSales.reduce(
+        (sum, row) => sum + Number(row.net_sales || 0),
+        0,
+      );
+    };
+
+    const currentDayNetBefore = getCurrentDayCashierNetSales(
+      currentDayReportBefore,
+    );
+
+    const currentDayNetAfter = getCurrentDayCashierNetSales(
+      currentDayReportAfter,
+    );
+
+    // Cancelling and recreating the same-value operation
+    // must not generate new net sales in the correction day.
+    expect(currentDayNetAfter).toBeCloseTo(currentDayNetBefore, 2);
+
+    const historicalReportAfter = getReportsSummary({
+      date_from: previousReportDay,
+      date_to: previousReportDay,
+    });
+
+    // A correction in the new shift must not rewrite
+    // the previous business day's financial report.
+    // Compare all historical report fields, excluding only
+    // cumulative gross cash movement turnover.
+    const stableHistoricalReport = (report: typeof historicalReportBefore) => ({
+      ...report,
+      cashAccounts: report.cashAccounts.map((account) => {
+        const stable: Record<string, unknown> = { ...account };
+        delete stable.total_in;
+        delete stable.total_out;
+        return stable;
+      }),
+    });
+
+    expect(stableHistoricalReport(historicalReportAfter)).toEqual(
+      stableHistoricalReport(historicalReportBefore),
+    );
+
+    // Reversal and replacement can increase gross movements,
+    // but their net cash effect must remain zero.
+    expect(historicalReportAfter.cashAccounts.length).toBe(
+      historicalReportBefore.cashAccounts.length,
+    );
+
+    for (const currentAccount of historicalReportAfter.cashAccounts) {
+      const previousAccount = historicalReportBefore.cashAccounts.find(
+        (account) => account.payment_method === currentAccount.payment_method,
+      );
+
+      expect(previousAccount).toBeDefined();
+
+      const addedIn =
+        Number(currentAccount.total_in || 0) -
+        Number(previousAccount?.total_in || 0);
+
+      const addedOut =
+        Number(currentAccount.total_out || 0) -
+        Number(previousAccount?.total_out || 0);
+
+      expect(addedIn).toBeGreaterThanOrEqual(0);
+      expect(addedOut).toBeGreaterThanOrEqual(0);
+      expect(addedIn).toBeCloseTo(addedOut, 2);
+    }
+
+    // EXCHANGE_REPORT_PROFIT_PARITY
+    const exchangeSaleAccounting = db
+      .prepare(
+        `
+      SELECT
+        s.grand_total AS revenue,
+        COALESCE(SUM(
+          COALESCE(si.cost_value, si.unit_cost * si.quantity, 0)
+        ), 0) AS cost
+      FROM sales s
+      JOIN sale_items si ON si.sale_id = s.id
+      WHERE s.id = ?
+      GROUP BY s.id
+    `,
+      )
+      .get(sale.saleId) as {
+      revenue: number;
+      cost: number;
+    };
+
+    const historicalExchangeAccounting = db
+      .prepare(
+        `
+      SELECT
+        se.difference_amount AS revenue_delta,
+        COALESCE(SUM(
+          COALESCE(
+            sei.new_cost_value,
+            COALESCE(sei.new_unit_cost, 0) * sei.quantity
+          ) -
+          COALESCE(
+            sei.old_cost_value,
+            COALESCE(sei.old_unit_cost, 0) * sei.quantity
+          )
+        ), 0) AS cost_delta
+      FROM sale_exchanges se
+      JOIN sale_exchange_items sei ON sei.exchange_id = se.id
+      WHERE se.replacement_exchange_id = ?
+      GROUP BY se.id
+    `,
+      )
+      .get(approved.exchangeId) as
+      | {
+          revenue_delta: number;
+          cost_delta: number;
+        }
+      | undefined;
+
+    expect(historicalExchangeAccounting).toBeDefined();
+
+    const expectedHistoricalExchangeProfit =
+      Number(exchangeSaleAccounting.revenue) -
+      Number(exchangeSaleAccounting.cost) +
+      Number(historicalExchangeAccounting!.revenue_delta) -
+      Number(historicalExchangeAccounting!.cost_delta);
+
+    // The historical report must contain the original exchange.
+    expect(historicalReportBefore.summary.sales_count).toBe(1);
+    expect(historicalReportBefore.summary.exchange_adjustment).toBeCloseTo(
+      50,
+      2,
+    );
+
+    expect(historicalReportBefore.summary.net_sales).toBeCloseTo(150, 2);
+
+    expect(
+      historicalReportBefore.summary.net_profit_after_discounts,
+    ).toBeCloseTo(expectedHistoricalExchangeProfit, 2);
+
+    expect(
+      historicalReportAfter.summary.net_profit_after_discounts,
+    ).toBeCloseTo(expectedHistoricalExchangeProfit, 2);
+
+    // Equal-value correction: no new net revenue or profit.
+    expect(currentDayReportBefore.summary.net_sales).toBeCloseTo(0, 2);
+    expect(currentDayReportAfter.summary.net_sales).toBeCloseTo(0, 2);
+
+    expect(
+      currentDayReportBefore.summary.net_profit_after_discounts,
+    ).toBeCloseTo(0, 2);
+
+    expect(
+      currentDayReportAfter.summary.net_profit_after_discounts,
+    ).toBeCloseTo(0, 2);
+
+    expect(currentDayReportAfter.summary.final_net_profit).toBeCloseTo(
+      currentDayReportBefore.summary.final_net_profit,
+      2,
+    );
+
+    const crossOldAfter = getCashShiftDetails(crossOriginalShift!.id);
+    const crossNewAfter = getCashShiftDetails(crossNewShift.id);
+
+    expect(crossOldAfter.sales_summary.net_sales).toBe(
+      crossOldBefore.sales_summary.net_sales,
+    );
+
+    expect(crossOldAfter.operations_summary.exchanges_count).toBe(
+      crossOldBefore.operations_summary.exchanges_count,
+    );
+
+    expect(crossOldAfter.operations_summary.exchange_difference).toBe(
+      crossOldBefore.operations_summary.exchange_difference,
+    );
+
+    expect(Number(approved.cancellation_shift_id)).toBe(crossNewShift.id);
+
+    const crossReplacement = db
+      .prepare('SELECT shift_id FROM sale_exchanges WHERE id = ?')
+      .get(approved.exchangeId) as { shift_id: number };
+
+    expect(Number(crossReplacement.shift_id)).toBe(crossNewShift.id);
+
+    // The correction repeats the same financial amount.
+    // Reversing the old operation and creating its replacement
+    // must have a net sales effect of zero in the new shift.
+    expect(Number(crossNewAfter.sales_summary.net_sales)).toBeCloseTo(0, 2);
+
+    const audit = db
+      .prepare(
+        "SELECT * FROM activity_logs WHERE action = 'sale_exchange_updated' ORDER BY id DESC LIMIT 1",
+      )
+      .get() as Record<string, any> | undefined;
+
+    expect(audit).toBeTruthy();
+
+    const details = JSON.parse(String(audit!.details));
+
+    expect(Number(details.previous_id)).toBe(Number(original.exchangeId));
+
+    expect(Number(details.replacement_id)).toBe(Number(approved.exchangeId));
+
+    expect(Number(audit!.approved_by ?? details.approved_by)).toBe(approver.id);
+
+    // 5. منع تعديل النسخة القديمة مرة ثانية.
+    const repeated = await invoke(
+      crossManagerClient.event,
+      'sales:update-exchange',
+      {
+        ...payload,
+        admin_username: 'exchange_correction_admin',
+        admin_password: 'Admin1234',
+      },
+    );
+
+    expect(repeated.success).toBe(false);
   });
 
   it('rejects malformed return and exchange payloads before repository coercion', async () => {

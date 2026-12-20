@@ -208,17 +208,23 @@ contextBridge.exposeInMainWorld('api', {
   getSaleAuditTrail: (saleId) => invokeMain('sales:audit-trail', saleId),
   getSaleCurrentState: (saleId) => invokeMain('sales:current-state', saleId),
   listSales: (input) => invokeMain('sales:list', input),
+  previewSaleReturnUpdate: (input) =>
+    invokeMain('sales:preview-return-update', input),
   createSaleReturn: (input) => invokeMain('sales:return', input),
+  updateSaleReturn: (input) => invokeMain('sales:update-return', input),
   cancelSaleReturn: (input) => invokeMain('sales:cancel-return', input),
   listSaleReturns: (input) => invokeMain('sales:list-returns', input),
   getSaleReturnHistory: (saleId) => invokeMain('sales:return-history', saleId),
 
   getSaleExchangeState: (saleId) => invokeMain('sales:exchange-state', saleId),
 
+  previewSaleExchangeUpdate: (input) =>
+    invokeMain('sales:preview-exchange-update', input),
   createSaleExchange: (input) => invokeMain('sales:exchange', input),
 
   listSaleExchanges: (input) => invokeMain('sales:list-exchanges', input),
 
+  updateSaleExchange: (input) => invokeMain('sales:update-exchange', input),
   cancelSaleExchange: (input) => invokeMain('sales:cancel-exchange', input),
   getCustomers: () => invokeMain('customers:list'),
   listCustomers: (input) => invokeMain('customers:list-page', input),

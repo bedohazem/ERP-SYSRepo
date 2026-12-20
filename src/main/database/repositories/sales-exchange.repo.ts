@@ -2129,6 +2129,11 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
       SELECT
         se.*,
 
+        EXISTS (
+          SELECT 1 FROM sale_exchanges previous
+          WHERE previous.replacement_exchange_id = se.id
+        ) AS is_replacement,
+
         ${operationAccountingDateSql('se')} AS accounting_date,
 
         s.customer_id,

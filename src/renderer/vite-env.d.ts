@@ -1030,6 +1030,63 @@ declare global {
         offset: number;
       }>;
 
+      previewSaleReturnUpdate: (input: {
+        return_id: number;
+        edit_reason: string;
+        reason?: string | null;
+        refund_payment_method?: string | null;
+        items: Array<{
+          sale_item_id: number;
+          variant_id: number;
+          quantity: number;
+        }>;
+      }) => Promise<{
+        kind: 'return' | 'exchange';
+        operation_id: number;
+        original_sale_id: number;
+
+        previous: {
+          payment_method: string | null;
+          value: number;
+          cash_collection: number;
+          cash_refund: number;
+          debt_reduction: number;
+        };
+
+        proposed: {
+          replacement_id: number;
+          payment_method: string | null;
+          value: number;
+          cash_collection: number;
+          cash_refund: number;
+          debt_reduction: number;
+        };
+
+        cash_accounts: Array<{
+          account: string;
+          before: number;
+          after: number;
+          delta: number;
+        }>;
+
+        inventory: Array<{
+          variant_id: number;
+          before: number;
+          after: number;
+          delta: number;
+        }>;
+
+        customer: {
+          customer_id: number;
+          balance_before: number;
+          balance_after: number;
+          balance_delta: number;
+          points_before: number;
+          points_after: number;
+          points_delta: number;
+        } | null;
+      }>;
+
       createSaleReturn: (input: {
         original_sale_id: number;
         user_id: number;
@@ -1113,6 +1170,28 @@ declare global {
         }>;
         removed_debt?: number;
         cancelled_shift_id?: number;
+      }>;
+
+      updateSaleReturn: (input: {
+        return_id: number;
+        edit_reason: string;
+        reason?: string | null;
+        refund_payment_method?: string | null;
+        admin_username?: string;
+        admin_password?: string;
+        items: Array<{
+          sale_item_id: number;
+          variant_id: number;
+          quantity: number;
+        }>;
+      }) => Promise<{
+        success: boolean;
+        message?: string;
+        returnId?: number;
+        returnCode?: string;
+        replaced_return_id?: number;
+        refundAmount?: number;
+        debt_reduction_amount?: number;
       }>;
 
       cancelSaleReturn: (input: {
@@ -1268,6 +1347,64 @@ declare global {
           net_grand_total: number;
           net_paid_amount: number;
         };
+      }>;
+
+      previewSaleExchangeUpdate: (input: {
+        exchange_id: number;
+        edit_reason: string;
+        reason?: string | null;
+        payment_method?: string | null;
+        discount_type?: 'amount' | 'percent';
+        discount_input?: number;
+        items: Array<{
+          promotion_unit_id: number;
+          new_variant_id: number;
+        }>;
+      }) => Promise<{
+        kind: 'return' | 'exchange';
+        operation_id: number;
+        original_sale_id: number;
+
+        previous: {
+          payment_method: string | null;
+          value: number;
+          cash_collection: number;
+          cash_refund: number;
+          debt_reduction: number;
+        };
+
+        proposed: {
+          replacement_id: number;
+          payment_method: string | null;
+          value: number;
+          cash_collection: number;
+          cash_refund: number;
+          debt_reduction: number;
+        };
+
+        cash_accounts: Array<{
+          account: string;
+          before: number;
+          after: number;
+          delta: number;
+        }>;
+
+        inventory: Array<{
+          variant_id: number;
+          before: number;
+          after: number;
+          delta: number;
+        }>;
+
+        customer: {
+          customer_id: number;
+          balance_before: number;
+          balance_after: number;
+          balance_delta: number;
+          points_before: number;
+          points_after: number;
+          points_delta: number;
+        } | null;
       }>;
 
       createSaleExchange: (input: {
@@ -1438,6 +1575,30 @@ declare global {
 
         limit: number;
         offset: number;
+      }>;
+
+      updateSaleExchange: (input: {
+        exchange_id: number;
+        edit_reason: string;
+        reason?: string | null;
+        payment_method?: string | null;
+        discount_type?: 'amount' | 'percent';
+        discount_input?: number;
+        admin_username?: string;
+        admin_password?: string;
+        items: Array<{
+          promotion_unit_id: number;
+          new_variant_id: number;
+        }>;
+      }) => Promise<{
+        success: boolean;
+        message?: string;
+        exchangeId?: number;
+        exchangeCode?: string;
+        replaced_exchange_id?: number;
+        amount_to_collect?: number;
+        amount_to_refund?: number;
+        debt_reduction_amount?: number;
       }>;
 
       cancelSaleExchange: (input: {

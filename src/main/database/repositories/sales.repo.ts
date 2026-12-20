@@ -6113,6 +6113,11 @@ export function listSaleReturns(input?: {
         sr.cancelled_by,
         sr.cancel_reason,
         sr.cancelled_shift_id,
+        sr.replacement_return_id,
+        EXISTS (
+          SELECT 1 FROM sale_returns previous
+          WHERE previous.replacement_return_id = sr.id
+        ) AS is_replacement,
         CASE
           WHEN sr.user_id = ?
             AND datetime(sr.created_at)

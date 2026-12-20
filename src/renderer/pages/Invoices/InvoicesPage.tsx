@@ -17,6 +17,8 @@ import type { ReceiptKind } from '../../../shared/tracked-receipt-print';
 import { printSaleExchangeReceiptHtml } from '../../utils/exchangeReceiptPrint';
 import { printSaleReturnReceiptHtml } from '../../utils/returnReceiptPrint';
 import FinancialCancelModal from '../../components/FinancialCancelModal';
+import SaleReturnEditModal from '../../components/SaleReturnEditModal';
+import SaleExchangeEditModal from '../../components/SaleExchangeEditModal';
 import SaleExchangeModal from '../../components/SaleExchangeModal';
 import { scrollPaginationToTableTop } from '../../components/PaginationBar';
 import { getActiveSaleReturnHistory } from '../../utils/sale-return-history';
@@ -146,6 +148,10 @@ type ExchangeItemRow = {
 };
 
 type ExchangeRow = {
+  replacement_exchange_id?: number | null;
+  is_replacement?: number;
+  discount_type?: 'amount' | 'percent' | null;
+  discount_input?: number | null;
   id: number;
 
   code: string;
@@ -228,6 +234,8 @@ type ReturnRow = {
   payment_method: string;
   reason?: string | null;
   loyalty_points_reversed: number;
+  replacement_return_id?: number | null;
+  is_replacement?: number;
   created_at: string;
   accounting_date: string | null;
   items_count: number;
@@ -620,6 +628,9 @@ export default function InvoicesPage() {
     null,
   );
 
+  const [editExchangeTarget, setEditExchangeTarget] =
+    useState<ExchangeRow | null>(null);
+
   const [cancelExchangeTarget, setCancelExchangeTarget] =
     useState<ExchangeRow | null>(null);
 
@@ -678,6 +689,10 @@ export default function InvoicesPage() {
   const [cancelSaleAdminUsername, setCancelSaleAdminUsername] = useState('');
 
   const [cancellingSale, setCancellingSale] = useState(false);
+
+  const [editReturnTarget, setEditReturnTarget] = useState<ReturnRow | null>(
+    null,
+  );
 
   const [cancelReturnTarget, setCancelReturnTarget] =
     useState<ReturnRow | null>(null);
@@ -2837,6 +2852,16 @@ export default function InvoicesPage() {
                 >
                   <td style={{ ...tdStyle, fontWeight: 900, color: '#fdba74' }}>
                     {ret.code}
+                    {ret.replacement_return_id ? (
+                      <div style={{ color: '#fbbf24', fontSize: 11 }}>
+                        تم تعديلها إلى RET-
+                        {String(ret.replacement_return_id).padStart(5, '0')}
+                      </div>
+                    ) : Number(ret.is_replacement || 0) === 1 ? (
+                      <div style={{ color: '#fbbf24', fontSize: 11 }}>
+                        نسخة معدلة
+                      </div>
+                    ) : null}
 
                     <OperationTimeDetails
                       createdAt={ret.created_at}
@@ -2923,7 +2948,15 @@ export default function InvoicesPage() {
                   <td style={tdStyle}>
                     {ret.cancelled_at ? (
                       <div style={{ display: 'grid', gap: '4px' }}>
-                        <strong style={{ color: '#f87171' }}>ملغي</strong>
+                        <strong
+                          style={{
+                            color: ret.replacement_return_id
+                              ? '#fbbf24'
+                              : '#f87171',
+                          }}
+                        >
+                          {ret.replacement_return_id ? 'تم تعديله' : 'ملغي'}
+                        </strong>
 
                         {ret.cancel_reason && (
                           <span
@@ -2995,6 +3028,28 @@ export default function InvoicesPage() {
                               ret.print_count,
                             )})`}
                       </button>
+
+                      {canReturnSales &&
+                        !ret.cancelled_at &&
+                        canUseRecordAction({
+                          user,
+                          recordOwnerId: ret.user_id,
+                          recordShiftId: ret.shift_id,
+                          openShiftId,
+                        }) && (
+                          <button
+                            type="button"
+                            onClick={() => setEditReturnTarget(ret)}
+                            style={{
+                              ...smallButtonStyle,
+                              borderColor: '#eab308',
+                              color: '#fde68a',
+                              background: 'rgba(234,179,8,0.10)',
+                            }}
+                          >
+                            تعديل
+                          </button>
+                        )}
 
                       {canReturnSales &&
                         !ret.cancelled_at &&
@@ -3165,6 +3220,19 @@ export default function InvoicesPage() {
                     }}
                   >
                     {exchange.code}
+                    {exchange.replacement_exchange_id ? (
+                      <div style={{ color: '#fbbf24', fontSize: 11 }}>
+                        تم تعديلها إلى EXC-
+                        {String(exchange.replacement_exchange_id).padStart(
+                          5,
+                          '0',
+                        )}
+                      </div>
+                    ) : Number(exchange.is_replacement || 0) === 1 ? (
+                      <div style={{ color: '#fbbf24', fontSize: 11 }}>
+                        نسخة معدلة
+                      </div>
+                    ) : null}
 
                     <OperationTimeDetails
                       createdAt={exchange.created_at}
@@ -3400,7 +3468,9 @@ export default function InvoicesPage() {
                             color: '#f87171',
                           }}
                         >
-                          ملغي
+                          {exchange.replacement_exchange_id
+                            ? 'تم تعديله'
+                            : 'ملغي'}
                         </strong>
 
                         {exchange.cancel_reason && (
@@ -3518,6 +3588,30 @@ export default function InvoicesPage() {
                       >
                         الفاتورة
                       </button>
+
+                      {canExchangeSales &&
+                        !exchange.cancelled_at &&
+                        exchange.can_cancel &&
+                        canUseRecordAction({
+                          user,
+                          recordOwnerId: exchange.user_id,
+                          recordShiftId: exchange.shift_id,
+                          openShiftId,
+                        }) && (
+                          <button
+                            type="button"
+                            onClick={() => setEditExchangeTarget(exchange)}
+                            style={{
+                              ...smallButtonStyle,
+                              gridColumn: '1',
+                              borderColor: '#eab308',
+                              color: '#fde68a',
+                              background: 'rgba(234,179,8,0.10)',
+                            }}
+                          >
+                            تعديل
+                          </button>
+                        )}
 
                       {canExchangeSales &&
                         !exchange.cancelled_at &&
@@ -5523,6 +5617,41 @@ export default function InvoicesPage() {
           </div>
         </div>
       )}
+
+      <SaleReturnEditModal
+        target={editReturnTarget}
+        isAdmin={isAdmin}
+        onClose={() => setEditReturnTarget(null)}
+        onSaved={(code) => {
+          setEditReturnTarget(null);
+          setMessage('تم تعديل المرتجع: ' + code);
+          setSelectedReceipt(null);
+          setSelectedReturnHistory([]);
+          void Promise.all([
+            loadInvoices(salesPage),
+            loadReturns(returnsPage),
+            loadExchanges(exchangesPage),
+          ]);
+        }}
+      />
+
+      <SaleExchangeEditModal
+        target={editExchangeTarget}
+        isAdmin={isAdmin}
+        onClose={() => setEditExchangeTarget(null)}
+        onSaved={(code) => {
+          setEditExchangeTarget(null);
+          setMessage('تم تعديل الاستبدال: ' + code);
+          setSelectedExchange(null);
+          setSelectedReceipt(null);
+          setSelectedReturnHistory([]);
+          void Promise.all([
+            loadInvoices(salesPage),
+            loadReturns(returnsPage),
+            loadExchanges(exchangesPage),
+          ]);
+        }}
+      />
 
       <SaleExchangeModal
         saleId={exchangeSaleId}

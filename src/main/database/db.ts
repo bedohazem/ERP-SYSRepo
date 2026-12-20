@@ -4718,6 +4718,32 @@ export function getDb(): Database.Database {
           safeAddColumn(db, 'purchase_items', 'price_units', 'INTEGER');
         },
       },
+      {
+        version: 47,
+        name: 'sale-return-and-exchange-corrections',
+        up: () => {
+          safeAddColumn(db, 'sale_returns', 'replacement_return_id', 'INTEGER');
+
+          safeAddColumn(
+            db,
+            'sale_exchanges',
+            'replacement_exchange_id',
+            'INTEGER',
+          );
+
+          db.exec(`
+            CREATE UNIQUE INDEX IF NOT EXISTS
+              idx_sale_returns_replacement_return_id
+            ON sale_returns(replacement_return_id)
+            WHERE replacement_return_id IS NOT NULL;
+
+            CREATE UNIQUE INDEX IF NOT EXISTS
+              idx_sale_exchanges_replacement_exchange_id
+            ON sale_exchanges(replacement_exchange_id)
+            WHERE replacement_exchange_id IS NOT NULL;
+          `);
+        },
+      },
     ]);
 
     seedTestAdminUser(db);

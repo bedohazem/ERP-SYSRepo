@@ -45,8 +45,10 @@ export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
   sale_hold_discarded: 'حذف فاتورة معلقة',
   sale_return_created: 'إنشاء مرتجع بيع',
   sale_cancelled: 'إلغاء فاتورة بيع',
+  sale_return_updated: 'تعديل مرتجع بيع',
   sale_return_cancelled: 'إلغاء مرتجع بيع',
   sale_exchange_created: 'إنشاء استبدال بيع',
+  sale_exchange_updated: 'تعديل استبدال بيع',
   sale_exchange_cancelled: 'إلغاء استبدال بيع',
   inventory_stock_adjusted: 'تسوية مخزون',
   purchase_created: 'إنشاء فاتورة شراء',
@@ -679,6 +681,13 @@ const DETAIL_LABELS: Record<string, string> = {
 };
 
 const MONEY_KEYS = new Set([
+  // CORRECTION_AUDIT_MONEY_V2
+  'previous_cash_refund',
+  'new_cash_refund',
+  'previous_cash_collection',
+  'new_cash_collection',
+  'previous_debt',
+  'new_debt',
   'amount',
   'old_amount',
   'new_amount',
@@ -867,7 +876,42 @@ const PRIVATE_DETAIL_KEYS = new Set([
   'secret',
 ]);
 
+/* CORRECTION_AUDIT_LABELS_V2 */
+const CORRECTION_AUDIT_LABELS: Record<string, string> = {
+  previous_id: 'رقم العملية قبل التعديل',
+  replacement_id: 'رقم العملية المعدلة',
+  previous_account: 'الحساب المالي قبل التعديل',
+  new_account: 'الحساب المالي بعد التعديل',
+  previous_cash_refund: 'المبلغ المردود قبل التعديل',
+  new_cash_refund: 'المبلغ المردود بعد التعديل',
+  previous_cash_collection: 'المبلغ المحصل قبل التعديل',
+  new_cash_collection: 'المبلغ المحصل بعد التعديل',
+  previous_debt: 'خفض مديونية العميل قبل التعديل',
+  new_debt: 'خفض مديونية العميل بعد التعديل',
+  before_items: 'الأصناف قبل التعديل',
+  after_items: 'الأصناف بعد التعديل',
+  before: 'البيانات قبل التعديل',
+  after: 'البيانات بعد التعديل',
+  original_sale_id: 'رقم فاتورة البيع الأصلية',
+  sale_id: 'رقم فاتورة البيع',
+  sale_item_id: 'رقم بند الفاتورة',
+  product_id: 'رقم المنتج',
+  product_name: 'اسم المنتج',
+  variant_id: 'رقم الصنف',
+  barcode: 'الباركود',
+  size: 'المقاس',
+  color: 'اللون',
+  quantity: 'الكمية',
+  edit_reason: 'سبب التعديل',
+  exchange_id: 'رقم الاستبدال',
+  return_id: 'رقم المرتجع',
+  approved_by_name: 'اسم المدير المعتمد',
+  cancelled_shift_id: 'شفت إلغاء النسخة القديمة',
+};
 function getDetailLabel(key: string): string {
+  if (Object.prototype.hasOwnProperty.call(CORRECTION_AUDIT_LABELS, key)) {
+    return CORRECTION_AUDIT_LABELS[key];
+  }
   if (Object.prototype.hasOwnProperty.call(DETAIL_LABELS, key)) {
     return DETAIL_LABELS[key];
   }
@@ -1064,7 +1108,9 @@ function formatDetailValue(
     key === 'to_account' ||
     key === 'target_account' ||
     key === 'refund_payment_method' ||
-    key === 'reversal_account'
+    key === 'reversal_account' ||
+    key === 'previous_account' ||
+    key === 'new_account'
   ) {
     return getPaymentMethodLabel(text);
   }
