@@ -262,6 +262,8 @@ export function listInventoryPage(input?: InventoryPageInput) {
           v.average_cost,
           v.inventory_value,
           v.sell_price,
+          -- ERP_PURCHASE_EFFECTIVE_SELLING_PRICE_V16: read-only price field
+          v.discount_price,
           v.min_stock,
 
           v.is_active,

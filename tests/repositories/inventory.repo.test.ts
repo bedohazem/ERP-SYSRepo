@@ -118,6 +118,36 @@ describe('inventory repository', () => {
     expect(getVariantStock(variant.variant_id)).toBe(10);
   });
 
+  // ERP_PURCHASE_EFFECTIVE_SELLING_PRICE_V16: purchase search must expose the original and discounted selling prices.
+  it('provides the current discount price alongside original sell price', () => {
+    createProduct({
+      name: 'Purchase Discount Catalog Product',
+      category_id: null,
+      variants: [
+        {
+          barcode: 'PURCHASE-PRICE-145',
+          size: 'M',
+          color: 'Black',
+          buy_price: 60,
+          sell_price: 145,
+          discount_price: 100,
+          min_stock: 0,
+          opening_qty: 2,
+        },
+      ],
+    });
+
+    const page = listInventoryPage({
+      search: 'PURCHASE-PRICE-145',
+      limit: 20,
+      offset: 0,
+    });
+
+    expect(page.rows).toHaveLength(1);
+    expect(Number(page.rows[0].sell_price)).toBe(145);
+    expect(Number(page.rows[0].discount_price)).toBe(100);
+  });
+
   it('lists inventory items with calculated stock', () => {
     seedInventoryProduct({
       name: 'Inventory Product A',

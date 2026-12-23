@@ -31,6 +31,7 @@ import {
 } from '../../utils/draft-storage';
 
 import { useCatalogVersion } from '../../utils/use-catalog-version';
+import { getPurchaseEffectiveSellingPrice } from '../../../shared/purchase-selling-price';
 
 type Supplier = {
   id: number;
@@ -54,6 +55,7 @@ type VariantRow = {
   color?: string | null;
   buy_price: number;
   sell_price: number;
+  discount_price?: number | null;
   stock: number;
 };
 
@@ -296,6 +298,10 @@ export default function PurchasesPage() {
               color: current.color,
               stock: Number(current.stock),
               sell_price: Number(current.original_sell_price),
+              discount_price:
+                current.discount_price == null
+                  ? null
+                  : Number(current.discount_price),
 
               catalog_available:
                 Number(current.is_active) === 1 &&
@@ -615,6 +621,8 @@ export default function PurchasesPage() {
             buy_price: Number(item.current_buy_price ?? originalUnitCost),
 
             sell_price: Number(item.sell_price || 0),
+            discount_price:
+              item.discount_price == null ? null : Number(item.discount_price),
 
             stock: Number(item.stock || 0),
 
@@ -1554,8 +1562,13 @@ export default function PurchasesPage() {
                       <span style={{ color: '#94a3b8', fontSize: '12px' }}>
                         {item.barcode || '—'} | {item.size || '—'} |{' '}
                         {item.color || '—'} | شراء: {money(item.buy_price)} |
-                        بيع: {money(item.sell_price)} | المخزون الحالي:{' '}
-                        {item.stock}
+                        بيع فعلي:{' '}
+                        {money(getPurchaseEffectiveSellingPrice(item))}
+                        {getPurchaseEffectiveSellingPrice(item) <
+                          Number(item.sell_price) && (
+                          <> (قبل الخصم: {money(item.sell_price)})</>
+                        )}{' '}
+                        | المخزون الحالي: {item.stock}
                       </span>
                     </button>
                   ))}
@@ -1654,7 +1667,21 @@ export default function PurchasesPage() {
                             fontWeight: 900,
                           }}
                         >
-                          سعر البيع: {money(line.sell_price)}
+                          سعر البيع الفعلي:{' '}
+                          {money(getPurchaseEffectiveSellingPrice(line))}
+                          {getPurchaseEffectiveSellingPrice(line) <
+                            Number(line.sell_price) && (
+                            <small
+                              style={{
+                                color: '#94a3b8',
+                                fontSize: '11px',
+                                textDecoration: 'line-through',
+                                marginRight: 8,
+                              }}
+                            >
+                              {money(line.sell_price)}
+                            </small>
+                          )}
                         </span>
                       </div>
                     </td>
