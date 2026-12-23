@@ -1340,6 +1340,36 @@ describe('domain IPC session scope', () => {
     expect(Number(original.returnId)).toBeGreaterThan(0);
     expect(Number(original.returnId)).toBeGreaterThan(0);
 
+    // ERP_CORRECTION_HARDENING_V15: cashier account privacy - returns.
+    const cashierReturnBefore = {
+      returns: db.prepare('SELECT * FROM sale_returns ORDER BY id').all(),
+      cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+      stock: db.prepare('SELECT * FROM stock_movements ORDER BY id').all(),
+    };
+
+    const cashierReturnPreview = await invoke(
+      client.event,
+      'sales:preview-return-update',
+      {
+        return_id: original.returnId,
+        edit_reason: 'Check cashier privacy',
+        refund_payment_method: 'store_cash',
+        items: [item],
+      },
+    );
+
+    expect(cashierReturnPreview.cash_accounts.length).toBeGreaterThan(0);
+
+    for (const account of cashierReturnPreview.cash_accounts) {
+      expect(Object.keys(account).sort()).toEqual(['account', 'delta']);
+    }
+
+    expect({
+      returns: db.prepare('SELECT * FROM sale_returns ORDER BY id').all(),
+      cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+      stock: db.prepare('SELECT * FROM stock_movements ORDER BY id').all(),
+    }).toEqual(cashierReturnBefore);
+
     // جعل المرتجع قديمًا داخل قاعدة الاختبارات فقط.
     db.prepare(
       "UPDATE sale_returns SET created_at = datetime('now', '-25 hours') WHERE id = ?",
@@ -2066,6 +2096,12 @@ describe('domain IPC session scope', () => {
     expect(preview.proposed.cash_refund).toBe(0);
     expect(preview.proposed.cash_collection).toBe(0);
 
+    // ERP_CORRECTION_HARDENING_V15: admin balance visibility.
+    for (const account of preview.cash_accounts) {
+      expect(typeof account.before).toBe('number');
+      expect(typeof account.after).toBe('number');
+    }
+
     expect(preview.customer).toBeTruthy();
     expect(preview.customer.balance_before).toBe(100);
     expect(preview.customer.balance_after).toBe(50);
@@ -2322,6 +2358,38 @@ describe('domain IPC session scope', () => {
     expect(Number(original.exchangeId)).toBeGreaterThan(0);
 
     expect(Number(original.amount_to_collect)).toBe(50);
+
+    // ERP_CORRECTION_HARDENING_V15: cashier account privacy - exchanges.
+    const cashierExchangeBefore = {
+      exchanges: db.prepare('SELECT * FROM sale_exchanges ORDER BY id').all(),
+      cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+      stock: db.prepare('SELECT * FROM stock_movements ORDER BY id').all(),
+    };
+
+    const cashierExchangePreview = await invoke(
+      client.event,
+      'sales:preview-exchange-update',
+      {
+        exchange_id: original.exchangeId,
+        edit_reason: 'Check cashier exchange privacy',
+        payment_method: 'store_cash',
+        items: [item],
+      },
+    );
+
+    expect(cashierExchangePreview.cash_accounts.length).toBeGreaterThan(0);
+
+    for (const account of cashierExchangePreview.cash_accounts) {
+      expect(Object.keys(account).sort()).toEqual(['account', 'delta']);
+    }
+
+    expect(cashierExchangePreview.exchange_item_prices).toHaveLength(1);
+
+    expect({
+      exchanges: db.prepare('SELECT * FROM sale_exchanges ORDER BY id').all(),
+      cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+      stock: db.prepare('SELECT * FROM stock_movements ORDER BY id').all(),
+    }).toEqual(cashierExchangeBefore);
 
     // تغيير تاريخ العملية في قاعدة الاختبارات فقط.
     db.prepare(

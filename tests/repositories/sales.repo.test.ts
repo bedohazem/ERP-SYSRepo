@@ -2043,6 +2043,18 @@ describe('sales repository', () => {
 
     function snapshot() {
       return {
+        // ERP_CORRECTION_HARDENING_V15: return rollback checks.
+        returnItems: db
+          .prepare('SELECT * FROM sale_return_items ORDER BY id')
+          .all(),
+        promotionUnits: db
+          .prepare('SELECT * FROM sale_promotion_units ORDER BY id')
+          .all(),
+        customers: db.prepare('SELECT * FROM customers ORDER BY id').all(),
+        loyalty: db
+          .prepare('SELECT * FROM loyalty_transactions ORDER BY id')
+          .all(),
+        audits: db.prepare('SELECT * FROM activity_logs ORDER BY id').all(),
         returns: db.prepare('SELECT * FROM sale_returns ORDER BY id').all(),
 
         cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),

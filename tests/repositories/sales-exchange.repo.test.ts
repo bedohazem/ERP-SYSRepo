@@ -394,6 +394,18 @@ describe('sale promotion exchanges', () => {
     expect(exchange.amount_to_collect).toBe(100);
     expect(exchange.amount_to_refund).toBe(0);
 
+    // ERP_CORRECTION_HARDENING_V15: gift price is zero historically.
+    const giftHistory = listSaleExchanges({
+      search: 'EXC-' + exchange.exchangeId,
+      limit: 1,
+    }).rows.find((row: any) => Number(row.id) === exchange.exchangeId);
+
+    expect(giftHistory).toBeTruthy();
+    expect(giftHistory!.items).toHaveLength(1);
+    expect(Number(giftHistory!.items[0].old_unit_price)).toBe(150);
+    expect(giftHistory!.items[0].old_offer_unit_price).toBe(0);
+    expect(Number(giftHistory!.items[0].new_unit_price)).toBe(300);
+
     const units = getPromotionUnits(result.sale.saleId);
 
     expect(
@@ -509,6 +521,24 @@ describe('sale promotion exchanges', () => {
     // السعر القديم 100، الجديد بعد العرض 120.
     expect(exchange.difference_amount).toBe(20);
     expect(exchange.amount_to_collect).toBe(20);
+
+    // ERP_CORRECTION_HARDENING_V15: historical offer price.
+    const offerHistory = listSaleExchanges({
+      search: 'EXC-' + exchange.exchangeId,
+      limit: 1,
+    }).rows.find((row: any) => Number(row.id) === exchange.exchangeId);
+
+    expect(offerHistory).toBeTruthy();
+    expect(offerHistory!.items).toHaveLength(1);
+
+    const offered = offerHistory!.items[0];
+
+    expect(Number(offered.old_unit_price)).toBe(100);
+    expect(Number(offered.new_unit_price)).toBe(150);
+    expect(Number(offered.new_offer_unit_price)).toBe(120);
+    expect(
+      Number(offered.new_offer_unit_price) - Number(offered.old_unit_price),
+    ).toBe(20);
 
     const exchangeRow = getDb()
       .prepare(
@@ -822,6 +852,18 @@ describe('sale promotion exchanges', () => {
 
     function snapshot() {
       return {
+        // ERP_CORRECTION_HARDENING_V15: complete rollback checks.
+        exchangeItems: db
+          .prepare('SELECT * FROM sale_exchange_items ORDER BY id')
+          .all(),
+        promotionUnits: db
+          .prepare('SELECT * FROM sale_promotion_units ORDER BY id')
+          .all(),
+        customers: db.prepare('SELECT * FROM customers ORDER BY id').all(),
+        loyalty: db
+          .prepare('SELECT * FROM loyalty_transactions ORDER BY id')
+          .all(),
+        audits: db.prepare('SELECT * FROM activity_logs ORDER BY id').all(),
         exchanges: db.prepare('SELECT * FROM sale_exchanges ORDER BY id').all(),
 
         cash: db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
@@ -862,6 +904,15 @@ describe('sale promotion exchanges', () => {
     ).toBe(50);
 
     expect(preview.inventory).toEqual([]);
+
+    // ERP_CORRECTION_HARDENING_V15: actual price from simulated exchange.
+    expect(preview.exchange_item_prices).toEqual([
+      {
+        promotion_unit_id: item.promotion_unit_id,
+        new_variant_id: item.new_variant_id,
+        net_unit_price: 150,
+      },
+    ]);
 
     expect(snapshot()).toEqual(before);
 

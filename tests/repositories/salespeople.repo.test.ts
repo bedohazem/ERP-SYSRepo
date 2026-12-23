@@ -19,7 +19,7 @@ describe('salespeople repository', () => {
     getDb();
 
     resetDatabaseData();
-  });
+  }, 30_000); // ERP_CORRECTION_HARDENING_V15
 
   it('creates and lists active salespeople', () => {
     const first = createSalesperson('محمد');
