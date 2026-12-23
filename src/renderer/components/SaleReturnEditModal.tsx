@@ -6,6 +6,8 @@ import {
   getPaymentMethodLabel,
 } from '../utils/payment-method';
 import { formatMoney } from '../../shared/money';
+import SaleCorrectionSettlementSummary from './SaleCorrectionSettlementSummary';
+import SelectedProductSummary from './SelectedProductSummary';
 
 type Target = {
   id: number;
@@ -20,6 +22,8 @@ type Target = {
 };
 
 type Line = {
+  // ERP_EDIT_ACTUAL_PROMO_PRICES_V14
+  offerNetUnitPrice: number | null;
   sale_item_id: number;
   variant_id: number;
   name: string;
@@ -73,8 +77,29 @@ function errorMessage(error: unknown): string {
   return String(error || 'حصل خطأ غير متوقع');
 }
 
+function saleItemOfferNetUnitPrice(item: any): number | null {
+  const unit = Number(item?.unit_price);
+  const quantity = Number(item?.quantity);
+  const discount = Number(item?.promotion_discount_value ?? 0);
+
+  if (
+    !Number.isFinite(unit) ||
+    unit < 0 ||
+    !Number.isFinite(quantity) ||
+    quantity <= 0 ||
+    !Number.isFinite(discount) ||
+    discount < 0
+  ) {
+    return null;
+  }
+
+  if (Number(item?.is_gift || 0) === 1) return 0;
+
+  return Math.max(0, Math.round((unit - discount / quantity) * 100) / 100);
+}
+
 function money(value: unknown) {
-  return `${formatMoney(value)} ج.م`;
+  return formatMoney(value);
 }
 
 export default function SaleReturnEditModal({
@@ -84,6 +109,10 @@ export default function SaleReturnEditModal({
   onSaved,
 }: Props) {
   const [lines, setLines] = useState<Line[]>([]);
+  const [returnSearch, setReturnSearch] = useState('');
+  const [focusedReturnLine, setFocusedReturnLine] = useState<number | null>(
+    null,
+  );
   const [account, setAccount] = useState('store_cash');
   const [reason, setReason] = useState('');
   const [editReason, setEditReason] = useState('');
@@ -103,6 +132,8 @@ export default function SaleReturnEditModal({
     setPreview(null);
     setError('');
     setLines([]);
+    setReturnSearch('');
+    setFocusedReturnLine(null);
     setAdminUsername('');
     setAdminPassword('');
 
@@ -203,6 +234,7 @@ export default function SaleReturnEditModal({
             barcode: String(item.barcode || ''),
             size: String(item.size || ''),
             color: String(item.color || ''),
+            offerNetUnitPrice: saleItemOfferNetUnitPrice(item),
             old_quantity: oldQuantity,
             max_quantity: max,
             quantity: oldQuantity,
@@ -355,7 +387,7 @@ export default function SaleReturnEditModal({
       }}
     >
       <div
-        className="theme-modal-card invoice-dialog"
+        className="theme-modal-card invoice-dialog invoice-return-edit"
         style={{
           width: 'min(920px, calc(100vw - 32px))',
           maxHeight: '94vh',
@@ -412,40 +444,156 @@ export default function SaleReturnEditModal({
               التعديل بيعكس المرتجع القديم ويُنشئ نسخة مرتبطة جديدة. مفيش أي
               تغيير فعلي قبل الضغط على «تأكيد الحفظ».
             </p>
-            <div style={{ overflowX: 'auto' }}>
-              <table
-                style={{
-                  width: '100%',
-                  borderCollapse: 'collapse',
-                  minWidth: 580,
-                  textAlign: 'right',
-                }}
-              >
-                <thead>
-                  <tr style={{ color: '#cbd5e1', background: '#1e293b' }}>
-                    <th style={{ padding: 9 }}>الصنف</th>
-                    <th style={{ padding: 9 }}>الكمية السابقة</th>
-                    <th style={{ padding: 9 }}>أقصى كمية</th>
-                    <th style={{ padding: 9 }}>الكمية المعدلة</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.map((line) => (
-                    <tr
+            <div className="return-edit-v7">
+              {/* RETURN_EDIT_MATCH_EXCHANGE_V7 */}
+              <label className="return-edit-v7-search-label">
+                اختيار صنف من الفاتورة الأصلية
+              </label>
+              <div className="return-edit-v7-search-wrap">
+                <input
+                  className="return-edit-v7-search-input"
+                  value={returnSearch}
+                  disabled={working}
+                  placeholder="بحث باسم الصنف أو الباركود..."
+                  autoComplete="off"
+                  onChange={(event) => setReturnSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') setReturnSearch('');
+                    if (event.key === 'Enter') {
+                      const q = returnSearch.trim().toLocaleLowerCase();
+                      const match = lines.find(
+                        (item) =>
+                          item.max_quantity > 0 &&
+                          [item.name, item.barcode, item.size, item.color]
+                            .join(' ')
+                            .toLocaleLowerCase()
+                            .includes(q),
+                      );
+                      if (q && match) {
+                        event.preventDefault();
+                        setFocusedReturnLine(match.sale_item_id);
+                        setReturnSearch('');
+                      }
+                    }
+                  }}
+                />
+                {Boolean(returnSearch.trim()) && (
+                  <div className="theme-popover theme-dropdown return-edit-v7-dropdown">
+                    {lines.filter(
+                      (item) =>
+                        item.max_quantity > 0 &&
+                        [item.name, item.barcode, item.size, item.color]
+                          .join(' ')
+                          .toLocaleLowerCase()
+                          .includes(returnSearch.trim().toLocaleLowerCase()),
+                    ).length === 0 ? (
+                      <div className="return-edit-v7-empty">
+                        لا توجد أصناف مطابقة في الفاتورة الأصلية
+                      </div>
+                    ) : (
+                      lines
+                        .filter(
+                          (item) =>
+                            item.max_quantity > 0 &&
+                            [item.name, item.barcode, item.size, item.color]
+                              .join(' ')
+                              .toLocaleLowerCase()
+                              .includes(
+                                returnSearch.trim().toLocaleLowerCase(),
+                              ),
+                        )
+                        .map((item) => (
+                          <button
+                            key={item.sale_item_id}
+                            type="button"
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => {
+                              setFocusedReturnLine(item.sale_item_id);
+                              setReturnSearch('');
+                            }}
+                          >
+                            <SelectedProductSummary
+                              variant="dropdown"
+                              name={item.name}
+                              size={item.size}
+                              color={item.color}
+                              showPrice={false}
+                            />
+                            <small
+                              style={{
+                                color: '#86efac',
+                                fontWeight: 800,
+                                fontSize: 12,
+                              }}
+                            >
+                              السعر بعد العرض للقطعة:{' '}
+                              {item.offerNetUnitPrice === null
+                                ? 'غير متاح'
+                                : money(item.offerNetUnitPrice)}
+                            </small>
+                            <small>
+                              باركود: <bdi dir="ltr">{item.barcode || '—'}</bdi>
+                            </small>
+                          </button>
+                        ))
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="return-edit-v7-products">
+                {lines.filter(
+                  (line) =>
+                    line.quantity > 0 ||
+                    line.sale_item_id === focusedReturnLine,
+                ).length === 0 && (
+                  <div className="return-edit-v7-empty">
+                    ابحث عن صنف من الفاتورة وحدد كمية المرتجع.
+                  </div>
+                )}
+                {lines
+                  .filter(
+                    (line) =>
+                      line.quantity > 0 ||
+                      line.sale_item_id === focusedReturnLine,
+                  )
+                  .map((line) => (
+                    <div
+                      className="return-edit-v7-product"
                       key={line.sale_item_id}
-                      style={{ borderBottom: '1px solid #334155' }}
                     >
-                      <td style={{ padding: 9 }}>
-                        <strong>{line.name}</strong>
-                        <div style={{ color: '#94a3b8', fontSize: 12 }}>
-                          {[line.barcode, line.size, line.color]
-                            .filter(Boolean)
-                            .join(' / ')}
+                      <div className="return-edit-v7-product-info">
+                        <SelectedProductSummary
+                          name={line.name}
+                          size={line.size}
+                          color={line.color}
+                          showPrice={false}
+                        />
+                        <small
+                          style={{
+                            color: '#86efac',
+                            fontWeight: 800,
+                            fontSize: 12,
+                          }}
+                        >
+                          السعر بعد العرض للقطعة:{' '}
+                          {line.offerNetUnitPrice === null
+                            ? 'غير متاح'
+                            : money(line.offerNetUnitPrice)}
+                        </small>
+                        <small>
+                          باركود: <bdi dir="ltr">{line.barcode || '—'}</bdi>
+                        </small>
+                        <div className="return-edit-v7-metadata">
+                          <span>
+                            المرتجع القديم: <strong>{line.old_quantity}</strong>
+                          </span>
+                          <span>
+                            المتاح للمرتجع: <strong>{line.max_quantity}</strong>
+                          </span>
                         </div>
-                      </td>
-                      <td style={{ padding: 9 }}>{line.old_quantity}</td>
-                      <td style={{ padding: 9 }}>{line.max_quantity}</td>
-                      <td style={{ padding: 9, width: 135 }}>
+                      </div>
+                      <label className="return-edit-v7-quantity">
+                        الكمية بعد التعديل
                         <input
                           type="number"
                           min={0}
@@ -456,6 +604,7 @@ export default function SaleReturnEditModal({
                           onChange={(event) => {
                             const next = Number(event.target.value);
                             invalidatePreview();
+                            setFocusedReturnLine(line.sale_item_id);
                             setLines((rows) =>
                               rows.map((row) =>
                                 row.sale_item_id === line.sale_item_id
@@ -472,13 +621,11 @@ export default function SaleReturnEditModal({
                               ),
                             );
                           }}
-                          style={{ ...inputStyle, textAlign: 'center' }}
                         />
-                      </td>
-                    </tr>
+                      </label>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+              </div>
             </div>
 
             <div
@@ -571,65 +718,11 @@ export default function SaleReturnEditModal({
             <strong style={{ color: '#7dd3fc' }}>
               نتيجة المعاينة — بدون أي تغيير في قاعدة البيانات
             </strong>
-            <div>
-              قيمة المرتجع: {money(preview.data.previous.value)} ←{' '}
-              {money(preview.data.proposed.value)}
-            </div>
-            <div>
-              رد النقدية: {money(preview.data.previous.cash_refund)} ←{' '}
-              {money(preview.data.proposed.cash_refund)}
-            </div>
-            <div>
-              خفض المديونية: {money(preview.data.previous.debt_reduction)} ←{' '}
-              {money(preview.data.proposed.debt_reduction)}
-            </div>
-            <div style={{ borderTop: '1px solid #334155', paddingTop: 8 }}>
-              <strong>أثر التعديل على الحسابات</strong>
-              {changedAccounts.length === 0 && (
-                <div style={{ color: '#94a3b8' }}>
-                  مفيش فرق في أرصدة الحسابات
-                </div>
-              )}
-              {changedAccounts.map((row) => (
-                <div
-                  key={row.account}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    paddingTop: 6,
-                    gap: 12,
-                  }}
-                >
-                  <span>{getPaymentMethodLabel(row.account)}</span>
-                  <strong
-                    style={{ color: row.delta >= 0 ? '#86efac' : '#fca5a5' }}
-                  >
-                    {row.delta > 0 ? '+' : ''}
-                    {money(row.delta)}
-                  </strong>
-                </div>
-              ))}
-            </div>
-            {preview.data.customer && (
-              <div>
-                فرق مديونية العميل: {money(preview.data.customer.balance_delta)}{' '}
-                — فرق النقاط: {preview.data.customer.points_delta}
-              </div>
-            )}
-            <div style={{ borderTop: '1px solid #334155', paddingTop: 8 }}>
-              <strong>تغير المخزون</strong>
-              {preview.data.inventory.length === 0 && (
-                <div style={{ color: '#94a3b8' }}>بدون تغيير في الكميات</div>
-              )}
-              {preview.data.inventory.map((stock) => (
-                <div key={stock.variant_id}>
-                  {lines.find((line) => line.variant_id === stock.variant_id)
-                    ?.name || `صنف #${stock.variant_id}`}
-                  : {stock.delta > 0 ? '+' : ''}
-                  {stock.delta} قطعة
-                </div>
-              ))}
-            </div>
+            <SaleCorrectionSettlementSummary
+              kind="return"
+              data={preview.data}
+              isAdmin={isAdmin}
+            />
             {passwordRequired && (
               <div
                 style={{

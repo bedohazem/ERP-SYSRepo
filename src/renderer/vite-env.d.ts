@@ -1064,8 +1064,8 @@ declare global {
 
         cash_accounts: Array<{
           account: string;
-          before: number;
-          after: number;
+          before?: number;
+          after?: number;
           delta: number;
         }>;
 
@@ -1364,6 +1364,12 @@ declare global {
         kind: 'return' | 'exchange';
         operation_id: number;
         original_sale_id: number;
+        // ERP_EDIT_ACTUAL_PROMO_PRICES_V14
+        exchange_item_prices?: Array<{
+          promotion_unit_id: number;
+          new_variant_id: number;
+          net_unit_price: number;
+        }>;
 
         previous: {
           payment_method: string | null;
@@ -1384,8 +1390,8 @@ declare global {
 
         cash_accounts: Array<{
           account: string;
-          before: number;
-          after: number;
+          before?: number;
+          after?: number;
           delta: number;
         }>;
 

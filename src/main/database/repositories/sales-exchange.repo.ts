@@ -2028,6 +2028,41 @@ export function getSaleExchangeCancellationAccess(
   };
 }
 
+// ERP_EXCHANGE_HISTORY_OFFERS_V13: READ-ONLY historical display values for exchange items.
+function exchangeHistoryStateMap(raw: unknown): Map<number, any> {
+  try {
+    const data: unknown = JSON.parse(String(raw || '[]'));
+    if (!Array.isArray(data)) return new Map();
+    return new Map(
+      data
+        .filter(
+          (unit: any) =>
+            Number.isInteger(Number(unit?.id)) && Number(unit.id) > 0,
+        )
+        .map((unit: any) => [Number(unit.id), unit]),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+function exchangeHistoryOfferUnitPrice(
+  snapshot: any | undefined,
+  savedPrice: unknown,
+  legacyDiscountShare: number | null,
+): number | null {
+  if (!snapshot) return null;
+  const price = Number(savedPrice);
+  if (!Number.isFinite(price) || price < 0) return null;
+  if (Number(snapshot.current_is_gift || 0) === 1) return 0;
+  const discountInput =
+    snapshot.current_promotion_discount_value ?? legacyDiscountShare;
+  if (discountInput == null) return null;
+  const discount = Number(discountInput);
+  if (!Number.isFinite(discount) || discount <= 0) return null;
+  return Math.max(0, roundMoney(price - discount));
+}
+
 export function listSaleExchanges(input?: ListSaleExchangesInput) {
   const db = getDb();
 
@@ -2336,6 +2371,17 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
       `,
   );
 
+  // ERP_EXCHANGE_HISTORY_OFFERS_V13: legacy read-only allocation, only when saved discount is NULL.
+  const historicalRegularPromotionShare = db.prepare(`
+    SELECT CASE
+      WHEN COALESCE(si.quantity, 0) > 0
+      THEN COALESCE(si.promotion_discount_value, 0) / si.quantity
+      ELSE NULL END AS discount_share
+    FROM sale_promotion_units spu
+    LEFT JOIN sale_items si ON si.id = spu.original_sale_item_id
+    WHERE spu.id = ? LIMIT 1
+  `);
+
   const restrictToOwnShift = actorId > 0 && !isSaleExchangeAdmin(actorId);
 
   const cashierShift = restrictToOwnShift
@@ -2343,6 +2389,11 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
     : null;
 
   const mappedRows = rows.map((row: any) => {
+    const historicBefore = exchangeHistoryStateMap(row.before_state_json);
+    const historicAfter = exchangeHistoryStateMap(row.after_state_json);
+    const isRegularExchange = String(row.promotion_group_id || '').startsWith(
+      'regular:',
+    );
     let cancelBlockReason: string | null = null;
 
     if (row.cancelled_at) {
@@ -2368,7 +2419,39 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
 
       cancel_block_reason: cancelBlockReason,
 
-      items: getItems.all(row.id),
+      items: (getItems.all(row.id) as any[]).map((item: any) => {
+        const unitId = Number(item.promotion_unit_id);
+        const before = historicBefore.get(unitId);
+        const after = historicAfter.get(unitId);
+        let legacyShare: number | null = null;
+        if (
+          isRegularExchange &&
+          before &&
+          before.current_promotion_discount_value == null
+        ) {
+          const saved = historicalRegularPromotionShare.get(unitId) as
+            { discount_share: number | null } | undefined;
+          if (
+            saved?.discount_share != null &&
+            Number.isFinite(Number(saved.discount_share))
+          ) {
+            legacyShare = Number(saved.discount_share);
+          }
+        }
+        return {
+          ...item,
+          old_offer_unit_price: exchangeHistoryOfferUnitPrice(
+            before,
+            item.old_unit_price,
+            legacyShare,
+          ),
+          new_offer_unit_price: exchangeHistoryOfferUnitPrice(
+            after,
+            item.new_unit_price,
+            null,
+          ),
+        };
+      }),
     };
   });
 

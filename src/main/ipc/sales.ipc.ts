@@ -1511,7 +1511,7 @@ export function registerSalesIpc(): void {
         requireAdmin(actor.id);
       }
 
-      return previewSaleExchangeCorrection({
+      const preview = previewSaleExchangeCorrection({
         exchange_id: input.exchange_id,
         actor_id: actor.id,
         edit_reason: input.edit_reason,
@@ -1521,6 +1521,17 @@ export function registerSalesIpc(): void {
         discount_input: input.discount_input,
         items: input.items,
       });
+      // ERP_CORRECTION_PREVIEW_REDACT_BALANCES_V9
+      if (actor.role !== 'admin') {
+        return {
+          ...preview,
+          cash_accounts: preview.cash_accounts.map(({ account, delta }) => ({
+            account,
+            delta,
+          })),
+        };
+      }
+      return preview;
     },
   );
 
@@ -1964,7 +1975,7 @@ export function registerSalesIpc(): void {
       requireAdmin(actor.id);
     }
 
-    return previewSaleReturnCorrection({
+    const preview = previewSaleReturnCorrection({
       return_id: input.return_id,
       actor_id: actor.id,
       edit_reason: input.edit_reason,
@@ -1972,6 +1983,17 @@ export function registerSalesIpc(): void {
       refund_payment_method: input.refund_payment_method,
       items: input.items,
     });
+    // ERP_CORRECTION_PREVIEW_REDACT_BALANCES_V9
+    if (actor.role !== 'admin') {
+      return {
+        ...preview,
+        cash_accounts: preview.cash_accounts.map(({ account, delta }) => ({
+          account,
+          delta,
+        })),
+      };
+    }
+    return preview;
   });
 
   ipcMain.handle('sales:update-return', (event, rawInput) => {

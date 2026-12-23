@@ -18453,3 +18453,316 @@ html[data-theme='light'] .invoice-exchange-edit .exchange-edit-result-details {
     justify-self: start;
   }
 }
+
+/* ERP_EXCHANGE_ORIGINAL_MENU_V6 */
+
+/*
+ * Match the product-result appearance used by
+ * SaleExchangeModal + SelectedProductSummary.
+ */
+
+html .invoice-exchange-edit .theme-dropdown.exchange-edit-results {
+  display: block !important;
+  width: 100% !important;
+  max-height: min(260px, 42dvh) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding: 6px !important;
+  background: var(--erp-select-menu, #111827) !important;
+  border: 1px solid var(--erp-select-border) !important;
+  border-radius: 12px !important;
+  box-sizing: border-box !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.3) !important;
+  overscroll-behavior: contain;
+}
+
+html .invoice-exchange-edit .exchange-edit-results-list {
+  display: block !important;
+  width: 100% !important;
+  max-height: none !important;
+  overflow: visible !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+html
+  .invoice-exchange-edit
+  .exchange-edit-results-list
+  > button.exchange-edit-result-option {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  gap: 5px !important;
+  padding: 12px 14px !important;
+  margin: 0 !important;
+  border: none !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1) !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--erp-select-text, #f8fafc) !important;
+  text-align: right !important;
+  direction: rtl;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+html
+  .invoice-exchange-edit
+  .exchange-edit-results-list
+  > button.exchange-edit-result-option:hover,
+html
+  .invoice-exchange-edit
+  .exchange-edit-results-list
+  > button.exchange-edit-result-option:focus-visible {
+  background: var(--erp-select-hover) !important;
+  border-color: var(--erp-select-selected-border) !important;
+  outline: none !important;
+}
+
+.invoice-exchange-edit .exchange-edit-results-list .product-summary-body {
+  min-width: 0;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px !important;
+}
+
+.invoice-exchange-edit .exchange-edit-results-list .product-summary-name {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere;
+}
+
+.invoice-exchange-edit .exchange-edit-results-list .product-summary-details {
+  flex-wrap: wrap !important;
+  max-width: 100% !important;
+  overflow: visible !important;
+  white-space: normal !important;
+}
+
+.invoice-exchange-edit .exchange-edit-results-list .product-summary-badge {
+  font-size: 12px !important;
+  padding: 4px 6px !important;
+  flex-shrink: 1 !important;
+  white-space: normal !important;
+  min-width: 0;
+  max-width: 100%;
+}
+
+html[data-theme='light']
+  .invoice-exchange-edit
+  .exchange-edit-results-list
+  .product-summary-name {
+  color: #0f172a !important;
+}
+
+html[data-theme='light']
+  .invoice-exchange-edit
+  .exchange-edit-results-list
+  > button.exchange-edit-result-option {
+  color: #0f172a !important;
+}
+
+/* ERP_CORRECTION_UI_V7 */
+.invoice-return-edit .return-edit-v7 {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.invoice-return-edit .return-edit-v7-search-label {
+  font-weight: 800;
+  color: #e2e8f0;
+  font-size: 13px;
+}
+.invoice-return-edit .return-edit-v7-search-wrap {
+  position: relative;
+  min-width: 0;
+}
+.invoice-return-edit .return-edit-v7-search-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #f8fafc;
+  box-sizing: border-box;
+  direction: rtl;
+}
+.invoice-return-edit .return-edit-v7-dropdown {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  left: 0;
+  z-index: 120;
+  max-height: 260px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px;
+}
+html .invoice-return-edit .return-edit-v7-dropdown > button {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px !important;
+  text-align: right;
+  width: 100%;
+  background: transparent !important;
+  color: var(--erp-select-text, #f8fafc) !important;
+  border: 1px solid transparent !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12) !important;
+  border-radius: 8px !important;
+}
+html .invoice-return-edit .return-edit-v7-dropdown > button:hover,
+html .invoice-return-edit .return-edit-v7-dropdown > button:focus-visible {
+  background: var(--erp-select-hover) !important;
+  border-color: var(--erp-select-selected-border) !important;
+}
+.invoice-return-edit .return-edit-v7-dropdown small {
+  font-size: 11px;
+  color: #94a3b8;
+  text-align: right;
+}
+.invoice-return-edit .return-edit-v7-products {
+  display: grid;
+  gap: 10px;
+}
+.invoice-return-edit .return-edit-v7-product {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(145px, 180px);
+  gap: 14px;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+}
+.invoice-return-edit .return-edit-v7-product-info {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.invoice-return-edit .return-edit-v7-product-info > small {
+  color: #94a3b8;
+  font-size: 11px;
+}
+.invoice-return-edit .return-edit-v7-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 20px;
+  color: #cbd5e1;
+  font-size: 12px;
+}
+.invoice-return-edit .return-edit-v7-quantity {
+  display: grid;
+  gap: 7px;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 800;
+}
+.invoice-return-edit .return-edit-v7-quantity input {
+  width: 100%;
+  height: 42px;
+  border-radius: 9px;
+  text-align: center;
+  border: 1px solid #64748b;
+  background: #1e293b;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 900;
+  box-sizing: border-box;
+}
+.invoice-return-edit .return-edit-v7-empty {
+  padding: 15px;
+  color: #94a3b8;
+  font-size: 12px;
+  text-align: center;
+}
+@media (max-width: 620px) {
+  .invoice-return-edit .return-edit-v7-product {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.sale-correction-summary-v7 {
+  display: grid;
+  gap: 13px;
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  border-radius: 14px;
+  padding: 16px;
+  background: rgba(30, 58, 138, 0.13);
+  min-width: 0;
+}
+.sale-correction-summary-v7-heading {
+  display: grid;
+  gap: 4px;
+}
+.sale-correction-summary-v7-heading strong {
+  font-size: 16px;
+  color: #bfdbfe;
+}
+.sale-correction-summary-v7-heading small {
+  color: #cbd5e1;
+  line-height: 1.7;
+}
+.sale-correction-summary-v7-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 10px;
+}
+.sale-correction-summary-v7-grid > div {
+  display: grid;
+  align-content: center;
+  gap: 7px;
+  padding: 13px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.66);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+.sale-correction-summary-v7-grid span,
+.sale-correction-summary-v7-grid small {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.sale-correction-summary-v7-grid strong {
+  font-size: 19px;
+  color: #fff;
+}
+.sale-correction-summary-v7-grid > .sale-correction-summary-v7-main {
+  border-color: rgba(52, 211, 153, 0.5);
+}
+.sale-correction-summary-v7-main strong {
+  color: #86efac;
+}
+.sale-correction-summary-v7-note {
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.8;
+}
+.sale-correction-summary-v7-details {
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  padding-top: 10px;
+}
+.sale-correction-summary-v7-details > summary {
+  font-size: 13px;
+  font-weight: 800;
+  color: #93c5fd;
+  cursor: pointer;
+}
+.sale-correction-summary-v7-detail-grid {
+  display: grid;
+  gap: 9px;
+  padding-top: 12px;
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.sale-correction-summary-v7-detail-grid > strong {
+  padding-top: 7px;
+  color: #86efac;
+}

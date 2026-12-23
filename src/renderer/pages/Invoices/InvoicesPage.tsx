@@ -131,6 +131,8 @@ type ExchangeItemRow = {
   new_unit_price: number;
   old_list_unit_price?: number | null;
   new_list_unit_price?: number | null;
+  old_offer_unit_price?: number | null;
+  new_offer_unit_price?: number | null;
   old_is_gift: number;
   new_is_gift: number;
 
@@ -146,6 +148,60 @@ type ExchangeItemRow = {
   new_size?: string | null;
   new_color?: string | null;
 };
+
+// ERP_EXCHANGE_HISTORY_OFFERS_V13: saved selling and offer prices, separate from invoice settlement.
+function ExchangeHistoryUnitPrice({
+  item,
+  side,
+}: {
+  item: ExchangeItemRow;
+  side: 'old' | 'new';
+}) {
+  const unitPrice = Number(
+    side === 'old' ? item.old_unit_price : item.new_unit_price,
+  );
+  const rawList =
+    side === 'old' ? item.old_list_unit_price : item.new_list_unit_price;
+  const listPrice = Math.max(unitPrice, Number(rawList ?? unitPrice));
+  const rawOffer =
+    side === 'old' ? item.old_offer_unit_price : item.new_offer_unit_price;
+  const offerPrice = rawOffer == null ? null : Number(rawOffer);
+  const isGift =
+    Number(side === 'old' ? item.old_is_gift : item.new_is_gift) === 1;
+  const productDiscount = listPrice > unitPrice + 0.001;
+  const hasOffer =
+    offerPrice != null &&
+    Number.isFinite(offerPrice) &&
+    offerPrice < unitPrice - 0.001;
+  return (
+    <span
+      style={{
+        display: 'inline-grid',
+        gap: 4,
+        minWidth: 0,
+        textAlign: 'right',
+      }}
+    >
+      <span style={{ color: '#cbd5e1', fontSize: 12 }}>
+        سعر البيع: {money(listPrice)}
+      </span>
+      {productDiscount && (
+        <span style={{ color: '#a5b4fc', fontSize: 12 }}>
+          بعد خصم المنتج: {money(unitPrice)}
+        </span>
+      )}
+      {isGift ? (
+        <strong style={{ color: '#86efac', fontSize: 12 }}>
+          هدية ضمن العرض: {money(0)}
+        </strong>
+      ) : hasOffer ? (
+        <strong style={{ color: '#86efac', fontSize: 12 }}>
+          سعر العرض: {money(offerPrice)}
+        </strong>
+      ) : null}
+    </span>
+  );
+}
 
 type ExchangeRow = {
   replacement_exchange_id?: number | null;
@@ -3298,34 +3354,20 @@ export default function InvoicesPage() {
                             background: 'rgba(255,255,255,0.04)',
                           }}
                         >
-                          <span>
-                            {item.old_product_name}
-
-                            {' — '}
-
-                            {Number(
-                              item.old_list_unit_price ?? item.old_unit_price,
-                            ) > Number(item.old_unit_price)
-                              ? `قبل ${money(
-                                  item.old_list_unit_price,
-                                )} / بعد الخصم ${money(item.old_unit_price)}`
-                              : money(item.old_unit_price)}
+                          <span
+                            style={{ display: 'grid', gap: 5, minWidth: 0 }}
+                          >
+                            <strong>{item.old_product_name}</strong>
+                            <ExchangeHistoryUnitPrice item={item} side="old" />
                           </span>
 
                           <strong>←</strong>
 
-                          <span>
-                            {item.new_product_name}
-
-                            {' — '}
-
-                            {Number(
-                              item.new_list_unit_price ?? item.new_unit_price,
-                            ) > Number(item.new_unit_price)
-                              ? `قبل ${money(
-                                  item.new_list_unit_price,
-                                )} / بعد الخصم ${money(item.new_unit_price)}`
-                              : money(item.new_unit_price)}
+                          <span
+                            style={{ display: 'grid', gap: 5, minWidth: 0 }}
+                          >
+                            <strong>{item.new_product_name}</strong>
+                            <ExchangeHistoryUnitPrice item={item} side="new" />
                           </span>
                         </div>
                       ))}
@@ -3834,7 +3876,7 @@ export default function InvoicesPage() {
                       {' / '}
                       {item.old_color || '—'}
                       {' — '}
-                      {money(item.old_unit_price)}
+                      <ExchangeHistoryUnitPrice item={item} side="old" />
                     </div>
                   </div>
 
@@ -3854,7 +3896,7 @@ export default function InvoicesPage() {
                       {' / '}
                       {item.new_color || '—'}
                       {' — '}
-                      {money(item.new_unit_price)}
+                      <ExchangeHistoryUnitPrice item={item} side="new" />
                     </div>
                   </div>
                 </div>
@@ -4429,18 +4471,16 @@ export default function InvoicesPage() {
                           background: 'rgba(255,255,255,0.03)',
                         }}
                       >
-                        <span>
-                          {item.old_product_name} {item.old_size || ''}
-                          {' — '}
-                          {money(item.old_unit_price)}
+                        <span style={{ display: 'grid', gap: 5, minWidth: 0 }}>
+                          <strong>{item.old_product_name}</strong>
+                          <ExchangeHistoryUnitPrice item={item} side="old" />
                         </span>
 
                         <strong>←</strong>
 
-                        <span>
-                          {item.new_product_name} {item.new_size || ''}
-                          {' — '}
-                          {money(item.new_unit_price)}
+                        <span style={{ display: 'grid', gap: 5, minWidth: 0 }}>
+                          <strong>{item.new_product_name}</strong>
+                          <ExchangeHistoryUnitPrice item={item} side="new" />
                         </span>
                       </div>
                     ))}

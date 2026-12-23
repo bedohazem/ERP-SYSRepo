@@ -1,4 +1,5 @@
 import { getDb } from '../db';
+import { listSaleExchanges } from './sales-exchange.repo';
 
 import { getCashSummary } from './cash.repo';
 
@@ -36,6 +37,12 @@ type OriginalOperation = {
 };
 
 export type SaleCorrectionPreview = {
+  // ERP_EDIT_ACTUAL_PROMO_PRICES_V14
+  exchange_item_prices?: Array<{
+    promotion_unit_id: number;
+    new_variant_id: number;
+    net_unit_price: number;
+  }>;
   kind: Kind;
   operation_id: number;
   original_sale_id: number;
@@ -262,9 +269,25 @@ function runPreview(
       const replacementId = isReturn
         ? Number(result.returnId)
         : Number(result.exchangeId);
+      const exchangeItemPrices = isReturn
+        ? []
+        : (
+            listSaleExchanges({
+              search: 'EXC-' + replacementId,
+              limit: 1,
+            }).rows.find((row: any) => Number(row.id) === replacementId)
+              ?.items || []
+          ).map((item: any) => ({
+            promotion_unit_id: Number(item.promotion_unit_id),
+            new_variant_id: Number(item.new_variant_id),
+            net_unit_price: Number(
+              item.new_offer_unit_price ?? item.new_unit_price,
+            ),
+          }));
 
       output = {
         kind,
+        exchange_item_prices: exchangeItemPrices,
         operation_id: operationId,
         original_sale_id: original.original_sale_id,
 

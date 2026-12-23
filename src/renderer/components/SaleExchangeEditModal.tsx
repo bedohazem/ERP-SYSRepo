@@ -6,8 +6,13 @@ import {
   getPaymentMethodLabel,
 } from '../utils/payment-method';
 import { formatMoney } from '../../shared/money';
+import SaleCorrectionSettlementSummary from './SaleCorrectionSettlementSummary';
+import SelectedProductSummary from './SelectedProductSummary';
 
 type ExchangeItem = {
+  // ERP_EDIT_ACTUAL_PROMO_PRICES_V14
+  old_offer_unit_price?: number | null;
+  new_offer_unit_price?: number | null;
   id: number;
   promotion_unit_id: number;
   old_variant_id: number;
@@ -19,6 +24,8 @@ type ExchangeItem = {
   new_size?: string | null;
   new_color?: string | null;
   new_barcode?: string | null;
+  old_unit_price?: number | null;
+  new_unit_price?: number | null;
   quantity: number;
 };
 
@@ -40,6 +47,8 @@ type Target = {
 };
 
 type Variant = {
+  category_name?: string | null;
+  original_sell_price?: number | null;
   variant_id: number;
   product_id?: number;
   category_id?: number | null;
@@ -56,6 +65,8 @@ type EditableLine = {
   selected_variant_id: number;
   original_label: string;
   selected_label: string;
+  originalNetPrice: number | null;
+  selectedNetPrice: number | null;
   included: boolean;
 };
 
@@ -93,7 +104,15 @@ const buttonStyle: CSSProperties = {
 };
 
 function money(value: unknown) {
-  return `${formatMoney(value)} ج.م`;
+  return formatMoney(value);
+}
+
+// ERP_EXCHANGE_ITEM_NET_PRICES_V10
+// Validated display-only price. Null means the historical value is unavailable.
+function exchangeProductNetPrice(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
 }
 
 function errorMessage(error: unknown) {
@@ -189,6 +208,12 @@ export default function SaleExchangeEditModal({
         selected_label: [item.new_product_name, item.new_size, item.new_color]
           .filter(Boolean)
           .join(' — '),
+        originalNetPrice: exchangeProductNetPrice(
+          item.old_offer_unit_price ?? item.old_unit_price,
+        ),
+        selectedNetPrice: exchangeProductNetPrice(
+          item.new_offer_unit_price ?? item.new_unit_price,
+        ),
         included: true,
       })),
     );
@@ -286,6 +311,7 @@ export default function SaleExchangeEditModal({
               ...item,
               selected_variant_id: Number(variant.variant_id),
               selected_label: labelOfVariant(variant),
+              selectedNetPrice: null,
             }
           : item,
       ),
@@ -341,7 +367,23 @@ export default function SaleExchangeEditModal({
       setPreview(null);
       setError('');
       const data = await window.api.previewSaleExchangeUpdate(payload);
-      if (revision.current === token) setPreview({ signature, data });
+      if (revision.current === token) {
+        setPreview({ signature, data });
+
+        setLines((current) =>
+          current.map((line) => {
+            const actual = data.exchange_item_prices?.find(
+              (item) =>
+                item.promotion_unit_id === line.promotion_unit_id &&
+                item.new_variant_id === line.selected_variant_id,
+            );
+
+            return actual
+              ? { ...line, selectedNetPrice: actual.net_unit_price }
+              : line;
+          }),
+        );
+      }
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -515,9 +557,48 @@ export default function SaleExchangeEditModal({
               </label>
               <div style={{ color: '#94a3b8', fontSize: 12 }}>
                 القطعة الأصلية: {line.original_label}
+                <span
+                  title="السعر بعد خصم المنتج والعرض إن وجد؛ الخصومات العامة والنقاط والتسوية النهائية في المعاينة."
+                  style={{
+                    display: 'inline-block',
+                    marginInlineStart: 10,
+                    marginTop: 5,
+                    borderRadius: 7,
+                    padding: '4px 9px',
+                    background: 'rgba(148,163,184,0.14)',
+                    color: '#e2e8f0',
+                    fontSize: 12,
+                    fontWeight: 800,
+                  }}
+                >
+                  السعر بعد العرض للقطعة:{' '}
+                  {line.originalNetPrice === null
+                    ? 'غير متاح'
+                    : money(line.originalNetPrice)}
+                </span>
               </div>
               <div style={{ color: '#86efac', fontSize: 13 }}>
                 البديل المختار: {line.selected_label}
+                <span
+                  title="السعر بعد خصم المنتج والعرض إن وجد؛ الخصومات العامة والنقاط والتسوية النهائية في المعاينة."
+                  style={{
+                    display: 'inline-block',
+                    marginInlineStart: 10,
+                    marginTop: 5,
+                    borderRadius: 7,
+                    padding: '4px 9px',
+                    background: 'rgba(34,197,94,0.12)',
+                    border: '1px solid rgba(34,197,94,0.20)',
+                    color: '#86efac',
+                    fontSize: 12,
+                    fontWeight: 800,
+                  }}
+                >
+                  السعر بعد العرض للقطعة:{' '}
+                  {line.selectedNetPrice === null
+                    ? 'يظهر بعد المعاينة'
+                    : money(line.selectedNetPrice)}
+                </span>
               </div>
 
               {line.included && (
@@ -562,20 +643,12 @@ export default function SaleExchangeEditModal({
                   </div>
 
                   {Boolean(queries[line.promotion_unit_id]?.trim()) && (
-                    <div className="exchange-edit-results">
-                      <div className="exchange-edit-results-header">
-                        <strong>الأصناف المطابقة</strong>
-
-                        <span>
-                          {(results[line.promotion_unit_id] || []).length} نتيجة
-                        </span>
-                      </div>
-
+                    <div className="theme-popover theme-dropdown exchange-edit-results">
                       <div className="exchange-edit-results-list">
                         {(results[line.promotion_unit_id] || []).length ===
                         0 ? (
                           <div className="exchange-edit-results-empty">
-                            لا توجد نتائج حاليًا للبحث
+                            لا توجد أصناف بديلة مطابقة
                           </div>
                         ) : (
                           (results[line.promotion_unit_id] || []).map(
@@ -615,26 +688,20 @@ export default function SaleExchangeEditModal({
                                   buttons[nextIndex]?.focus();
                                 }}
                               >
-                                <span className="exchange-edit-result-main">
-                                  <strong className="exchange-edit-result-name">
-                                    {variant.product_name || 'صنف بدون اسم'}
-                                  </strong>
-
-                                  <span className="exchange-edit-result-price">
-                                    {money(variant.sell_price || 0)}
-                                  </span>
-                                </span>
-
-                                <span className="exchange-edit-result-details">
-                                  <span>
-                                    باركود:
-                                    <b dir="ltr">{variant.barcode || '—'}</b>
-                                  </span>
-
-                                  <span>المقاس: {variant.size || '—'}</span>
-
-                                  <span>اللون: {variant.color || '—'}</span>
-                                </span>
+                                {/* EXCHANGE_EDIT_USES_ORIGINAL_MENU_V6 */}
+                                <SelectedProductSummary
+                                  variant="dropdown"
+                                  name={variant.product_name || 'صنف'}
+                                  category={variant.category_name}
+                                  size={variant.size}
+                                  color={variant.color}
+                                  price={Number(variant.sell_price || 0)}
+                                  originalPrice={Number(
+                                    variant.original_sell_price ??
+                                      variant.sell_price ??
+                                      0,
+                                  )}
+                                />
                               </button>
                             ),
                           )
@@ -763,191 +830,11 @@ export default function SaleExchangeEditModal({
             <strong style={{ color: '#7dd3fc' }}>
               نتيجة المعاينة الفعلية — لم يتم حفظ أي تغيير
             </strong>
-            <div>
-              فرق الاستبدال: {money(preview.data.previous.value)} ←{' '}
-              {money(preview.data.proposed.value)}
-            </div>
-            <div>
-              تحصيل من العميل: {money(preview.data.previous.cash_collection)} ←{' '}
-              {money(preview.data.proposed.cash_collection)}
-            </div>
-            <div>
-              رد للعميل: {money(preview.data.previous.cash_refund)} ←{' '}
-              {money(preview.data.proposed.cash_refund)}
-            </div>
-            <div>
-              خفض المديونية: {money(preview.data.previous.debt_reduction)} ←{' '}
-              {money(preview.data.proposed.debt_reduction)}
-            </div>
-            {/* EXCHANGE_CORRECTION_FINANCE_EXPLANATION_V2 */}
-            {(() => {
-              const previous = preview.data.previous;
-              const proposed = preview.data.proposed;
-
-              const valueDelta =
-                Number(proposed.value || 0) - Number(previous.value || 0);
-
-              const debtDelta = Number(
-                preview.data.customer?.balance_delta || 0,
-              );
-
-              const changedCashAccounts = preview.data.cash_accounts.filter(
-                (row) => Math.abs(Number(row.delta)) > 0.0001,
-              );
-
-              const oldCollection = Number(previous.cash_collection || 0);
-              const newCollection = Number(proposed.cash_collection || 0);
-              const oldRefund = Number(previous.cash_refund || 0);
-              const newRefund = Number(proposed.cash_refund || 0);
-
-              return (
-                <section className="exchange-edit-finance-summary">
-                  <div className="exchange-edit-finance-heading">
-                    <strong>ملخص التسوية المالية الناتجة عن التعديل</strong>
-                    <span>الفرق بين العملية القديمة والنسخة المعدلة</span>
-                  </div>
-
-                  <div className="exchange-edit-finance-main">
-                    <span>تغيّر قيمة الاستبدال</span>
-
-                    <strong>
-                      {valueDelta > 0.001
-                        ? 'زيادة على العميل: '
-                        : valueDelta < -0.001
-                          ? 'زيادة لصالح العميل: '
-                          : 'لا يوجد فرق في قيمة الاستبدال: '}
-                      {money(Math.abs(valueDelta))}
-                    </strong>
-
-                    <small>
-                      فرق القيمة لا يعني بالضرورة أنه تم دفع أو رد نقدية؛ طريقة
-                      التسوية موضحة بالأسفل.
-                    </small>
-                  </div>
-
-                  <div className="exchange-edit-finance-grid">
-                    <div>
-                      <span>التحصيل السابق</span>
-                      <strong>{money(oldCollection)}</strong>
-                      <span>التحصيل بعد التعديل</span>
-                      <strong>{money(newCollection)}</strong>
-                    </div>
-
-                    <div>
-                      <span>الرد السابق للعميل</span>
-                      <strong>{money(oldRefund)}</strong>
-                      <span>الرد بعد التعديل</span>
-                      <strong>{money(newRefund)}</strong>
-                    </div>
-
-                    <div>
-                      <span>خفض المديونية سابقًا</span>
-                      <strong>{money(previous.debt_reduction)}</strong>
-                      <span>خفض المديونية بعد التعديل</span>
-                      <strong>{money(proposed.debt_reduction)}</strong>
-                    </div>
-                  </div>
-
-                  {preview.data.customer && (
-                    <div className="exchange-edit-finance-result">
-                      <span>تأثير التعديل على مديونية العميل</span>
-                      <strong>
-                        {debtDelta > 0.001
-                          ? 'المديونية زادت بمقدار '
-                          : debtDelta < -0.001
-                            ? 'المديونية قلت بمقدار '
-                            : 'المديونية لم تتغير: '}
-                        {money(Math.abs(debtDelta))}
-                      </strong>
-
-                      <small>
-                        قبل التعديل:{' '}
-                        {money(preview.data.customer.balance_before)}
-                        {' — '}
-                        بعد التعديل:{' '}
-                        {money(preview.data.customer.balance_after)}
-                      </small>
-
-                      <small>
-                        تغيير نقاط الولاء:{' '}
-                        {preview.data.customer.points_delta > 0 ? '+' : ''}
-                        {preview.data.customer.points_delta}
-                      </small>
-                    </div>
-                  )}
-
-                  <div className="exchange-edit-finance-accounts">
-                    <strong>الحسابات المالية التي ستتأثر</strong>
-
-                    {changedCashAccounts.length === 0 ? (
-                      <p>
-                        لا توجد حركة نقدية صافية على الحسابات المالية. التعديل
-                        قد يؤثر على المديونية أو المخزون فقط.
-                      </p>
-                    ) : (
-                      changedCashAccounts.map((row) => (
-                        <div key={row.account}>
-                          <span>{getPaymentMethodLabel(row.account)}</span>
-                          <strong>
-                            {row.delta > 0
-                              ? 'دخول إلى الحساب: '
-                              : 'خروج من الحساب: '}
-                            {money(Math.abs(row.delta))}
-                          </strong>
-                          <small>
-                            الرصيد قبل: {money(row.before)}
-                            {' — '}
-                            بعد: {money(row.after)}
-                          </small>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </section>
-              );
-            })()}
-            <div style={{ borderTop: '1px solid #475569', paddingTop: 8 }}>
-              <strong>تغيّر الحسابات</strong>
-            </div>
-            {preview.data.cash_accounts
-              .filter((row) => Math.abs(row.delta) > 0.0001)
-              .map((row) => (
-                <div
-                  key={row.account}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                  }}
-                >
-                  <span>{getPaymentMethodLabel(row.account)}</span>
-                  <strong
-                    style={{ color: row.delta >= 0 ? '#86efac' : '#fca5a5' }}
-                  >
-                    {row.delta > 0 ? '+' : ''}
-                    {money(row.delta)}
-                  </strong>
-                </div>
-              ))}
-            {preview.data.customer && (
-              <div>
-                تغير مديونية العميل:{' '}
-                {money(preview.data.customer.balance_delta)} — نقاط الولاء:{' '}
-                {preview.data.customer.points_delta}
-              </div>
-            )}
-            <div style={{ borderTop: '1px solid #475569', paddingTop: 8 }}>
-              <strong>تغير المخزون</strong>
-            </div>
-            {preview.data.inventory.length === 0 && (
-              <div style={{ color: '#94a3b8' }}>لا يوجد فرق مخزون</div>
-            )}
-            {preview.data.inventory.map((item) => (
-              <div key={item.variant_id}>
-                صنف #{item.variant_id}: {item.delta > 0 ? '+' : ''}
-                {item.delta} قطعة
-              </div>
-            ))}
+            <SaleCorrectionSettlementSummary
+              kind="exchange"
+              data={preview.data}
+              isAdmin={isAdmin}
+            />
           </div>
         )}
 
