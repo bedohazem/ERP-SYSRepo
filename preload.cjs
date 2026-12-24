@@ -151,6 +151,10 @@ contextBridge.exposeInMainWorld('api', {
   createProduct: (input) => invokeMain('products:create', input),
   updateProduct: (input) => invokeMain('products:update', input),
   updateVariant: (input) => invokeMain('products:update-variant', input),
+  // ERP_PRICE_MANAGEMENT_V17
+  listActiveProductPrices: () => invokeMain('products:prices-list'),
+  previewProductPrices: (input) => invokeMain('products:prices-preview', input),
+  applyProductPrices: (input) => invokeMain('products:prices-apply', input),
   toggleProductActive: (productId, isActive) =>
     invokeMain('products:toggle-active', productId, isActive),
   addProductVariant: (input) => invokeMain('products:add-variant', input),

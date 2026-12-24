@@ -26,6 +26,13 @@ import {
   toggleCategoryActive,
 } from '../database/repositories/product.repo';
 import { userHasPermission } from '../database/repositories/user.repo';
+// ERP_PRICE_MANAGEMENT_V17
+import {
+  listActiveProductPrices,
+  previewProductPrices,
+  applyProductPrices,
+} from '../database/repositories/product-prices.repo';
+import { normalizePriceCommand } from '../../shared/price-management';
 import {
   optionalBooleanValue,
   optionalNonNegativeInteger,
@@ -160,6 +167,60 @@ function normalizeCategoryFilter(value: unknown) {
 }
 
 export function registerProductsIpc(): void {
+  // ERP_PRICE_MANAGEMENT_V17: read-only preview and atomic, audited price updates.
+  ipcMain.handle('products:prices-list', (event) => {
+    requirePermission(event, 'products.manage');
+    return listActiveProductPrices();
+  });
+
+  ipcMain.handle('products:prices-preview', (event, raw: unknown) => {
+    const actor = requirePermission(event, 'products.manage');
+    const command = normalizePriceCommand(raw);
+    if (command.kind === 'bulk' && actor.role !== 'admin') {
+      throw new Error('تعديل جميع الأسعار متاح لمدير النظام فقط');
+    }
+    return previewProductPrices(command);
+  });
+
+  ipcMain.handle('products:prices-apply', (event, raw: unknown) => {
+    const actor = requirePermission(event, 'products.manage');
+    const input = requireObjectInput(raw, 'بيانات حفظ الأسعار');
+    const command = normalizePriceCommand(input.command);
+    if (command.kind === 'bulk' && actor.role !== 'admin') {
+      throw new Error('تعديل جميع الأسعار متاح لمدير النظام فقط');
+    }
+    const token = input.token;
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
+      throw new Error('معاينة الأسعار غير صحيحة؛ اعمل معاينة جديدة');
+    }
+    return runCatalogMutationWithAudit(
+      () => applyProductPrices(command, token),
+      (result) =>
+        result.changes.map(({ row, after }) => ({
+          actor_id: actor.id,
+          action: 'variant_price_updated',
+          entity: 'product_variants',
+          entity_id: row.variant_id,
+          details: {
+            barcode: row.barcode,
+            product_name: row.product_name,
+            before: {
+              sell_price: row.sell_price,
+              discount_price: row.discount_price,
+            },
+            after,
+            ...(command.kind === 'bulk'
+              ? {
+                  direction: command.direction,
+                  unit: command.unit,
+                  amount: command.amount,
+                }
+              : {}),
+          },
+        })),
+    );
+  });
+
   ipcMain.handle('products:catalog-snapshots', (event, input: unknown) => {
     requireAnyPermission(event, [
       'sales.use',

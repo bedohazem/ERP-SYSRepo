@@ -88,6 +88,8 @@ export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
 
   variant_created: 'إضافة صنف',
   variant_updated: 'تعديل صنف',
+  // ERP_PRICE_MANAGEMENT_V17
+  variant_price_updated: 'تعديل سعر بيع صنف',
   variant_activated: 'تفعيل صنف',
   variant_deactivated: 'تعطيل صنف',
 

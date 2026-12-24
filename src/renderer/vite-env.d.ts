@@ -359,6 +359,18 @@ declare global {
 
       updateVariant: (input: any) => Promise<any>;
 
+      // ERP_PRICE_MANAGEMENT_V17
+      listActiveProductPrices: () => Promise<
+        import('../shared/price-management').PriceRow[]
+      >;
+      previewProductPrices: (
+        input: import('../shared/price-management').PriceCommand,
+      ) => Promise<import('../shared/price-management').PricePreview>;
+      applyProductPrices: (input: {
+        command: import('../shared/price-management').PriceCommand;
+        token: string;
+      }) => Promise<import('../shared/price-management').PricePreview>;
+
       toggleProductActive: (
         productId: number,
         isActive: boolean | number,

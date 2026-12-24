@@ -63,6 +63,14 @@ const menuItems: MenuItem[] = [
     title: 'المنتجات',
     permission: 'products.manage',
   },
+  // ERP_PRICE_MANAGEMENT_V17
+  {
+    to: '/prices',
+    label: 'الأسعار',
+    icon: '🏷️',
+    title: 'إدارة أسعار البيع',
+    permission: 'products.manage',
+  },
   {
     to: '/promotions',
     label: 'العروض',

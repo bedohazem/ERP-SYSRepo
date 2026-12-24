@@ -8,6 +8,8 @@ import type { PermissionKey } from '../shared/permissions';
 const DashboardPage = lazy(() => import('./pages/Dashboard/DashboardPage'));
 
 const ProductsPage = lazy(() => import('./pages/Products/ProductsPage'));
+// ERP_PRICE_MANAGEMENT_V17
+const PricesPage = lazy(() => import('./pages/Products/PricesPage'));
 
 const PromotionsPage = lazy(() => import('./pages/Promotions/PromotionsPage'));
 
@@ -109,6 +111,12 @@ export const router = createHashRouter([
   {
     path: '/products',
     element: withShell('المنتجات', <ProductsPage />, {
+      permission: 'products.manage',
+    }),
+  },
+  {
+    path: '/prices',
+    element: withShell('الأسعار', <PricesPage />, {
       permission: 'products.manage',
     }),
   },
