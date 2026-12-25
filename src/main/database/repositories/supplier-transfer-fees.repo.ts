@@ -13,6 +13,7 @@ const SOURCE_TABLE = {
   purchase: 'purchase_invoices',
   advance: 'supplier_account_credits',
   liability: 'store_liability_payments',
+  transfer: 'cash_movements',
 } as const;
 type FeeSource = keyof typeof SOURCE_TABLE;
 type FeeInput = {
@@ -52,14 +53,18 @@ export function recordLinkedTransferFee(
         ? 'فاتورة شراء'
         : input.source === 'advance'
           ? 'دفعة مقدمة'
-          : 'دفعة التزام';
+          : input.source === 'liability'
+            ? 'دفعة التزام'
+            : 'بين الحسابات';
   return db.transaction(() => {
     const title = 'رسوم تحويل ' + sourceLabel + ' #' + input.sourceId;
     const category = 'رسوم التحويل';
     const notes =
       input.source === 'liability'
         ? 'رسوم مستقلة عن أصل الالتزام #' + input.liabilityId
-        : 'رسوم مستقلة عن أصل دفعة المورد #' + input.supplierId;
+        : input.source === 'transfer'
+          ? 'رسوم مستقلة عن أصل التحويل #' + input.sourceId
+          : 'رسوم مستقلة عن أصل دفعة المورد #' + input.supplierId;
     const result = db
       .prepare(
         'INSERT INTO expenses (title, category, amount, payment_method, notes, created_by, business_date, shift_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -99,7 +104,9 @@ export function recordLinkedTransferFee(
         payment_method: input.account,
         ...(input.source === 'liability'
           ? { liability_id: input.liabilityId }
-          : { supplier_id: input.supplierId }),
+          : input.source === 'transfer'
+            ? {}
+            : { supplier_id: input.supplierId }),
         source_type: table,
         source_id: input.sourceId,
         ...(input.source === 'batch'
@@ -150,7 +157,7 @@ export function getSupplierTransferFee(batchId: number) {
 }
 
 export type TransferFeeSource = {
-  kind: 'expense' | 'liability' | 'supplier';
+  kind: 'expense' | 'liability' | 'supplier' | 'transfer';
   id: number;
   active: boolean;
 };
@@ -173,6 +180,9 @@ export function findTransferFeeSource(
         UNION ALL
         SELECT 'liability', id, cancelled_at IS NULL
         FROM store_liability_payments WHERE transfer_fee_expense_id = @id
+        UNION ALL
+        SELECT 'transfer', id, cancelled_at IS NULL AND replacement_movement_id IS NULL
+        FROM cash_movements WHERE transfer_fee_expense_id = @id
         UNION ALL
         SELECT 'supplier', id, cancelled_at IS NULL
         FROM supplier_payment_batches WHERE transfer_fee_expense_id = @id

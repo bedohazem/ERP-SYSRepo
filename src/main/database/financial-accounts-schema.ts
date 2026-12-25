@@ -88,6 +88,18 @@ export function enableFinancialAccountPayments(db: Database.Database) {
       'ALTER TABLE financial_accounts ADD COLUMN cashier_enabled INTEGER NOT NULL DEFAULT 0 CHECK(cashier_enabled IN (0,1))',
     );
   }
+  installAccountCashTriggers(db);
+}
+
+// Migration 55: money can leave a disabled account, and so can its transfer fee.
+export function allowTransferFeesOnDisabledAccounts(db: Database.Database) {
+  installAccountCashTriggers(
+    db,
+    " OR (NEW.type='expense' AND NEW.reference_type='expense' AND EXISTS(SELECT 1 FROM expenses fee WHERE fee.id=NEW.reference_id AND fee.category='رسوم التحويل'))",
+  );
+}
+
+function installAccountCashTriggers(db: Database.Database, extraRule = '') {
   const ledger =
     "((NEW.type IN ('deposit','withdraw') AND NEW.reference_type IN ('manual','manual_update_reverse','manual_cancel_reverse')) OR (NEW.type='transfer' AND NEW.reference_type IN ('cash_transfer','cash_transfer_update_reverse','cash_transfer_cancel_reverse')) OR (NEW.type='opening_balance' AND NEW.reference_type='selective_opening_balance'))";
   const operational =
@@ -97,6 +109,7 @@ export function enableFinancialAccountPayments(db: Database.Database) {
     ledger +
     ' OR ' +
     operational +
+    extraRule +
     '))';
   const guard =
     "lower(substr(trim(COALESCE(NEW.payment_method,'')),1,3))='fa_' AND NOT " +

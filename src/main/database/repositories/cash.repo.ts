@@ -1,3 +1,12 @@
+import { refundLinkedTransferFee } from './expense.repo';
+import {
+  recordLinkedTransferFee,
+  resolveOutgoingTransferFee,
+} from './supplier-transfer-fees.repo';
+import {
+  applyTransferFeeCorrection,
+  planTransferFeeCorrection,
+} from './transfer-fee-corrections.repo';
 import {
   assertCashierAccountAccess,
   getPaymentMethodSettings,
@@ -84,6 +93,8 @@ export type CashTransferInput = {
   from_account: string;
   to_account: string;
   amount: number;
+  // لو غير محددة تُحسب من إعدادات حساب المصدر.
+  transfer_fee?: number;
   notes?: string | null;
   created_by?: number | null;
   business_date?: string | null;
@@ -644,7 +655,14 @@ export function listCashMovements(input?: CashFilterInput) {
           )
 
           ELSE NULL
-        END AS transfer_to_account
+        END AS transfer_to_account,
+
+        (
+          SELECT fee.amount
+          FROM expenses fee
+          WHERE fee.id = cm.transfer_fee_expense_id
+            AND fee.cancelled_at IS NULL
+        ) AS transfer_fee
 
       FROM cash_movements cm
       LEFT JOIN users u ON u.id = cm.created_by
@@ -708,10 +726,20 @@ export function createCashTransfer(input: CashTransferInput) {
     throw new Error('لا يمكن التحويل لنفس الحساب');
   }
 
+  const transferFee = resolveOutgoingTransferFee(
+    fromAccount,
+    amount,
+    input.transfer_fee,
+  );
+
   const fromBalance = getAccountBalance(fromAccount);
 
-  if (amount > fromBalance) {
-    throw new Error('المبلغ المسحوب أكبر من رصيد الحساب');
+  if (roundFinancial(amount + transferFee) > fromBalance) {
+    throw new Error(
+      transferFee > 0
+        ? 'المبلغ مع رسوم التحويل أكبر من رصيد الحساب'
+        : 'المبلغ المسحوب أكبر من رصيد الحساب',
+    );
   }
 
   const tx = db.transaction(() => {
@@ -741,11 +769,24 @@ export function createCashTransfer(input: CashTransferInput) {
       shift_id: input.shift_id ?? null,
     });
 
+    const transferFeeExpenseId = recordLinkedTransferFee({
+      source: 'transfer',
+      sourceId: Number(outResult.lastInsertRowid || 0),
+      cashAmount: amount,
+      fee: transferFee,
+      account: fromAccount,
+      actorId: Number(input.created_by || 0),
+      businessDate: input.business_date || getCurrentBusinessDate(db),
+      shiftId: input.shift_id ?? null,
+    });
+
     return {
       ok: true,
       from_account: fromAccount,
       to_account: toAccount,
       amount,
+      transfer_fee: transferFee,
+      transfer_fee_expense_id: transferFeeExpenseId,
       out_id: Number(outResult.lastInsertRowid || 0),
       in_id: Number(inResult.lastInsertRowid || 0),
       shift_id: input.shift_id ?? null,
@@ -1657,6 +1698,7 @@ export function updateCashMovement(input: {
 
   from_account?: string;
   to_account?: string;
+  transfer_fee?: number;
 
   notes?: string | null;
 
@@ -1900,6 +1942,16 @@ export function updateCashMovement(input: {
       ? (outMovement.notes ?? null)
       : String(input.notes || '').trim() || null;
 
+  const feePlan = planTransferFeeCorrection({
+    source: 'transfer',
+    sourceId: Number(outMovement.id),
+    previousAccount: outMovement.payment_method,
+    previousAmount: oldAmount,
+    account: fromAccount,
+    amount,
+    override: input.transfer_fee,
+  });
+
   const tx = db.transaction(() => {
     /*
      * عكس التحويل القديم:
@@ -2033,6 +2085,14 @@ export function updateCashMovement(input: {
       inMovement.id,
     );
 
+    applyTransferFeeCorrection(feePlan, {
+      newSourceId: newOutId,
+      actorId,
+      approvedBy: input.approved_by,
+      businessDate: correctionBusinessDate,
+      shiftId: correctionShiftId,
+    });
+
     createCriticalActivityLog({
       user_id: actorId,
 
@@ -2051,6 +2111,8 @@ export function updateCashMovement(input: {
           in_id: inMovement.id,
 
           amount: oldAmount,
+
+          transfer_fee: feePlan.previousAmount,
 
           from_account: outMovement.payment_method,
 
@@ -2074,6 +2136,8 @@ export function updateCashMovement(input: {
 
           amount,
 
+          transfer_fee: feePlan.fee,
+
           from_account: fromAccount,
 
           to_account: toAccount,
@@ -2094,6 +2158,8 @@ export function updateCashMovement(input: {
 
       amount,
 
+      transfer_fee: feePlan.fee,
+
       from_account: fromAccount,
 
       to_account: toAccount,
@@ -2108,6 +2174,7 @@ export function updateCashMovement(input: {
 export function cancelCashMovement(input: {
   id: number;
   reason?: string | null;
+  refund_transfer_fee?: boolean;
   approved_by?: number | null;
   actor_id?: number | null;
   business_date?: string | null;
@@ -2312,6 +2379,16 @@ export function cancelCashMovement(input: {
       inMovement.id,
     );
 
+    const transferFeeRefunded =
+      input.refund_transfer_fee === true &&
+      refundLinkedTransferFee({
+        fee_expense_id: outMovement.transfer_fee_expense_id,
+        actor_id: actorId,
+        can_manage_all: true,
+        approved_by: input.approved_by,
+        reason,
+      });
+
     createCriticalActivityLog({
       user_id: actorId,
 
@@ -2336,6 +2413,8 @@ export function cancelCashMovement(input: {
 
         reason,
 
+        transfer_fee_refunded: transferFeeRefunded,
+
         reverse_out_id: reverseOutId,
 
         reverse_in_id: reverseInId,
@@ -2348,6 +2427,8 @@ export function cancelCashMovement(input: {
       success: true,
 
       cancelled_ids: [outMovement.id, inMovement.id],
+
+      transfer_fee_refunded: transferFeeRefunded,
 
       reverse_movement_ids: [reverseOutId, reverseInId],
 

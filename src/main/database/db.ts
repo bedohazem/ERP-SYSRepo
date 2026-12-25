@@ -1,6 +1,7 @@
 import {
   initializeFinancialAccountRegistry,
   enableFinancialAccountCashLedger,
+  allowTransferFeesOnDisabledAccounts,
   enableFinancialAccountPayments,
 } from './financial-accounts-schema';
 import Database from 'better-sqlite3';
@@ -4837,6 +4838,24 @@ export function getDb(): Database.Database {
                WHERE transfer_fee_expense_id IS NOT NULL`,
             );
           }
+        },
+      },
+      {
+        version: 55,
+        name: 'cash-transfer-fee-links',
+        up: (database) => {
+          safeAddColumn(
+            database,
+            'cash_movements',
+            'transfer_fee_expense_id',
+            'INTEGER',
+          );
+          database.exec(
+            `CREATE INDEX IF NOT EXISTS idx_cash_movements_transfer_fee_expense_id
+             ON cash_movements(transfer_fee_expense_id)
+             WHERE transfer_fee_expense_id IS NOT NULL`,
+          );
+          allowTransferFeesOnDisabledAccounts(database);
         },
       },
     ]);

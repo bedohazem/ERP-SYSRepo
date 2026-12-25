@@ -1,3 +1,4 @@
+import { normalizeSupplierTransferFee } from '../../shared/supplier-transfer-fee';
 import {
   assertFinancialAccountOpen,
   restrictedCashAccountCodes,
@@ -254,6 +255,10 @@ function getCashierShiftView(shift: any) {
   };
 }
 
+function optionalCashTransferFee(value: unknown): number | undefined {
+  return value === undefined ? undefined : normalizeSupplierTransferFee(value);
+}
+
 export function registerCashIpc(): void {
   ipcMain.handle('cash:account-balances', (event) => {
     const actor = requirePermission(event, 'cash.manage');
@@ -323,6 +328,7 @@ export function registerCashIpc(): void {
       from_account: fromAccount,
       to_account: toAccount,
       amount,
+      transfer_fee: optionalCashTransferFee(payload.transfer_fee),
       notes,
       created_by: actorId,
       business_date: businessDate,
@@ -494,6 +500,8 @@ export function registerCashIpc(): void {
 
         to_account: toAccount,
 
+        transfer_fee: optionalCashTransferFee(payload.transfer_fee),
+
         notes,
 
         actor_id: actorId,
@@ -546,6 +554,11 @@ export function registerCashIpc(): void {
         id: movementId,
 
         reason,
+
+        refund_transfer_fee: optionalBooleanValue(
+          payload.refund_transfer_fee,
+          'استرداد رسوم التحويل',
+        ),
 
         approved_by: approval.id,
 

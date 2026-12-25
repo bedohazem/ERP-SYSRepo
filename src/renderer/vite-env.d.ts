@@ -3878,6 +3878,7 @@ declare global {
 
       updateCashMovement: (input: {
         id: number;
+        transfer_fee?: number;
 
         type?: 'deposit' | 'withdraw';
 
@@ -3916,6 +3917,7 @@ declare global {
 
       cancelCashMovement: (input: {
         id: number;
+        refund_transfer_fee?: boolean;
         reason?: string | null;
         admin_password: string;
       }) => Promise<{

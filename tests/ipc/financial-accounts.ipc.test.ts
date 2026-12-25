@@ -541,7 +541,8 @@ describe('financial account registry V22B', () => {
           payment_method: saved.code,
         })
       ).balance,
-    ).toBeCloseTo(80.25, 6);
+      // 20 تحويل + 0.02 رسوم حسب نسبة الحساب.
+    ).toBeCloseTo(80.23, 6);
     expect(
       (
         await invoke<{ balance: number }>(admin, 'cash:summary', {

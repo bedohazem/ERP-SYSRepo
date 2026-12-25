@@ -1,3 +1,7 @@
+import {
+  applyTransferFeeCorrection,
+  planTransferFeeCorrection,
+} from './transfer-fee-corrections.repo';
 import { assertPaymentMethodChange } from './payment-method-settings.repo';
 import { getDb } from '../db';
 import { createCashMovement, resolveCashAccount } from './cash.repo';
@@ -1008,25 +1012,17 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
     input.payment_method || payment.payment_method || 'store_cash',
   );
 
-  const linkedFee = getLinkedTransferFee('liability', paymentId);
-  const previousFee = linkedFee?.cancelled_at ? undefined : linkedFee;
-  const previousFeeAmount = Number(previousFee?.amount || 0);
-  const accountChanged =
-    paymentMethod !== resolveCashAccount(payment.payment_method);
-
   assertPaymentMethodChange(paymentMethod, [payment.payment_method]);
 
-  const amountChanged = amount !== roundFinancial(Number(payment.amount || 0));
-
-  const nextFeeAmount =
-    input.transfer_fee === undefined &&
-    (!previousFee || !(accountChanged || amountChanged))
-      ? previousFeeAmount
-      : resolveOutgoingTransferFee(paymentMethod, amount, input.transfer_fee);
-
-  const feeChanged =
-    nextFeeAmount !== previousFeeAmount ||
-    (previousFeeAmount > 0 && accountChanged);
+  const feePlan = planTransferFeeCorrection({
+    source: 'liability',
+    sourceId: paymentId,
+    previousAccount: payment.payment_method,
+    previousAmount: roundFinancial(Number(payment.amount || 0)),
+    account: paymentMethod,
+    amount,
+    override: input.transfer_fee,
+  });
 
   const actorId = Number(input.actor_id || 0);
 
@@ -1149,31 +1145,14 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
 
     const newCashMovementId = Number(replacementCash.lastInsertRowid || 0);
 
-    if (feeChanged) {
-      refundLinkedTransferFee({
-        fee_expense_id: previousFee?.id,
-        actor_id: actorId,
-        can_manage_all: true,
-        approved_by: input.approved_by,
-        reason: 'تصحيح رسوم التحويل',
-      });
-
-      recordLinkedTransferFee({
-        source: 'liability',
-        sourceId: newPaymentId,
-        liabilityId: Number(payment.liability_id),
-        cashAmount: amount,
-        fee: nextFeeAmount,
-        account: paymentMethod,
-        actorId,
-        businessDate: correctionBusinessDate,
-        shiftId: openShift?.id ?? null,
-      });
-    } else if (previousFee) {
-      db.prepare(
-        'UPDATE store_liability_payments SET transfer_fee_expense_id = ? WHERE id = ?',
-      ).run(previousFee.id, newPaymentId);
-    }
+    applyTransferFeeCorrection(feePlan, {
+      newSourceId: newPaymentId,
+      liabilityId: Number(payment.liability_id),
+      actorId,
+      approvedBy: input.approved_by,
+      businessDate: correctionBusinessDate,
+      shiftId: openShift?.id ?? null,
+    });
 
     const totals = db
       .prepare(
@@ -1245,7 +1224,7 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
 
           notes: payment.notes,
 
-          transfer_fee: previousFeeAmount,
+          transfer_fee: feePlan.previousAmount,
 
           cash_movement_id: Number(cashMovement.id),
         },
@@ -1259,7 +1238,7 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
 
           notes,
 
-          transfer_fee: nextFeeAmount,
+          transfer_fee: feePlan.fee,
 
           cash_movement_id: newCashMovementId,
 
@@ -1283,7 +1262,7 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
 
       new_amount: amount,
 
-      transfer_fee: nextFeeAmount,
+      transfer_fee: feePlan.fee,
 
       paid_amount: nextPaid,
 

@@ -508,6 +508,7 @@ describe('database migrations', () => {
       { name: 'financial-account-payment-catalog', version: 52 },
       { name: 'expense-transfer-fee-links', version: 53 },
       { name: 'liability-payment-transfer-fee-links', version: 54 },
+      { name: 'cash-transfer-fee-links', version: 55 },
     ]);
 
     const expectedColumns = [

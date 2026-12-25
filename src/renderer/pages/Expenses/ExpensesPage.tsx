@@ -41,7 +41,7 @@ type Expense = {
   cancel_reason?: string | null;
   transfer_fee?: number | null;
   fee_source?: {
-    kind: 'expense' | 'liability' | 'supplier';
+    kind: 'expense' | 'liability' | 'supplier' | 'transfer';
     id: number;
     active: boolean;
   } | null;

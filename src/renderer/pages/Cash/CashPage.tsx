@@ -9,6 +9,9 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../../store/auth.store';
 import { getPaymentMethodLabel } from '../../utils/payment-method';
+import SupplierTransferFeeField from '../../components/SupplierTransferFeeField';
+import TransferFeeRefundQuestion from '../../components/TransferFeeRefundQuestion';
+import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
 import FinancialCancelModal from '../../components/FinancialCancelModal';
 import MultiSelectFilter from '../../components/MultiSelectFilter';
 import PaginationBar, {
@@ -57,6 +60,8 @@ type CashMovement = {
   is_corrected_history?: number | null;
 
   transfer_to_account?: string | null;
+
+  transfer_fee?: number | null;
 };
 
 const CASH_TYPE_FILTER_OPTIONS = [
@@ -127,6 +132,8 @@ export default function CashPage() {
 
   const [cancelMovementPassword, setCancelMovementPassword] = useState('');
 
+  const [refundMovementFee, setRefundMovementFee] = useState(false);
+
   const [cancellingMovement, setCancellingMovement] = useState(false);
   const [editMovementTarget, setEditMovementTarget] =
     useState<CashMovement | null>(null);
@@ -144,6 +151,8 @@ export default function CashPage() {
   const [editTransferTo, setEditTransferTo] = useState('owner_cash');
 
   const [editMovementNotes, setEditMovementNotes] = useState('');
+
+  const [editTransferFeeDraft, setEditTransferFeeDraft] = useState('');
 
   const [editMovementPassword, setEditMovementPassword] = useState('');
 
@@ -229,6 +238,7 @@ export default function CashPage() {
   const [transferToAccount, setTransferToAccount] = useState('owner_cash');
   const [transferAmount, setTransferAmount] = useState('');
   const [transferNotes, setTransferNotes] = useState('');
+  const [transferFeeDraft, setTransferFeeDraft] = useState('');
   const [transferring, setTransferring] = useState(false);
 
   const movementAccountOptions = entryAccountOptions(
@@ -236,6 +246,20 @@ export default function CashPage() {
   );
   const transferFromOptions = entryAccountOptions(fundedAccounts);
   const transferToOptions = entryAccountOptions();
+
+  // للعرض فقط؛ الإدخال غير الصحيح بيظهر في خانة الرسوم ويتمنع عند الحفظ.
+  const previewTransferFee = (() => {
+    try {
+      return transferFeeFromDraft(
+        paymentCatalog,
+        transferFromAccount,
+        roundFinancial(Number(transferAmount || 0)),
+        transferFeeDraft,
+      );
+    } catch {
+      return 0;
+    }
+  })();
 
   function openTransferModal() {
     // الحساب الافتراضي للاستلام ممكن يكون معطل.
@@ -418,10 +442,27 @@ export default function CashPage() {
         ?.balance || 0,
     );
 
-    if (parsedAmount > fromBalance) {
+    let transferFee: number;
+
+    try {
+      transferFee = transferFeeFromDraft(
+        paymentCatalog,
+        transferFromAccount,
+        roundFinancial(parsedAmount),
+        transferFeeDraft,
+      );
+    } catch (error) {
       showMessage(
         'error',
-        `رصيد ${getPaymentMethodLabel(transferFromAccount)} غير كافٍ. الرصيد الحالي ${money(fromBalance)}`,
+        error instanceof Error ? error.message : 'رسوم التحويل غير صحيحة',
+      );
+      return;
+    }
+
+    if (roundFinancial(parsedAmount + transferFee) > fromBalance) {
+      showMessage(
+        'error',
+        `رصيد ${getPaymentMethodLabel(transferFromAccount)} غير كافٍ${transferFee > 0 ? ' للمبلغ والرسوم' : ''}. الرصيد الحالي ${money(fromBalance)}`,
       );
       return;
     }
@@ -433,6 +474,7 @@ export default function CashPage() {
         from_account: transferFromAccount,
         to_account: transferToAccount,
         amount: parsedAmount,
+        transfer_fee: transferFee,
         notes:
           transferNotes.trim() ||
           `تحويل من ${getPaymentMethodLabel(transferFromAccount)} إلى ${getPaymentMethodLabel(transferToAccount)}`,
@@ -442,6 +484,7 @@ export default function CashPage() {
       setTransferToAccount('owner_cash');
       setTransferAmount('');
       setTransferNotes('');
+      setTransferFeeDraft('');
 
       showMessage('success', 'تم تحويل المبلغ بين الحسابات بنجاح');
       await loadData(movementsPage);
@@ -470,6 +513,7 @@ export default function CashPage() {
       const result = await window.api.cancelCashMovement({
         id: cancelMovementTarget.id,
         reason: cancelMovementReason.trim() || 'إلغاء حركة خزنة',
+        refund_transfer_fee: refundMovementFee,
         admin_password: cancelMovementPassword,
       });
 
@@ -518,6 +562,8 @@ export default function CashPage() {
       setEditTransferFrom(item.payment_method || 'store_cash');
 
       setEditTransferTo(item.transfer_to_account || 'owner_cash');
+
+      setEditTransferFeeDraft(Number(item.transfer_fee || 0).toFixed(2));
 
       return;
     }
@@ -578,6 +624,13 @@ export default function CashPage() {
               from_account: editTransferFrom,
 
               to_account: editTransferTo,
+
+              transfer_fee: transferFeeFromDraft(
+                paymentCatalog,
+                editTransferFrom,
+                roundFinancial(amount),
+                editTransferFeeDraft,
+              ),
             }
           : {
               type: editMovementType,
@@ -1701,6 +1754,11 @@ export default function CashPage() {
                       style={tdStyle}
                     >
                       {item.display_notes || item.notes || '—'}
+                      {Number(item.transfer_fee || 0) > 0 && (
+                        <div style={{ color: '#94a3b8', fontSize: 12 }}>
+                          رسوم التحويل: {money(item.transfer_fee)}
+                        </div>
+                      )}
                     </td>
                     <td
                       data-column="user"
@@ -1822,6 +1880,7 @@ export default function CashPage() {
                             type="button"
                             onClick={() => {
                               setCancelMovementTarget(item);
+                              setRefundMovementFee(false);
 
                               setCancelMovementReason(
                                 item.type === 'transfer'
@@ -2010,7 +2069,10 @@ export default function CashPage() {
               <Field label="من حساب">
                 <select
                   value={transferFromAccount}
-                  onChange={(e) => setTransferFromAccount(e.target.value)}
+                  onChange={(e) => {
+                    setTransferFromAccount(e.target.value);
+                    setTransferFeeDraft('');
+                  }}
                   style={inputStyle}
                 >
                   {transferFromOptions.map((option) => {
@@ -2050,7 +2112,10 @@ export default function CashPage() {
                   step="0.01"
                   inputMode="decimal"
                   value={transferAmount}
-                  onChange={(e) => setTransferAmount(e.target.value)}
+                  onChange={(e) => {
+                    setTransferAmount(e.target.value);
+                    setTransferFeeDraft('');
+                  }}
                   placeholder="0.00"
                   style={inputStyle}
                 />
@@ -2065,6 +2130,18 @@ export default function CashPage() {
                 />
               </Field>
 
+              <div style={{ gridColumn: '1 / -1' }}>
+                <SupplierTransferFeeField
+                  settings={paymentCatalog}
+                  method={transferFromAccount}
+                  amount={transferAmount}
+                  value={transferFeeDraft}
+                  onChange={setTransferFeeDraft}
+                  inputStyle={inputStyle}
+                  disabled={transferring}
+                  fractional
+                />
+              </div>
               <SummaryCard
                 title="رصيد الحساب المحول منه بعد العملية"
                 value={money(
@@ -2074,7 +2151,9 @@ export default function CashPage() {
                       accountBalances.find(
                         (account) => account.value === transferFromAccount,
                       )?.balance || 0,
-                    ) - Number(transferAmount || 0),
+                    ) -
+                      Number(transferAmount || 0) -
+                      previewTransferFee,
                   ),
                 )}
                 color="#fbbf24"
@@ -2122,7 +2201,10 @@ export default function CashPage() {
 
                 <select
                   value={editTransferFrom}
-                  onChange={(e) => setEditTransferFrom(e.target.value)}
+                  onChange={(e) => {
+                    setEditTransferFrom(e.target.value);
+                    setEditTransferFeeDraft('');
+                  }}
                   style={inputStyle}
                 >
                   {entryAccountOptions([editMovementTarget.payment_method]).map(
@@ -2194,9 +2276,27 @@ export default function CashPage() {
               step="0.01"
               inputMode="decimal"
               value={editMovementAmount}
-              onChange={(e) => setEditMovementAmount(e.target.value)}
+              onChange={(e) => {
+                setEditMovementAmount(e.target.value);
+                setEditTransferFeeDraft('');
+              }}
               style={inputStyle}
             />
+
+            {editMovementTarget.type === 'transfer' && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <SupplierTransferFeeField
+                  settings={paymentCatalog}
+                  method={editTransferFrom}
+                  amount={editMovementAmount}
+                  value={editTransferFeeDraft}
+                  onChange={setEditTransferFeeDraft}
+                  inputStyle={inputStyle}
+                  disabled={updatingMovement}
+                  fractional
+                />
+              </div>
+            )}
 
             <label style={labelStyle}>ملاحظات</label>
 
@@ -2276,7 +2376,18 @@ export default function CashPage() {
           setCancelMovementPassword('');
         }}
         onConfirm={() => void confirmCancelCashMovement()}
-      />
+      >
+        <TransferFeeRefundQuestion
+          fee={
+            cancelMovementTarget?.transfer_fee
+              ? { amount: cancelMovementTarget.transfer_fee }
+              : null
+          }
+          value={refundMovementFee}
+          onChange={setRefundMovementFee}
+          disabled={cancellingMovement}
+        />
+      </FinancialCancelModal>
     </div>
   );
 }
