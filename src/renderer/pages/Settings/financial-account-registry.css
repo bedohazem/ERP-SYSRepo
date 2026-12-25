@@ -1,0 +1,138 @@
+.erp-fa-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.erp-fa-tabs button,
+.erp-fa button {
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.erp-fa-tabs button[aria-selected='true'] {
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 700;
+}
+.erp-fa button.erp-fa-primary {
+  background: var(--primary, #2563eb);
+  border-color: var(--primary, #2563eb);
+  color: #fff;
+  font-weight: 700;
+}
+.erp-fa button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.erp-fa-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.erp-fa-heading h3,
+.erp-fa-heading p,
+.erp-fa-editor h4 {
+  margin: 0;
+}
+.erp-fa-heading p,
+.erp-fa small {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.erp-fa-note {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 0.85rem;
+  line-height: 1.8;
+  color: var(--muted);
+}
+.erp-fa-list {
+  display: grid;
+  gap: 8px;
+}
+.erp-fa-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+.erp-fa-row strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.erp-fa-row small {
+  display: block;
+  margin-top: 4px;
+}
+.erp-fa-status {
+  color: var(--muted);
+  font-size: 0.8rem;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.erp-fa-status.system {
+  color: var(--success, #16a34a);
+}
+.erp-fa-editor {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: grid;
+  gap: 14px;
+  margin: 14px 0;
+}
+.erp-fa-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+}
+.erp-fa-fields label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.erp-fa-fields input,
+.erp-fa-fields select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface, transparent);
+  color: var(--text);
+  font: inherit;
+}
+.erp-fa-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.erp-fa-error {
+  color: var(--danger, #ef4444);
+}
+.erp-fa-success {
+  color: var(--success, #16a34a);
+}
+@media (max-width: 560px) {
+  .erp-fa-row {
+    grid-template-columns: 1fr auto;
+  }
+  .erp-fa-row button {
+    grid-column: 1/-1;
+  }
+}

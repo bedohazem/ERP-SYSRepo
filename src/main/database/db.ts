@@ -1,3 +1,8 @@
+import {
+  initializeFinancialAccountRegistry,
+  enableFinancialAccountCashLedger,
+  enableFinancialAccountPayments,
+} from './financial-accounts-schema';
 import Database from 'better-sqlite3';
 import path from 'node:path';
 import { app } from 'electron';
@@ -4744,6 +4749,51 @@ export function getDb(): Database.Database {
           `);
         },
       },
+      {
+        version: 48,
+        name: 'supplier-payment-transfer-fees',
+        up: () => {
+          safeAddColumn(
+            db,
+            'supplier_payment_batches',
+            'transfer_fee_expense_id',
+            'INTEGER',
+          );
+        },
+      },
+      {
+        version: 49,
+        name: 'purchase-and-advance-transfer-fees',
+        up: () => {
+          safeAddColumn(
+            db,
+            'purchase_invoices',
+            'transfer_fee_expense_id',
+            'INTEGER',
+          );
+          safeAddColumn(
+            db,
+            'supplier_account_credits',
+            'transfer_fee_expense_id',
+            'INTEGER',
+          );
+        },
+      },
+      {
+        version: 50,
+        name: 'financial-account-registry',
+        up: (database) => initializeFinancialAccountRegistry(database),
+      },
+      {
+        version: 51,
+        name: 'financial-account-cash-ledger',
+        up: (database) => enableFinancialAccountCashLedger(database),
+      },
+      {
+        version: 52,
+        name: 'financial-account-payment-catalog',
+        up: (database) => enableFinancialAccountPayments(database),
+      },
     ]);
 
     seedTestAdminUser(db);
@@ -4773,6 +4823,7 @@ export function resetDatabaseData(): void {
       DELETE FROM expenses;
       DELETE FROM cash_day_closings;
       DELETE FROM cash_movements;
+      DELETE FROM financial_accounts WHERE is_system = 0;
 
       DELETE FROM store_liability_payments;
       DELETE FROM store_liabilities;

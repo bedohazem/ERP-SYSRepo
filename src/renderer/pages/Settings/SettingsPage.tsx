@@ -1,3 +1,4 @@
+import PaymentMethodSettingsPanel from './PaymentMethodSettingsPanel';
 import { formatStoreExecutionTime } from '../../utils/store-time-display';
 import { useEffect, useState } from 'react';
 import ReceiptPrintPreview from '../../components/ReceiptPrintPreview';
@@ -163,7 +164,8 @@ type SettingsTab =
   | 'barcode'
   | 'receiptPrint'
   | 'cashDrawer'
-  | 'session';
+  | 'session'
+  | 'paymentMethods';
 
 function toggleSelectiveSection(
   current: SelectiveBackupSection[],
@@ -1341,6 +1343,13 @@ export default function SettingsPage() {
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab('paymentMethods')}
+          style={tabButtonStyle(activeTab === 'paymentMethods')}
+        >
+          وسائل الدفع
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab('session')}
           style={tabButtonStyle(activeTab === 'session')}
         >
@@ -1360,6 +1369,7 @@ export default function SettingsPage() {
           paddingBottom: '24px',
         }}
       >
+        {activeTab === 'paymentMethods' && <PaymentMethodSettingsPanel />}
         {activeTab === 'session' && (
           <div
             className="glass-card settings-tab-panel settings-panel-session"

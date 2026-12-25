@@ -1,3 +1,8 @@
+import { readPaymentMethodCatalog } from './use-payment-method-settings';
+import {
+  configuredAccountLabel,
+  getPaymentPreference,
+} from '../../shared/payment-method-settings';
 export type CashAccountKey =
   | 'store_cash'
   | 'owner_cash'
@@ -35,6 +40,8 @@ export const ADMIN_CASH_ACCOUNT_OPTIONS = [
 ];
 
 export function getPaymentMethodLabel(value?: string | null) {
+  const configured = configuredAccountLabel(readPaymentMethodCatalog(), value);
+  if (configured) return configured;
   switch (value) {
     case 'cash':
       return 'كاش';
@@ -75,6 +82,10 @@ export function getPaymentMethodLabel(value?: string | null) {
 }
 
 export function getPaymentMethodShortLabel(value?: string | null) {
+  const configured = value
+    ? getPaymentPreference(readPaymentMethodCatalog(), value)?.label
+    : undefined;
+  if (configured) return configured;
   switch (value) {
     case 'cash':
     case 'store_cash':

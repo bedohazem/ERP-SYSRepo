@@ -1,13 +1,12 @@
+import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
+import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
 import { useEffect, useState } from 'react';
 import PaginationBar, {
   SYSTEM_PAGE_SIZE,
 } from '../../components/PaginationBar';
 import { useAuthStore } from '../../store/auth.store';
-import {
-  CASH_ACCOUNT_OPTIONS,
-  ADMIN_CASH_ACCOUNT_OPTIONS,
-  getPaymentMethodLabel,
-} from '../../utils/payment-method';
+import { getPaymentMethodLabel } from '../../utils/payment-method';
 import FinancialCancelModal from '../../components/FinancialCancelModal';
 import { hasUserPermission } from '../../utils/permissions';
 import { formatMoney } from '../../../shared/money';
@@ -88,6 +87,10 @@ function getExpenseHistoryChanges(row: ExpenseHistoryRow) {
 }
 
 export default function ExpensesPage() {
+  const { CASH_ACCOUNT_OPTIONS, ADMIN_CASH_ACCOUNT_OPTIONS } =
+    useFinancialAccountOptions();
+
+  const paymentMethodSettings = usePaymentMethodSettings();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [expensesTotal, setExpensesTotal] = useState(0);
   const [expensesPage, setExpensesPage] = useState(1);
@@ -931,11 +934,16 @@ export default function ExpensesPage() {
               onChange={(e) => setPaymentMethod(e.target.value)}
               style={inputStyle}
             >
-              {(isAdmin
-                ? ADMIN_CASH_ACCOUNT_OPTIONS
-                : CASH_ACCOUNT_OPTIONS
+              {configuredPaymentOptions(
+                isAdmin ? ADMIN_CASH_ACCOUNT_OPTIONS : CASH_ACCOUNT_OPTIONS,
+                paymentMethodSettings,
+                { retain: [paymentMethod], allowDisabled: false },
               ).map((option) => (
-                <option key={option.value} value={option.value}>
+                <option
+                  key={option.value}
+                  value={option.value}
+                  disabled={option.disabled}
+                >
                   {option.label}
                 </option>
               ))}

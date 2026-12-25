@@ -1,4 +1,11 @@
 import {
+  isCustomFinancialAccountCode,
+  type PendingFinancialAccount,
+} from '../../shared/financial-account-registry';
+import { FINANCIAL_ACCOUNT_REGISTRY_BACKUP_KEY } from '../../shared/financial-account-registry';
+import { exportPendingFinancialAccounts } from './repositories/financial-accounts.repo';
+import { PAYMENT_METHOD_SETTINGS_KEY } from '../../shared/payment-method-settings';
+import {
   SELECTIVE_BACKUP_FORMAT,
   SELECTIVE_BACKUP_SCHEMA_VERSION,
   normalizeSelectiveBackupSections,
@@ -933,6 +940,8 @@ export function buildPromotionsBackupSection(): PromotionsBackupSectionV1 {
  * ممنوعين.
  */
 export const SELECTIVE_STORE_SETTING_KEYS = [
+  FINANCIAL_ACCOUNT_REGISTRY_BACKUP_KEY,
+  PAYMENT_METHOD_SETTINGS_KEY,
   'app_name',
   'app_logo_url',
   'app_theme',
@@ -1034,8 +1043,12 @@ export function buildStoreSettingsBackupSection(): StoreSettingsBackupSectionV1 
   const settings: Record<string, string> = {};
 
   for (const row of rows) {
-    settings[row.key] = String(row.value ?? '');
+    if (row.key !== FINANCIAL_ACCOUNT_REGISTRY_BACKUP_KEY)
+      settings[row.key] = String(row.value ?? '');
   }
+  const pendingAccounts = exportPendingFinancialAccounts();
+  settings[FINANCIAL_ACCOUNT_REGISTRY_BACKUP_KEY] =
+    JSON.stringify(pendingAccounts);
 
   return {
     section: 'store_settings',
@@ -1043,7 +1056,7 @@ export function buildStoreSettingsBackupSection(): StoreSettingsBackupSectionV1 
     settings,
 
     counts: {
-      settings: rows.length,
+      settings: Object.keys(settings).length,
     },
   };
 }
@@ -1509,10 +1522,12 @@ export function buildOpenLiabilitiesBackupSection(): OpenLiabilitiesBackupSectio
 
 export const SELECTIVE_CASH_ACCOUNT_KEYS = CASH_ACCOUNT_KEYS;
 
-export type SelectiveCashAccountKey = CashAccountKey;
+export type SelectiveCashAccountKey = CashAccountKey | string;
 
 export type AccountOpeningBalanceBackupRowV1 = {
   account: SelectiveCashAccountKey;
+
+  definition?: PendingFinancialAccount;
 
   balance: number;
 };
@@ -1572,8 +1587,13 @@ export function buildAccountOpeningBalancesBackupSection(): AccountOpeningBalanc
     amount: number;
   }>;
 
-  const balances = new Map<CashAccountKey, number>(
-    CASH_ACCOUNT_KEYS.map((account) => [account, 0] as const),
+  const definitions = exportPendingFinancialAccounts();
+  const keys: string[] = [
+    ...CASH_ACCOUNT_KEYS,
+    ...definitions.map((row) => row.code),
+  ];
+  const balances = new Map<string, number>(
+    keys.map((account) => [account, 0] as const),
   );
 
   for (const row of rows) {
@@ -1591,7 +1611,11 @@ export function buildAccountOpeningBalancesBackupSection(): AccountOpeningBalanc
       );
     }
 
-    const account = resolveCashAccountKey(row.payment_method);
+    const account = isCustomFinancialAccountCode(row.payment_method)
+      ? row.payment_method
+      : resolveCashAccountKey(row.payment_method);
+    if (!balances.has(account))
+      throw new Error('حساب مالي غير مسجل في النسخة الانتقائية');
 
     const current = balances.get(account) ?? 0;
 
@@ -1602,13 +1626,14 @@ export function buildAccountOpeningBalancesBackupSection(): AccountOpeningBalanc
     );
   }
 
-  const accounts = CASH_ACCOUNT_KEYS.map(
-    (account): AccountOpeningBalanceBackupRowV1 => ({
-      account,
+  const accounts = keys.map((account): AccountOpeningBalanceBackupRowV1 => ({
+    account,
 
-      balance: Number(balances.get(account) ?? 0),
-    }),
-  );
+    balance: Number(balances.get(account) ?? 0),
+    ...(isCustomFinancialAccountCode(account)
+      ? { definition: definitions.find((row) => row.code === account)! }
+      : {}),
+  }));
 
   return {
     section: 'account_opening_balances',

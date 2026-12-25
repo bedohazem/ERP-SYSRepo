@@ -1,3 +1,4 @@
+import { isRegisteredCustomFinancialAccount } from './financial-accounts.repo';
 import { getDb } from '../db';
 import {
   appendOperationDateFilters,
@@ -5007,7 +5008,10 @@ export function cancelSaleInvoice(input: {
       );
     }
 
-    if (!isCashAccountKey(refundAccountOverride)) {
+    if (
+      !isCashAccountKey(refundAccountOverride) &&
+      !isRegisteredCustomFinancialAccount(refundAccountOverride)
+    ) {
       throw new Error(
         '\u062d\u0633\u0627\u0628 \u0631\u062f \u0627\u0644\u0645\u0628\u0644\u063a \u063a\u064a\u0631 \u0635\u062d\u064a\u062d',
       );

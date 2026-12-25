@@ -1,3 +1,4 @@
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
 import { useEffect, useState } from 'react';
 import {
   getStoreDateKey,
@@ -167,6 +168,8 @@ function formatMonthLabel(value: string) {
 }
 
 export default function ReportsPage() {
+  usePaymentMethodSettings();
+
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [monthFilter, setMonthFilter] = useState('');

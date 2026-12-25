@@ -1,10 +1,14 @@
+import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
+import SupplierTransferFeeField from '../../components/SupplierTransferFeeField';
+import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
+import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { CSSProperties } from 'react';
 
 import { useCatalogVersion } from '../../utils/use-catalog-version';
 
-import { CASH_ACCOUNT_OPTIONS } from '../../utils/payment-method';
 import { calculatePurchaseFinancials } from '../../../shared/purchase-financials';
 import { calculatePurchasePaymentPreview } from '../../../shared/purchase-payment-preview';
 import { formatPreciseMoney, roundMoney } from '../../../shared/money';
@@ -207,6 +211,9 @@ export default function PurchaseOrdersPanel({
 
   onPurchaseReceived,
 }: Props) {
+  const { CASH_ACCOUNT_OPTIONS } = useFinancialAccountOptions();
+
+  const paymentMethodSettings = usePaymentMethodSettings();
   const [tab, setTab] = useState<'reorder' | 'orders'>('reorder');
   const catalogVersion = useCatalogVersion();
 
@@ -252,6 +259,7 @@ export default function PurchaseOrdersPanel({
   const [cancelReason, setCancelReason] = useState('');
 
   const [receivePaid, setReceivePaid] = useState('0');
+  const [receiveFee, setReceiveFee] = useState('');
   const [receiveSettleFullBalance, setReceiveSettleFullBalance] =
     useState(false);
   const [receivePaymentMethod, setReceivePaymentMethod] =
@@ -387,6 +395,7 @@ export default function PurchaseOrdersPanel({
       setCancelReason('');
 
       setReceivePaid('0');
+      setReceiveFee('');
       setReceiveSettleFullBalance(false);
       setReceivePaymentMethod('store_cash');
 
@@ -965,6 +974,12 @@ export default function PurchaseOrdersPanel({
 
         settle_full_balance: receiveSettleFullBalance,
         payment_method: receivePaymentMethod,
+        transfer_fee: transferFeeFromDraft(
+          paymentMethodSettings,
+          receivePaymentMethod,
+          paid,
+          receiveFee,
+        ),
 
         notes: receiveNotes.trim() || `استلام أمر شراء #${detail.order.id}`,
       });
@@ -2077,18 +2092,39 @@ export default function PurchaseOrdersPanel({
 
                     <select
                       value={receivePaymentMethod}
-                      onChange={(event) =>
-                        setReceivePaymentMethod(event.target.value)
-                      }
+                      onChange={(event) => {
+                        setReceivePaymentMethod(event.target.value);
+                        setReceiveFee('');
+                      }}
                       style={inputStyle}
                     >
-                      {CASH_ACCOUNT_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
+                      {configuredPaymentOptions(
+                        CASH_ACCOUNT_OPTIONS,
+                        paymentMethodSettings,
+                        {
+                          retain: [receivePaymentMethod],
+                          allowDisabled: false,
+                        },
+                      ).map((option) => (
+                        <option
+                          key={option.value}
+                          value={option.value}
+                          disabled={option.disabled}
+                        >
                           {option.label}
                         </option>
                       ))}
                     </select>
                   </div>
+                  <SupplierTransferFeeField
+                    settings={paymentMethodSettings}
+                    method={receivePaymentMethod}
+                    value={receiveFee}
+                    onChange={setReceiveFee}
+                    amount={String(receivePaymentPreview.cashPaidAmount)}
+                    inputStyle={inputStyle}
+                    disabled={actionLoading}
+                  />
 
                   <div style={fieldStyle}>
                     <label style={labelStyle}>ملاحظات الاستلام</label>

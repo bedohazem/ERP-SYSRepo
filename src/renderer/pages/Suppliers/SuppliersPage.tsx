@@ -1,7 +1,13 @@
+import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
+import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
+import SupplierTransferFeeField from '../../components/SupplierTransferFeeField';
+import { supplierTransferCashTotal } from '../../../shared/supplier-transfer-fee';
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
+import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
 import { formatStoreExecutionTime } from '../../utils/store-time-display';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuthStore } from '../../store/auth.store';
-import { CASH_ACCOUNT_OPTIONS } from '../../utils/payment-method';
+
 import PaginationBar, {
   SYSTEM_PAGE_SIZE,
 } from '../../components/PaginationBar';
@@ -10,6 +16,7 @@ import {
   formatPreciseMoney,
   preservePrecision,
   roundMoney,
+  roundFinancial,
   hasPositivePreciseAmount,
   preciseAdd,
   preciseSubtract,
@@ -45,6 +52,9 @@ const emptyForm = {
 const SUPPLIER_STATEMENT_PAGE_SIZE = 20;
 
 export default function SuppliersPage() {
+  const { CASH_ACCOUNT_OPTIONS } = useFinancialAccountOptions();
+
+  const paymentMethodSettings = usePaymentMethodSettings();
   const currentUser = useAuthStore((s) => s.user);
   const isAdmin = currentUser?.role === 'admin';
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -105,10 +115,12 @@ export default function SuppliersPage() {
   const [advanceSupplier, setAdvanceSupplier] = useState<Supplier | null>(null);
 
   const [advanceAmount, setAdvanceAmount] = useState('');
+  const [advanceFee, setAdvanceFee] = useState('');
   const [advanceMethod, setAdvanceMethod] = useState('store_cash');
   const [advanceNotes, setAdvanceNotes] = useState('');
   const [savingAdvance, setSavingAdvance] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState('');
+  const [supplierTransferFee, setSupplierTransferFee] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('store_cash');
   const [paymentNotes, setPaymentNotes] = useState('');
   const [settleFullSupplierBalance, setSettleFullSupplierBalance] =
@@ -819,6 +831,7 @@ export default function SuppliersPage() {
   }
 
   function openSupplierAdvance(supplier: Supplier) {
+    setAdvanceFee('');
     setAdvanceSupplier(supplier);
     setAdvanceAmount('');
     setAdvanceMethod('store_cash');
@@ -842,6 +855,12 @@ export default function SuppliersPage() {
         supplier_id: advanceSupplier.id,
         amount,
         payment_method: advanceMethod,
+        transfer_fee: transferFeeFromDraft(
+          paymentMethodSettings,
+          advanceMethod,
+          roundFinancial(amount),
+          advanceFee,
+        ),
         notes: advanceNotes.trim() || null,
       });
 
@@ -871,6 +890,7 @@ export default function SuppliersPage() {
   }
 
   function openSupplierPayment(supplier: Supplier) {
+    setSupplierTransferFee('');
     setPaymentSupplier(supplier);
 
     /*
@@ -903,6 +923,22 @@ export default function SuppliersPage() {
       return;
     }
 
+    let transferFee: number;
+    try {
+      transferFee = transferFeeFromDraft(
+        paymentMethodSettings,
+        paymentMethod,
+        roundMoney(amount),
+        supplierTransferFee,
+      );
+      supplierTransferCashTotal(roundMoney(amount), transferFee);
+    } catch (error) {
+      showMessage(
+        error instanceof Error ? error.message : 'رسوم التحويل غير صحيحة',
+      );
+      return;
+    }
+
     setSavingPayment(true);
 
     try {
@@ -912,6 +948,7 @@ export default function SuppliersPage() {
         overpayment_to_credit: overpaymentToCredit,
         settle_full_balance: settleFullSupplierBalance,
         payment_method: paymentMethod,
+        transfer_fee: transferFee,
         notes: paymentNotes.trim() || null,
       });
 
@@ -2222,6 +2259,22 @@ export default function SuppliersPage() {
                               </div>
                             )}
 
+                            {entry.transfer_fee && (
+                              <div
+                                style={{
+                                  color: 'var(--muted)',
+                                  fontSize: '12px',
+                                  marginTop: 4,
+                                }}
+                              >
+                                رسوم تحويل:{' '}
+                                {Number(entry.transfer_fee.amount).toFixed(2)}{' '}
+                                ج.م — مصروف #{entry.transfer_fee.id}
+                                {entry.transfer_fee.cancelled_at
+                                  ? ' (ملغي)'
+                                  : ''}
+                              </div>
+                            )}
                             {entry.allocations_text && (
                               <div
                                 style={{
@@ -2757,6 +2810,24 @@ export default function SuppliersPage() {
               </div>
             )}
 
+            {paymentAction.entry?.transfer_fee &&
+              !paymentAction.entry.transfer_fee.cancelled_at && (
+                <div
+                  style={{
+                    padding: 10,
+                    border: '1px solid var(--border)',
+                    borderRadius: 10,
+                    color: 'var(--muted)',
+                    fontSize: 12,
+                  }}
+                >
+                  رسوم التحويل الفعلية{' '}
+                  {Number(paymentAction.entry.transfer_fee.amount).toFixed(2)}{' '}
+                  ج.م (مصروف #{paymentAction.entry.transfer_fee.id}) مستقلة عن
+                  الدفعة ولن تتكرر أو تسترد تلقائيًا عند التصحيح. تصحيح خطأ
+                  تسجيل الرسوم يتم من المصروفات.
+                </div>
+              )}
             {paymentActionRequirePassword && (
               <div
                 style={{
@@ -3160,16 +3231,37 @@ export default function SuppliersPage() {
               <label style={labelStyle}>الحساب المالي</label>
               <select
                 value={advanceMethod}
-                onChange={(e) => setAdvanceMethod(e.target.value)}
+                onChange={(e) => {
+                  setAdvanceMethod(e.target.value);
+                  setAdvanceFee('');
+                }}
                 style={inputStyle}
               >
-                {CASH_ACCOUNT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
+                {configuredPaymentOptions(
+                  CASH_ACCOUNT_OPTIONS,
+                  paymentMethodSettings,
+                  { retain: [advanceMethod], allowDisabled: false },
+                ).map((option) => (
+                  <option
+                    key={option.value}
+                    value={option.value}
+                    disabled={option.disabled}
+                  >
                     {option.label}
                   </option>
                 ))}
               </select>
             </div>
+            <SupplierTransferFeeField
+              settings={paymentMethodSettings}
+              method={advanceMethod}
+              fractional
+              value={advanceFee}
+              onChange={setAdvanceFee}
+              amount={advanceAmount}
+              inputStyle={inputStyle}
+              disabled={savingAdvance}
+            />
 
             <div style={fieldStyle}>
               <label style={labelStyle}>ملاحظات</label>
@@ -3196,7 +3288,9 @@ export default function SuppliersPage() {
               }}
             >
               <strong>ملخص العملية</strong>
-              <span>الخارج من الخزنة: {money(Number(advanceAmount || 0))}</span>
+              <span>
+                أصل الدفعة المقدمة: {money(Number(advanceAmount || 0))}
+              </span>
               <span>
                 الرصيد الحالي للمورد: {money(advanceSupplier.balance)}
               </span>
@@ -3346,16 +3440,37 @@ export default function SuppliersPage() {
                 <label style={labelStyle}>الحساب المالي</label>
                 <select
                   value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  onChange={(e) => {
+                    setPaymentMethod(e.target.value);
+                    setSupplierTransferFee('');
+                  }}
                   style={inputStyle}
                 >
-                  {CASH_ACCOUNT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
+                  {configuredPaymentOptions(
+                    CASH_ACCOUNT_OPTIONS,
+                    paymentMethodSettings,
+                    { retain: [paymentMethod], allowDisabled: false },
+                  ).map((option) => (
+                    <option
+                      key={option.value}
+                      value={option.value}
+                      disabled={option.disabled}
+                    >
                       {option.label}
                     </option>
                   ))}
                 </select>
               </div>
+
+              <SupplierTransferFeeField
+                settings={paymentMethodSettings}
+                method={paymentMethod}
+                value={supplierTransferFee}
+                onChange={setSupplierTransferFee}
+                amount={paymentAmount}
+                inputStyle={inputStyle}
+                disabled={savingPayment}
+              />
 
               <div style={fieldStyle}>
                 <label style={labelStyle}>ملاحظات</label>

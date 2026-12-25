@@ -194,6 +194,9 @@ export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
   auth_password_changed: 'تغيير كلمة مرور الحساب',
   auth_auto_locked: 'قفل الجلسة تلقائيًا',
   session_settings_updated: 'تعديل إعدادات الجلسة',
+  financial_account_created: 'إنشاء حساب مالي',
+  financial_account_updated: 'تعديل تعريف حساب مالي',
+  payment_method_settings_updated: 'تعديل إعدادات وسائل الدفع',
 
   // Backups
   selective_backup_created: 'إنشاء نسخة احتياطية انتقائية',

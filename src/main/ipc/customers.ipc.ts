@@ -1,3 +1,5 @@
+import { financialAccountInputValues } from '../database/repositories/financial-accounts.repo';
+import { assertEnabledPaymentMethod } from '../database/repositories/payment-method-settings.repo';
 import { ipcMain } from 'electron';
 import { getCustomerPaymentAuditSnapshot } from '../database/repositories/financial-audit';
 import {
@@ -281,10 +283,11 @@ export function registerCustomersIpc(): void {
 
     const paymentMethod = requireEnumValue(
       payload.payment_method ?? 'cash',
-      CUSTOMER_PAYMENT_METHODS,
+      financialAccountInputValues(CUSTOMER_PAYMENT_METHODS),
       'طريقة دفع العميل',
     );
 
+    assertEnabledPaymentMethod(paymentMethod);
     if (actor.role !== 'admin' && paymentMethod === 'store_safe') {
       throw new Error('الخزنة الآمنة متاحة لمدير النظام فقط');
     }
@@ -447,7 +450,7 @@ export function registerCustomersIpc(): void {
 
       const paymentMethod = requireEnumValue(
         payload.payment_method,
-        CUSTOMER_PAYMENT_METHODS,
+        financialAccountInputValues(CUSTOMER_PAYMENT_METHODS),
         'طريقة دفع العميل',
       );
 

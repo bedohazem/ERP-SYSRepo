@@ -1,3 +1,5 @@
+import { restrictedCashAccountCodes } from '../database/repositories/payment-method-settings.repo';
+import { listCustomFinancialAccountCodes } from '../database/repositories/financial-accounts.repo';
 import { ipcMain } from 'electron';
 
 import {
@@ -119,7 +121,15 @@ const CASH_FILTER_DIRECTIONS = ['all', 'in', 'out'] as const;
 
 const CASH_DATE_BASIS_VALUES = ['created', 'business'] as const;
 
-const CASH_FILTER_ACCOUNTS = ['all', ...CASH_ACCOUNT_INPUT_VALUES] as const;
+function cashLedgerAccounts(): readonly string[] {
+  return [...CASH_ACCOUNT_INPUT_VALUES, ...listCustomFinancialAccountCodes()];
+}
+function cashFilterAccounts(): readonly string[] {
+  return ['all', ...cashLedgerAccounts()];
+}
+function privateCashAccounts(): string[] {
+  return restrictedCashAccountCodes();
+}
 
 const CASH_SHIFT_STATUSES = ['all', 'open', 'closed'] as const;
 
@@ -134,8 +144,8 @@ function optionalEnumArray<T extends string>(
     return undefined;
   }
 
-  return requireArrayInput(value, label, 50).map((item) =>
-    requireEnumValue(item, allowed, label),
+  return requireArrayInput(value, label, Math.max(50, allowed.length)).map(
+    (item) => requireEnumValue(item, allowed, label),
   );
 }
 
@@ -177,19 +187,19 @@ function normalizeCashFilterInput(input: unknown) {
 
     payment_method: optionalEnumValue(
       payload.payment_method,
-      CASH_FILTER_ACCOUNTS,
+      cashFilterAccounts(),
       'حساب حركة الخزنة',
     ),
 
     payment_methods: optionalEnumArray(
       payload.payment_methods,
-      CASH_FILTER_ACCOUNTS,
+      cashFilterAccounts(),
       'حسابات حركات الخزنة',
     ),
 
     exclude_payment_methods: optionalEnumArray(
       payload.exclude_payment_methods,
-      CASH_ACCOUNT_INPUT_VALUES,
+      cashLedgerAccounts(),
       'الحسابات المستبعدة',
     ),
 
@@ -253,7 +263,9 @@ export function registerCashIpc(): void {
       ...filter,
 
       exclude_payment_methods:
-        user.role === 'admin' ? filter.exclude_payment_methods : ['store_safe'],
+        user.role === 'admin'
+          ? filter.exclude_payment_methods
+          : privateCashAccounts(),
 
       created_by: canManageCash ? filter.created_by : user.id,
     });
@@ -266,13 +278,13 @@ export function registerCashIpc(): void {
 
     const fromAccount = requireEnumValue(
       payload.from_account,
-      CASH_ACCOUNT_INPUT_VALUES,
+      cashLedgerAccounts(),
       'حساب التحويل المصدر',
     );
 
     const toAccount = requireEnumValue(
       payload.to_account,
-      CASH_ACCOUNT_INPUT_VALUES,
+      cashLedgerAccounts(),
       'حساب التحويل المستلم',
     );
 
@@ -313,7 +325,7 @@ export function registerCashIpc(): void {
       exclude_payment_methods:
         actor.role === 'admin'
           ? filter.exclude_payment_methods
-          : ['store_safe'],
+          : privateCashAccounts(),
     });
   });
   ipcMain.handle('cash:create-movement', (event, input) => {
@@ -338,7 +350,7 @@ export function registerCashIpc(): void {
 
     const paymentMethod = requireEnumValue(
       rawPaymentMethod,
-      CASH_ACCOUNT_INPUT_VALUES,
+      cashLedgerAccounts(),
       'حساب حركة الخزنة',
     );
 
@@ -400,19 +412,19 @@ export function registerCashIpc(): void {
 
       const paymentMethod = optionalEnumValue(
         payload.payment_method,
-        CASH_ACCOUNT_INPUT_VALUES,
+        cashLedgerAccounts(),
         'حساب حركة الخزنة',
       );
 
       const fromAccount = optionalEnumValue(
         payload.from_account,
-        CASH_ACCOUNT_INPUT_VALUES,
+        cashLedgerAccounts(),
         'حساب التحويل المصدر',
       );
 
       const toAccount = optionalEnumValue(
         payload.to_account,
-        CASH_ACCOUNT_INPUT_VALUES,
+        cashLedgerAccounts(),
         'حساب التحويل المستلم',
       );
 

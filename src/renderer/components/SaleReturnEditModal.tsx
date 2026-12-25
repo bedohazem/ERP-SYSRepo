@@ -1,10 +1,7 @@
+import { useFinancialAccountOptions } from '../utils/use-payment-method-settings';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import {
-  ADMIN_CASH_ACCOUNT_OPTIONS,
-  CASH_ACCOUNT_OPTIONS,
-  getPaymentMethodLabel,
-} from '../utils/payment-method';
+import { getPaymentMethodLabel } from '../utils/payment-method';
 import { formatMoney } from '../../shared/money';
 import SaleCorrectionSettlementSummary from './SaleCorrectionSettlementSummary';
 import SelectedProductSummary from './SelectedProductSummary';
@@ -108,6 +105,9 @@ export default function SaleReturnEditModal({
   onClose,
   onSaved,
 }: Props) {
+  const { ADMIN_CASH_ACCOUNT_OPTIONS, CASH_ACCOUNT_OPTIONS } =
+    useFinancialAccountOptions();
+
   const [lines, setLines] = useState<Line[]>([]);
   const [returnSearch, setReturnSearch] = useState('');
   const [focusedReturnLine, setFocusedReturnLine] = useState<number | null>(

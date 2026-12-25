@@ -1,8 +1,13 @@
+import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
+import SupplierTransferFeeField from '../../components/SupplierTransferFeeField';
+import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
+import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { useAuthStore } from '../../store/auth.store';
 import { hasUserPermission } from '../../utils/permissions';
-import { CASH_ACCOUNT_OPTIONS } from '../../utils/payment-method';
+
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import PurchaseOrdersPanel from './PurchaseOrdersPanel';
 import {
@@ -88,6 +93,9 @@ function generateBarcodeValue() {
 }
 
 export default function PurchasesPage() {
+  const { CASH_ACCOUNT_OPTIONS } = useFinancialAccountOptions();
+
+  const paymentMethodSettings = usePaymentMethodSettings();
   const currentUser = useAuthStore((s) => s.user);
   const currentUserId = currentUser?.id;
   const purchaseDraftStorageKey = getUserScopedDraftKey(
@@ -210,6 +218,7 @@ export default function PurchasesPage() {
   const [paidAmount, setPaidAmount] = useState('');
   const [settleFullInvoice, setSettleFullInvoice] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('store_cash');
+  const [purchaseFee, setPurchaseFee] = useState('');
   const [notes, setNotes] = useState('');
 
   const [discountType, setDiscountType] = useState<'amount' | 'percent'>(
@@ -445,6 +454,7 @@ export default function PurchasesPage() {
         lines?: PurchaseLine[];
         paidAmount?: string;
         paymentMethod?: string;
+        purchaseFee?: string;
         notes?: string;
         discountType?: 'amount' | 'percent';
         discountDraft?: string;
@@ -473,6 +483,9 @@ export default function PurchasesPage() {
       if (typeof draft.paymentMethod === 'string') {
         setPaymentMethod(draft.paymentMethod);
       }
+
+      if (typeof draft.purchaseFee === 'string')
+        setPurchaseFee(draft.purchaseFee);
 
       if (typeof draft.notes === 'string') {
         setNotes(draft.notes);
@@ -510,6 +523,7 @@ export default function PurchasesPage() {
       lines.length > 0 ||
       paidAmount.trim() ||
       paymentMethod !== 'store_cash' ||
+      purchaseFee.trim() ||
       notes.trim() ||
       discountType !== 'amount' ||
       discountDraft.trim(),
@@ -532,6 +546,7 @@ export default function PurchasesPage() {
         lines,
         paidAmount,
         paymentMethod,
+        purchaseFee,
         notes,
         discountType,
         discountDraft,
@@ -545,6 +560,7 @@ export default function PurchasesPage() {
     lines,
     paidAmount,
     paymentMethod,
+    purchaseFee,
     notes,
     discountType,
     discountDraft,
@@ -1236,6 +1252,12 @@ export default function PurchasesPage() {
           })
         : await window.api.createPurchaseInvoice({
             ...purchaseInput,
+            transfer_fee: transferFeeFromDraft(
+              paymentMethodSettings,
+              paymentMethod,
+              cashPaidAmount,
+              purchaseFee,
+            ),
 
             settle_full_balance: settleFullInvoice,
           });
@@ -1270,6 +1292,7 @@ export default function PurchasesPage() {
       setProductSearch('');
       setProductResults([]);
       setPaymentMethod('store_cash');
+      setPurchaseFee('');
       setSettleFullInvoice(false);
       setDiscountType('amount');
       setDiscountDraft('');
@@ -2125,16 +2148,37 @@ export default function PurchasesPage() {
               <label style={labelStyle}>الحساب المالي</label>
               <select
                 value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
+                onChange={(e) => {
+                  setPaymentMethod(e.target.value);
+                  setPurchaseFee('');
+                }}
                 style={inputStyle}
               >
-                {CASH_ACCOUNT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
+                {configuredPaymentOptions(
+                  CASH_ACCOUNT_OPTIONS,
+                  paymentMethodSettings,
+                  { retain: [paymentMethod], allowDisabled: isEditing },
+                ).map((option) => (
+                  <option
+                    key={option.value}
+                    value={option.value}
+                    disabled={option.disabled}
+                  >
                     {option.label}
                   </option>
                 ))}
               </select>
             </div>
+            {!isEditing && (
+              <SupplierTransferFeeField
+                settings={paymentMethodSettings}
+                method={paymentMethod}
+                value={purchaseFee}
+                onChange={setPurchaseFee}
+                amount={String(cashPaidAmount)}
+                inputStyle={inputStyle}
+              />
+            )}
           </div>
 
           <div style={fieldStyle}>

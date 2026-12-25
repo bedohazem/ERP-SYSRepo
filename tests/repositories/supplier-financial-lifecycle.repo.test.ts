@@ -1,3 +1,12 @@
+import { getLinkedTransferFee } from '../../src/main/database/repositories/supplier-transfer-fees.repo';
+import { savePaymentMethodSettings } from '../../src/main/database/repositories/payment-method-settings.repo';
+import {
+  defaultPaymentMethodSettings,
+  PAYMENT_METHOD_SETTINGS_KEY,
+} from '../../src/shared/payment-method-settings';
+import { getSupplierTransferFee } from '../../src/main/database/repositories/supplier-transfer-fees.repo';
+import { updateSupplierPaymentBatch } from '../../src/main/database/repositories/purchases.repo';
+import { getReportsSummary } from '../../src/main/database/repositories/reports.repo';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { closeDb, getDb, resetDatabaseData } from '../../src/main/database/db';
 import {
@@ -74,6 +83,260 @@ describe('supplier financial lifecycle and unified trace', () => {
     getDb();
     resetDatabaseData();
   }, 30_000);
+
+  it('records transfer fees once as expenses, leaves supplier debt and purchase cost independent, and retains actual fees through correction and cancellation', () => {
+    const { supplierId, variantId, db } = arrange();
+    const purchase = invoice(supplierId, variantId, 1000);
+    const before = getReportsSummary().summary;
+    const payment = recordSupplierPayment({
+      supplier_id: supplierId,
+      purchase_id: purchase.purchaseId,
+      amount: 500,
+      transfer_fee: 5.25,
+      payment_method: 'owner_cash',
+      actor_id: 1,
+    });
+    expect(payment.paid_amount).toBe(500);
+    expect(payment.total_cash_out).toBe(505.25);
+    expect(payment.remaining_supplier_balance).toBe(500);
+    const fee = getSupplierTransferFee(payment.payment_batch_id)!;
+    expect(fee.amount).toBe(5.25);
+    expect(
+      db
+        .prepare(
+          'SELECT SUM(amount) AS total FROM cash_movements WHERE direction = ? AND payment_method = ?',
+        )
+        .get('out', 'owner_cash'),
+    ).toMatchObject({ total: 505.25 });
+    const report = getReportsSummary().summary;
+    expect(report.total_expenses - before.total_expenses).toBeCloseTo(5.25, 2);
+    expect(report.final_net_profit - before.final_net_profit).toBeCloseTo(
+      -5.25,
+      2,
+    );
+    const updated = updateSupplierPaymentBatch({
+      batch_id: payment.payment_batch_id,
+      amount: 600,
+      payment_method: 'owner_cash',
+      actor_id: 1,
+    });
+    expect(updated.remaining_supplier_balance).toBe(400);
+    expect(getSupplierTransferFee(updated.batch_id)?.id).toBe(fee.id);
+    expect(
+      db.prepare('SELECT COUNT(*) AS total FROM expenses').get(),
+    ).toMatchObject({ total: 1 });
+    const cancelled = cancelSupplierPaymentBatch({
+      batch_id: updated.batch_id,
+      actor_id: 1,
+    });
+    expect(cancelled.remaining_supplier_balance).toBe(1000);
+    expect(getSupplierTransferFee(updated.batch_id)?.cancelled_at).toBeNull();
+    expect(
+      db
+        .prepare(
+          "SELECT SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END) AS balance FROM cash_movements WHERE payment_method = 'owner_cash'",
+        )
+        .get(),
+    ).toMatchObject({ balance: 99994.75 });
+    expect(getReportsSummary().summary.total_expenses).toBeCloseTo(
+      before.total_expenses + 5.25,
+      2,
+    );
+  });
+
+  it('rolls back principal and fee together when funds or fee audit are insufficient', () => {
+    const { supplierId, variantId, db } = arrange();
+    invoice(supplierId, variantId, 1000);
+    const snapshot = () =>
+      Object.fromEntries(
+        [
+          'purchase_invoices',
+          'supplier_payment_batches',
+          'supplier_payments',
+          'suppliers',
+          'expenses',
+          'cash_movements',
+          'activity_logs',
+        ].map((table) => [
+          table,
+          db.prepare('SELECT * FROM ' + table + ' ORDER BY id').all(),
+        ]),
+      );
+    const before = snapshot();
+    expect(() =>
+      recordSupplierPayment({
+        supplier_id: supplierId,
+        amount: 500,
+        transfer_fee: 100000,
+        payment_method: 'owner_cash',
+        actor_id: 1,
+      }),
+    ).toThrow();
+    expect(snapshot()).toEqual(before);
+    db.exec(
+      "CREATE TRIGGER fail_v20_fee_audit BEFORE INSERT ON activity_logs WHEN NEW.action = 'expense_created' BEGIN SELECT RAISE(ABORT, 'Fee audit failed'); END;",
+    );
+    try {
+      expect(() =>
+        recordSupplierPayment({
+          supplier_id: supplierId,
+          amount: 500,
+          transfer_fee: 5.25,
+          payment_method: 'owner_cash',
+          actor_id: 1,
+        }),
+      ).toThrow();
+      expect(snapshot()).toEqual(before);
+    } finally {
+      db.exec('DROP TRIGGER IF EXISTS fail_v20_fee_audit');
+    }
+  });
+
+  it('charges configured fees on actual initial purchase payments, later payments and advances, never on credit alone', () => {
+    const { supplierId, variantId, db } = arrange();
+    const defaults = defaultPaymentMethodSettings();
+    savePaymentMethodSettings({
+      ...defaults,
+      owner_cash: {
+        ...defaults.owner_cash,
+        transfer_fee: { percent: 1, fixed: 0, min: 0, max: null },
+      },
+    });
+    try {
+      const initial = createPurchaseInvoice({
+        supplier_id: supplierId,
+        actor_id: 1,
+        paid_amount: 400,
+        payment_method: 'owner_cash',
+        items: [{ variant_id: variantId, quantity: 1, unit_cost: 1000 }],
+      });
+      expect(initial.transfer_fee).toBe(4);
+      expect(initial.remaining_amount).toBe(600);
+      expect(initial.total_cash_out).toBe(404);
+      expect(getLinkedTransferFee('purchase', initial.purchaseId)?.amount).toBe(
+        4,
+      );
+      const payment = recordSupplierPayment({
+        supplier_id: supplierId,
+        amount: 100,
+        payment_method: 'owner_cash',
+        actor_id: 1,
+      });
+      expect(payment.transfer_fee).toBe(1);
+      const advance = createSupplierAdvancePayment({
+        supplier_id: supplierId,
+        amount: 100.25,
+        payment_method: 'owner_cash',
+        actor_id: 1,
+      });
+      expect(advance.transfer_fee).toBe(1);
+      expect(getLinkedTransferFee('advance', advance.id)?.amount).toBe(1);
+      const unpaid = invoice(supplierId, variantId, 100);
+      expect(unpaid.transfer_fee).toBe(0);
+      expect(
+        getLinkedTransferFee('purchase', unpaid.purchaseId),
+      ).toBeUndefined();
+      expect(getReportsSummary().summary.total_expenses).toBe(6);
+      expect(getReportsSummary().summary.final_net_profit).toBeCloseTo(-6, 2);
+      expect(
+        db.prepare('SELECT COUNT(*) AS n FROM expenses').get(),
+      ).toMatchObject({ n: 3 });
+      const before = db
+        .prepare('SELECT * FROM cash_movements ORDER BY id')
+        .all();
+      expect(() =>
+        createPurchaseInvoice({
+          supplier_id: supplierId,
+          actor_id: 1,
+          paid_amount: 10,
+          transfer_fee: 200000,
+          payment_method: 'owner_cash',
+          items: [{ variant_id: variantId, quantity: 1, unit_cost: 10 }],
+        }),
+      ).toThrow();
+      expect(
+        db.prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+      ).toEqual(before);
+      expect(getReportsSummary().summary.total_expenses).toBe(6);
+    } finally {
+      db.prepare('DELETE FROM app_settings WHERE key = ?').run(
+        PAYMENT_METHOD_SETTINGS_KEY,
+      );
+    }
+  });
+
+  it('preserves real fees through initial-purchase cancellation and advance corrections without charging twice', () => {
+    const { supplierId, variantId, db } = arrange();
+    const defaults = defaultPaymentMethodSettings();
+    savePaymentMethodSettings({
+      ...defaults,
+      owner_cash: {
+        ...defaults.owner_cash,
+        transfer_fee: { percent: 1, fixed: 0, min: 0, max: null },
+      },
+    });
+    try {
+      const purchase = createPurchaseInvoice({
+        supplier_id: supplierId,
+        actor_id: 1,
+        paid_amount: 100,
+        payment_method: 'owner_cash',
+        items: [{ variant_id: variantId, quantity: 1, unit_cost: 100 }],
+      });
+      const originalFee = getLinkedTransferFee(
+        'purchase',
+        purchase.purchaseId,
+      )!;
+      cancelPurchaseInvoice({
+        purchase_id: purchase.purchaseId,
+        actor_id: 1,
+        reason: 'Refund principal only',
+      });
+      expect(getLinkedTransferFee('purchase', purchase.purchaseId)).toEqual(
+        originalFee,
+      );
+      const advance = createSupplierAdvancePayment({
+        supplier_id: supplierId,
+        amount: 500,
+        payment_method: 'owner_cash',
+        actor_id: 1,
+      });
+      const advanceFee = getLinkedTransferFee('advance', advance.id)!;
+      const changed = updateSupplierAdvancePayment({
+        advance_id: advance.id,
+        amount: 400,
+        payment_method: 'owner_cash',
+        reason: 'Correct principal',
+        actor_id: 1,
+      });
+      expect(getLinkedTransferFee('advance', changed.advance_id)?.id).toBe(
+        advanceFee.id,
+      );
+      cancelSupplierAdvancePayment({
+        advance_id: changed.advance_id,
+        reason: 'Cancel principal only',
+        actor_id: 1,
+      });
+      expect(getReportsSummary().summary.total_expenses).toBe(6);
+      expect(
+        db.prepare('SELECT COUNT(*) AS n FROM expenses').get(),
+      ).toMatchObject({ n: 2 });
+      const noFee = createPurchaseInvoice({
+        supplier_id: supplierId,
+        actor_id: 1,
+        paid_amount: 100,
+        transfer_fee: 0,
+        payment_method: 'owner_cash',
+        items: [{ variant_id: variantId, quantity: 1, unit_cost: 100 }],
+      });
+      expect(noFee.transfer_fee).toBe(0);
+      expect(getReportsSummary().summary.total_expenses).toBe(6);
+    } finally {
+      db.prepare('DELETE FROM app_settings WHERE key = ?').run(
+        PAYMENT_METHOD_SETTINGS_KEY,
+      );
+    }
+  });
 
   it('corrects a partially consumed advance, protects allocations and reverses cash exactly', () => {
     const { supplierId, variantId, db } = arrange();

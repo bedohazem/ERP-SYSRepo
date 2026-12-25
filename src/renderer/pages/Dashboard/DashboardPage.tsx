@@ -1,3 +1,4 @@
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
 import { useEffect, useRef, useState } from 'react';
 import {
   getStoreDateKey,
@@ -293,6 +294,8 @@ const emptyAdminCashFlowAlerts: AdminCashFlowAlerts = {
 };
 
 export default function DashboardPage() {
+  usePaymentMethodSettings();
+
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const catalogVersion = useCatalogVersion();

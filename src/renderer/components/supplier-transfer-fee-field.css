@@ -1,0 +1,114 @@
+/* ERP_PAYMENT_SETTINGS_UI_V22A */
+.erp-transfer-fee {
+  display: grid;
+  grid-column: 1/-1;
+  min-width: 0;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-2, var(--bg-soft));
+  color: var(--text);
+}
+.erp-tf-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+.erp-tf-mode {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-soft);
+}
+.erp-tf-mode button {
+  min-height: 30px;
+  min-width: 62px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 10px;
+}
+.erp-tf-mode button[aria-pressed='true'] {
+  background: var(--primary);
+  color: #fff;
+}
+.erp-tf-mode button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.erp-tf-mode button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.erp-tf-calculated {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+  font-size: 0.82rem;
+}
+.erp-tf-calculated span,
+.erp-tf-summary span,
+.erp-tf-manual small {
+  color: var(--muted);
+}
+.erp-tf-manual {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.82rem;
+}
+.erp-tf-manual input {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+.erp-tf-manual small {
+  line-height: 1.6;
+}
+.erp-tf-summary {
+  display: grid;
+  gap: 6px;
+  font-size: 0.83rem;
+}
+.erp-tf-summary > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.erp-tf-summary strong,
+.erp-tf-calculated strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.erp-tf-total {
+  border-top: 1px solid var(--border);
+  padding-top: 9px;
+  font-size: 0.91rem;
+}
+.erp-tf-total span,
+.erp-tf-total strong {
+  color: var(--text);
+  font-weight: 800;
+}
+.erp-tf-error {
+  color: var(--danger);
+}

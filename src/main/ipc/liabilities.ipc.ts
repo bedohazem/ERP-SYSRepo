@@ -1,3 +1,5 @@
+import { financialAccountInputValues } from '../database/repositories/financial-accounts.repo';
+import { assertEnabledPaymentMethod } from '../database/repositories/payment-method-settings.repo';
 import { ipcMain } from 'electron';
 import {
   cancelLiability,
@@ -105,10 +107,11 @@ export function registerLiabilitiesIpc(): void {
 
       const paymentMethod = requireEnumValue(
         payload.payment_method ?? 'cash',
-        LIABILITY_PAYMENT_METHODS,
+        financialAccountInputValues(LIABILITY_PAYMENT_METHODS),
         'طريقة دفع الالتزام',
       );
 
+      assertEnabledPaymentMethod(paymentMethod);
       if (actor.role !== 'admin' && paymentMethod === 'store_safe') {
         throw new Error('الخزنة الآمنة متاحة لمدير النظام فقط');
       }
@@ -221,10 +224,11 @@ export function registerLiabilitiesIpc(): void {
 
       const paymentMethod = requireEnumValue(
         payload.payment_method ?? 'cash',
-        LIABILITY_PAYMENT_METHODS,
+        financialAccountInputValues(LIABILITY_PAYMENT_METHODS),
         'طريقة دفع الالتزام',
       );
 
+      assertEnabledPaymentMethod(paymentMethod);
       if (actor.role !== 'admin' && paymentMethod === 'store_safe') {
         throw new Error('الخزنة الآمنة متاحة لمدير النظام فقط');
       }
@@ -363,7 +367,7 @@ export function registerLiabilitiesIpc(): void {
 
       const paymentMethod = requireEnumValue(
         payload.payment_method,
-        LIABILITY_PAYMENT_METHODS,
+        financialAccountInputValues(LIABILITY_PAYMENT_METHODS),
         'طريقة دفع الالتزام',
       );
 

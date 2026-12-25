@@ -1,3 +1,5 @@
+import { financialAccountInputValues } from '../database/repositories/financial-accounts.repo';
+import { assertEnabledPaymentMethod } from '../database/repositories/payment-method-settings.repo';
 import { getDb } from '../database/db';
 
 import {
@@ -212,7 +214,7 @@ function normalizeSaleWriteInput(input: unknown) {
       ? 'cash'
       : payload.payment_method,
 
-    SALE_PAYMENT_METHOD_VALUES,
+    financialAccountInputValues(SALE_PAYMENT_METHOD_VALUES),
 
     'طريقة دفع فاتورة البيع',
   );
@@ -230,7 +232,7 @@ function normalizeSaleWriteInput(input: unknown) {
             return {
               payment_method: requireEnumValue(
                 payment.payment_method,
-                SALE_PAYMENT_ENTRY_METHOD_VALUES,
+                financialAccountInputValues(SALE_PAYMENT_ENTRY_METHOD_VALUES),
                 'طريقة الدفع',
               ),
 
@@ -452,7 +454,7 @@ function normalizeSaleReturnInput(input: unknown) {
 
     refund_payment_method: optionalEnumValue(
       payload.refund_payment_method,
-      SALE_PAYMENT_ENTRY_METHOD_VALUES,
+      financialAccountInputValues(SALE_PAYMENT_ENTRY_METHOD_VALUES),
       'طريقة رد قيمة المرتجع',
     ),
 
@@ -512,7 +514,7 @@ function normalizeSaleExchangeInput(input: unknown) {
 
     payment_method: optionalEnumValue(
       payload.payment_method,
-      SALE_PAYMENT_ENTRY_METHOD_VALUES,
+      financialAccountInputValues(SALE_PAYMENT_ENTRY_METHOD_VALUES),
       'طريقة دفع فرق الاستبدال',
     ),
 
@@ -639,7 +641,7 @@ function normalizeSaleCancellationInput(input: unknown) {
 
     refund_payment_method: optionalEnumValue(
       payload.refund_payment_method,
-      CASH_ACCOUNT_KEYS,
+      financialAccountInputValues(CASH_ACCOUNT_KEYS),
       '\u062d\u0633\u0627\u0628 \u0631\u062f \u0627\u0644\u0645\u0628\u0644\u063a',
     ),
 
@@ -912,6 +914,10 @@ export function registerSalesIpc(): void {
     const actor = requirePermission(event, 'sales.use');
 
     input = normalizeSaleWriteInput(input);
+    if (input.payment_method !== 'split')
+      assertEnabledPaymentMethod(input.payment_method);
+    for (const payment of input.payments ?? [])
+      assertEnabledPaymentMethod(payment.payment_method);
 
     const runCreate = (approvedBy: number | null) =>
       createSale({
@@ -1450,7 +1456,7 @@ export function registerSalesIpc(): void {
         ? null
         : requireEnumValue(
             rawPaymentMethod,
-            SALE_PAYMENT_ENTRY_METHOD_VALUES,
+            financialAccountInputValues(SALE_PAYMENT_ENTRY_METHOD_VALUES),
             'طريقة دفع الاستبدال',
           );
 
@@ -1725,7 +1731,7 @@ export function registerSalesIpc(): void {
         ? null
         : requireEnumValue(
             rawPaymentMethod,
-            SALE_PAYMENT_METHOD_VALUES,
+            financialAccountInputValues(SALE_PAYMENT_METHOD_VALUES),
             'طريقة دفع فاتورة البيع',
           );
 
@@ -1787,7 +1793,7 @@ export function registerSalesIpc(): void {
         ? null
         : requireEnumValue(
             rawPaymentMethod,
-            SALE_PAYMENT_ENTRY_METHOD_VALUES,
+            financialAccountInputValues(SALE_PAYMENT_ENTRY_METHOD_VALUES),
             'حساب رد المرتجع',
           );
 

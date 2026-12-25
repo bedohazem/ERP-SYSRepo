@@ -1,3 +1,11 @@
+import { isCustomFinancialAccountCode } from '../../shared/financial-account-registry';
+import { restoreCustomAccountBalanceDefinition } from './repositories/financial-accounts.repo';
+import { FINANCIAL_ACCOUNT_REGISTRY_BACKUP_KEY } from '../../shared/financial-account-registry';
+import { restorePendingFinancialAccounts } from './repositories/financial-accounts.repo';
+import {
+  normalizePaymentMethodSettings,
+  PAYMENT_METHOD_SETTINGS_KEY,
+} from '../../shared/payment-method-settings';
 import { randomBytes } from 'node:crypto';
 
 import { getDb, repairLegacySupplierCreditAllocations } from './db';
@@ -1819,8 +1827,10 @@ function restoreAccountOpeningBalances(
   for (const account of section.accounts) {
     const key = String(account.account || '');
 
-    if (!isCashAccountKey(key)) {
-      throw new Error(`حساب مالي غير مدعوم داخل النسخة: ${key}`);
+    if (isCustomFinancialAccountCode(key)) {
+      restoreCustomAccountBalanceDefinition(account.definition, key);
+    } else if (!isCashAccountKey(key)) {
+      throw new Error('حساب مالي غير مدعوم داخل النسخة: ' + key);
     }
 
     const balance = moneyValue(account.balance, `رصيد الحساب ${key}`);
@@ -2164,7 +2174,21 @@ function restoreStoreSettings(backup: SelectiveBackupPackageV1) {
       continue;
     }
 
-    upsert.run(key, String(rawValue ?? ''));
+    if (key === FINANCIAL_ACCOUNT_REGISTRY_BACKUP_KEY) {
+      restorePendingFinancialAccounts(rawValue);
+      restored += 1;
+      continue;
+    }
+    if (key === PAYMENT_METHOD_SETTINGS_KEY) {
+      upsert.run(
+        key,
+        JSON.stringify(
+          normalizePaymentMethodSettings(JSON.parse(String(rawValue))),
+        ),
+      );
+    } else {
+      upsert.run(key, String(rawValue ?? ''));
+    }
 
     restored += 1;
   }

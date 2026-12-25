@@ -1,3 +1,7 @@
+import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
+import { isConfiguredPaymentMethodEnabled } from '../../../shared/payment-method-settings';
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
+import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
 import {
   useEffect,
   useMemo,
@@ -8,11 +12,7 @@ import {
 } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.store';
-import {
-  CUSTOMER_PAYMENT_METHOD_OPTIONS,
-  getPaymentMethodLabel,
-  ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS,
-} from '../../utils/payment-method';
+import { getPaymentMethodLabel } from '../../utils/payment-method';
 import {
   formatReceiptDate,
   printSaleReceiptHtml,
@@ -617,6 +617,12 @@ function getEditablePaymentMethod(value?: string | null) {
 }
 
 export default function SalesPage() {
+  const {
+    CUSTOMER_PAYMENT_METHOD_OPTIONS,
+    ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS,
+  } = useFinancialAccountOptions();
+
+  const paymentMethodSettings = usePaymentMethodSettings();
   const user = useAuthStore((s) => s.user);
   const salesDraftStorageKey = getUserScopedDraftKey(
     SALES_DRAFT_STORAGE_BASE,
@@ -1325,10 +1331,21 @@ export default function SalesPage() {
     Math.max(0, totalAfterNormalDiscount - loyaltyDiscountValue),
   );
 
-  const paymentOptions =
+  const paymentOptions = configuredPaymentOptions(
     user?.role === 'admin'
       ? ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS
-      : CUSTOMER_PAYMENT_METHOD_OPTIONS;
+      : CUSTOMER_PAYMENT_METHOD_OPTIONS,
+    paymentMethodSettings,
+    {
+      allowDisabled: Boolean(editingSaleId),
+      retain: [
+        activeInvoice.paymentMethod,
+        ...Object.keys(splitPaymentDrafts).filter(
+          (key) => Number(splitPaymentDrafts[key]) > 0,
+        ),
+      ],
+    },
+  );
 
   const splitPayments = paymentOptions
     .map((option) => ({
@@ -2558,6 +2575,27 @@ export default function SalesPage() {
 
   async function saveSale(creditOverrideRequested = false) {
     if (saving) return;
+    if (
+      !editingSaleId &&
+      (splitPaymentEnabled
+        ? splitPayments.some(
+            (payment) =>
+              !isConfiguredPaymentMethodEnabled(
+                payment.payment_method,
+                paymentMethodSettings,
+              ),
+          )
+        : !isConfiguredPaymentMethodEnabled(
+            activeInvoice.paymentMethod || 'cash',
+            paymentMethodSettings,
+          ))
+    ) {
+      showMessage(
+        'error',
+        'وسيلة الدفع معطلة؛ اختر وسيلة أخرى أو امسح مبلغها من الدفع المتعدد',
+      );
+      return;
+    }
 
     if (!user?.id) {
       showMessage('error', 'المستخدم غير مسجل');
@@ -6730,6 +6768,7 @@ export default function SalesPage() {
                             <button
                               key={option.value}
                               className="sales-payment-method"
+                              disabled={option.disabled}
                               aria-pressed={active}
                               type="button"
                               onClick={() =>

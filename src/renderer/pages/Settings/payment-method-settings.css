@@ -1,0 +1,310 @@
+/* ERP_PAYMENT_SETTINGS_UI_V22A */
+.erp-payment-settings {
+  padding: clamp(12px, 2vw, 24px);
+  display: grid;
+  gap: 16px;
+  color: var(--text);
+  min-width: 0;
+}
+.erp-payment-settings h3,
+.erp-payment-settings p {
+  margin: 0;
+}
+.erp-payment-settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.erp-payment-settings-heading h3 {
+  font-size: 1.15rem;
+}
+.erp-payment-settings-heading p {
+  color: var(--muted);
+  margin-top: 5px;
+  font-size: 0.85rem;
+}
+.erp-ps-counter {
+  font-size: 0.8rem;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.erp-payment-settings-note {
+  border-inline-start: 3px solid var(--primary);
+  color: var(--muted);
+  padding: 8px 12px;
+  line-height: 1.75;
+  font-size: 0.8rem;
+  background: var(--bg-soft);
+  border-radius: 8px;
+}
+.erp-ps-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.erp-ps-account {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-soft);
+}
+.erp-ps-account-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(90px, auto) 92px;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 14px;
+}
+.erp-ps-identity,
+.erp-ps-fee-summary {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.erp-ps-identity strong {
+  font-size: 0.92rem;
+}
+.erp-payment-settings small,
+.erp-ps-editor label > span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.erp-ps-fee-summary > span {
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+/* ERP_PAYMENT_SETTINGS_UI_V22A_FIX */
+.erp-payment-settings .erp-ps-switch {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 112px;
+  max-width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.erp-payment-settings .erp-ps-switch[aria-checked='true'] {
+  color: var(--success, #16a34a);
+}
+.erp-payment-settings .erp-ps-switch-status {
+  flex: 1 1 auto;
+  text-align: center;
+}
+.erp-payment-settings .erp-ps-switch-track {
+  direction: ltr;
+  position: relative;
+  display: block;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+.erp-payment-settings .erp-ps-switch-thumb {
+  position: absolute;
+  display: block;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transform: translateX(0);
+  transition: transform 0.15s ease;
+}
+.erp-payment-settings .erp-ps-switch[aria-checked='true'] .erp-ps-switch-track {
+  background: #15803d;
+  border-color: #15803d;
+}
+.erp-payment-settings .erp-ps-switch[aria-checked='true'] .erp-ps-switch-thumb {
+  transform: translateX(16px);
+}
+.erp-payment-settings .erp-ps-switch:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.erp-payment-settings .erp-ps-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+@media (prefers-reduced-motion: reduce) {
+  .erp-payment-settings .erp-ps-switch-track,
+  .erp-payment-settings .erp-ps-switch-thumb {
+    transition: none;
+  }
+}
+.erp-ps-button {
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-soft);
+  color: var(--text);
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.erp-ps-button:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.erp-ps-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.erp-ps-edit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.erp-ps-edit[aria-expanded='true'] {
+  border-color: var(--primary);
+}
+.erp-ps-editor {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+.erp-ps-editor label,
+.erp-ps-rule-heading {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.erp-ps-name {
+  width: min(100%, 480px);
+}
+.erp-ps-rule-heading strong {
+  font-size: 0.9rem;
+}
+.erp-ps-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.erp-ps-editor input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel-2, var(--bg-soft));
+  color: var(--text);
+  min-height: 40px;
+  padding: 8px 10px;
+  font: inherit;
+}
+.erp-ps-editor input[type='number'] {
+  direction: ltr;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.erp-payment-settings :is(button, input):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.erp-payment-settings-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.erp-ps-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.erp-ps-primary {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.erp-payment-settings-error {
+  color: var(--danger);
+}
+.erp-payment-settings-success {
+  color: var(--success);
+}
+@media (max-width: 900px) {
+  .erp-ps-account-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+  }
+  .erp-ps-identity {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .erp-ps-switch {
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: flex-end;
+  }
+  .erp-ps-fee-summary {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .erp-ps-edit {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .erp-ps-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 450px) {
+  .erp-ps-account-row {
+    padding: 10px;
+  }
+  .erp-ps-editor {
+    padding: 12px;
+  }
+  .erp-ps-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .erp-ps-action-buttons {
+    width: 100%;
+  }
+  .erp-ps-action-buttons button {
+    flex: 1;
+  }
+}
+
+.erp-ps-editor select {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  background: var(--bg-soft);
+  color: var(--text);
+  font: inherit;
+}

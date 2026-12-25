@@ -1,3 +1,14 @@
+import { getPaymentMethodCatalog } from '../database/repositories/payment-method-settings.repo';
+import {
+  createPendingFinancialAccount,
+  updatePendingFinancialAccount,
+  getFinancialAccount,
+  listFinancialAccounts,
+} from '../database/repositories/financial-accounts.repo';
+import {
+  getPaymentMethodSettings,
+  savePaymentMethodSettings,
+} from '../database/repositories/payment-method-settings.repo';
 import { getStoreDateKey, getStoreTimeKey } from '../../shared/business-time';
 import { BrowserWindow, app, dialog, ipcMain, nativeImage } from 'electron';
 import type {
@@ -486,7 +497,110 @@ function normalizeReceiptPrintSettings(input: unknown) {
   };
 }
 
+function notifyPaymentCatalogChanged() {
+  try {
+    for (const target of BrowserWindow.getAllWindows()) {
+      try {
+        if (!target.isDestroyed() && !target.webContents.isDestroyed())
+          target.webContents.send('settings:payment-methods-changed');
+      } catch (error) {
+        console.error('Payment catalogue notification failed:', error);
+      }
+    }
+  } catch (error) {
+    console.error('Payment catalogue notification failed:', error);
+  }
+}
 export function registerSettingsIpc(): void {
+  ipcMain.handle('settings:get-payment-catalog', (event) => {
+    requireAuthenticatedUser(event);
+    return getPaymentMethodCatalog();
+  });
+  ipcMain.handle('settings:list-financial-accounts', (event) => {
+    requireAuthenticatedAdmin(event);
+    return listFinancialAccounts();
+  });
+  ipcMain.handle(
+    'settings:create-financial-account',
+    (event, input: unknown) => {
+      const actorId = requireAuthenticatedAdmin(event);
+      const saved = runCriticalActionWithAudit(
+        () => createPendingFinancialAccount(input),
+        (saved) => ({
+          actor_id: actorId,
+          action: 'financial_account_created',
+          entity: 'financial_accounts',
+          entity_id: saved.id,
+          details: { after: saved },
+        }),
+      );
+      notifyPaymentCatalogChanged();
+      return saved;
+    },
+  );
+  ipcMain.handle(
+    'settings:update-financial-account',
+    (event, input: unknown) => {
+      const actorId = requireAuthenticatedAdmin(event);
+      const payload = requireObjectInput(input, 'بيانات الحساب المالي');
+      if (
+        Object.keys(payload).some(
+          (key) => !['code', 'account'].includes(key),
+        ) ||
+        typeof payload.code !== 'string'
+      )
+        throw new Error('بيانات الحساب المالي غير صحيحة');
+      const code = payload.code;
+      let before: ReturnType<typeof getFinancialAccount> | null = null;
+      const saved = runCriticalActionWithAudit(
+        () => {
+          before = getFinancialAccount(code);
+          return updatePendingFinancialAccount(code, payload.account);
+        },
+        (saved) => ({
+          actor_id: actorId,
+          action: 'financial_account_updated',
+          entity: 'financial_accounts',
+          entity_id: saved.id,
+          details: { before, after: saved },
+        }),
+      );
+      notifyPaymentCatalogChanged();
+      return saved;
+    },
+  );
+  // ERP_PAYMENT_METHOD_SETTINGS_V19
+  ipcMain.handle('settings:get-payment-methods', (event) => {
+    requireAuthenticatedUser(event);
+    return getPaymentMethodSettings();
+  });
+  ipcMain.handle('settings:save-payment-methods', (event, input: unknown) => {
+    const actorId = requireAuthenticatedAdmin(event);
+    const before = getPaymentMethodSettings();
+    const saved = runCriticalActionWithAudit(
+      () => savePaymentMethodSettings(input),
+      (after) => ({
+        actor_id: actorId,
+        action: 'payment_method_settings_updated',
+        entity: 'settings',
+        details: { before, after },
+      }),
+    );
+    try {
+      for (const target of BrowserWindow.getAllWindows()) {
+        try {
+          if (!target.isDestroyed() && !target.webContents.isDestroyed())
+            target.webContents.send('settings:payment-methods-changed');
+        } catch (error) {
+          console.error('Payment method notification failed:', error);
+        }
+      }
+    } catch (error) {
+      console.error('Payment method broadcast failed:', error);
+    }
+    return saved;
+  });
+
   ipcMain.handle('settings:get-session', (event) => {
     requireAuthenticatedAdmin(event);
 

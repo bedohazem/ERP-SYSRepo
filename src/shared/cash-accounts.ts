@@ -31,6 +31,9 @@ export function isCashAccountKey(value: unknown): value is CashAccountKey {
 
 export function resolveCashAccountKey(value?: string | null): CashAccountKey {
   const cleanValue = String(value ?? '').trim();
+  // V22B: reserved account codes must never fall back to the store drawer.
+  if (cleanValue.toLowerCase().startsWith('fa_'))
+    throw new Error('الحساب المالي الجديد غير مفعّل للعمليات المالية بعد');
 
   if (isCashAccountKey(cleanValue)) {
     return cleanValue;

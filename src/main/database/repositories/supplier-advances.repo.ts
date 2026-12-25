@@ -1,3 +1,8 @@
+import {
+  recordLinkedTransferFee,
+  resolveOutgoingTransferFee,
+} from './supplier-transfer-fees.repo';
+import { supplierTransferCashTotal } from '../../../shared/supplier-transfer-fee';
 import { getDb } from '../db';
 
 import {
@@ -19,6 +24,7 @@ import {
 type AdvanceInput = {
   supplier_id: number;
   amount: number;
+  transfer_fee?: number;
   payment_method: string;
   notes?: string | null;
   actor_id: number;
@@ -84,6 +90,11 @@ export function createSupplierAdvancePayment(input: AdvanceInput) {
   }
 
   const paymentMethod = resolveCashAccount(input.payment_method);
+  const transferFee = resolveOutgoingTransferFee(
+    paymentMethod,
+    amount,
+    input.transfer_fee,
+  );
 
   const openShift = resolveFinancialOperationShift(
     actorId,
@@ -188,8 +199,22 @@ export function createSupplierAdvancePayment(input: AdvanceInput) {
 
     const remainingCredit = Math.max(0, preciseSubtract(amount, allocated));
 
+    const transferFeeExpenseId = recordLinkedTransferFee({
+      source: 'advance',
+      sourceId: advanceId,
+      supplierId,
+      cashAmount: amount,
+      fee: transferFee,
+      account: paymentMethod,
+      actorId,
+      businessDate,
+      shiftId: openShift?.id ?? null,
+    });
     return {
       id: advanceId,
+      transfer_fee: transferFee,
+      transfer_fee_expense_id: transferFeeExpenseId,
+      total_cash_out: supplierTransferCashTotal(amount, transferFee),
       supplier_id: supplierId,
       amount,
       allocated,
@@ -472,11 +497,15 @@ export function updateSupplierAdvancePayment(input: {
     const replacement = createSupplierAdvancePayment({
       supplier_id: oldAdvance.supplier_id,
       amount: newAmount,
+      transfer_fee: 0,
       payment_method: input.payment_method,
       notes: input.notes ?? oldAdvance.notes,
       actor_id: input.actor_id,
     });
 
+    db.prepare(
+      'UPDATE supplier_account_credits SET transfer_fee_expense_id = (SELECT transfer_fee_expense_id FROM supplier_account_credits WHERE id = ?) WHERE id = ?',
+    ).run(oldAdvance.id, replacement.id);
     return {
       success: true,
       replaced_advance_id: oldAdvance.id,

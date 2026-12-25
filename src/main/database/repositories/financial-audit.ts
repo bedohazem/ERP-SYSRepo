@@ -1,3 +1,4 @@
+import { getSupplierTransferFee } from './supplier-transfer-fees.repo';
 import { getDb } from '../db';
 
 export function getSaleAuditItems(saleId: number) {
@@ -301,6 +302,7 @@ export function getSupplierPaymentAuditSnapshot(batchId: number) {
 
   return {
     ...batch,
+    transfer_fee: getSupplierTransferFee(batchId) ?? null,
     allocations,
   };
 }

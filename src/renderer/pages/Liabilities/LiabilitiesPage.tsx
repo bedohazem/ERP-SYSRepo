@@ -1,13 +1,13 @@
+import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
+import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
 import { useEffect, useState } from 'react';
 import PaginationBar, {
   SYSTEM_PAGE_SIZE,
 } from '../../components/PaginationBar';
 import type { CSSProperties } from 'react';
 import { useAuthStore } from '../../store/auth.store';
-import {
-  CASH_ACCOUNT_OPTIONS,
-  getPaymentMethodLabel,
-} from '../../utils/payment-method';
+import { getPaymentMethodLabel } from '../../utils/payment-method';
 import FinancialCancelModal from '../../components/FinancialCancelModal';
 import { formatMoney } from '../../../shared/money';
 import {
@@ -93,6 +93,9 @@ function getStatusLabel(status: string) {
 }
 
 export default function LiabilitiesPage() {
+  const { CASH_ACCOUNT_OPTIONS } = useFinancialAccountOptions();
+
+  const paymentMethodSettings = usePaymentMethodSettings();
   const currentUser = useAuthStore((s) => s.user);
   const isAdmin = currentUser?.role === 'admin';
   const [items, setItems] = useState<Liability[]>([]);
@@ -791,8 +794,16 @@ export default function LiabilitiesPage() {
             }
             style={inputStyle}
           >
-            {CASH_ACCOUNT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
+            {configuredPaymentOptions(
+              CASH_ACCOUNT_OPTIONS,
+              paymentMethodSettings,
+              { retain: [form.payment_method], allowDisabled: false },
+            ).map((option) => (
+              <option
+                key={option.value}
+                value={option.value}
+                disabled={option.disabled}
+              >
                 {option.label}
               </option>
             ))}
@@ -1227,8 +1238,16 @@ export default function LiabilitiesPage() {
               onChange={(e) => setPaymentMethod(e.target.value)}
               style={inputStyle}
             >
-              {CASH_ACCOUNT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
+              {configuredPaymentOptions(
+                CASH_ACCOUNT_OPTIONS,
+                paymentMethodSettings,
+                { retain: [paymentMethod], allowDisabled: false },
+              ).map((option) => (
+                <option
+                  key={option.value}
+                  value={option.value}
+                  disabled={option.disabled}
+                >
                   {option.label}
                 </option>
               ))}

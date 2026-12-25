@@ -392,6 +392,33 @@ declare global {
         message?: string;
       }>;
 
+      getPaymentMethodSettings: () => Promise<
+        import('../shared/payment-method-settings').PaymentMethodSettings
+      >;
+      savePaymentMethodSettings: (
+        input: import('../shared/payment-method-settings').PaymentMethodSettings,
+      ) => Promise<
+        import('../shared/payment-method-settings').PaymentMethodSettings
+      >;
+      onPaymentMethodSettingsChanged: (callback: () => void) => () => void;
+
+      listFinancialAccounts: () => Promise<
+        import('../shared/financial-account-registry').FinancialAccount[]
+      >;
+      createFinancialAccount: (
+        input: import('../shared/financial-account-registry').FinancialAccountInput,
+      ) => Promise<
+        import('../shared/financial-account-registry').FinancialAccount
+      >;
+      updateFinancialAccount: (input: {
+        code: string;
+        account: import('../shared/financial-account-registry').FinancialAccountInput;
+      }) => Promise<
+        import('../shared/financial-account-registry').FinancialAccount
+      >;
+      getPaymentMethodCatalog: () => Promise<
+        import('../shared/payment-method-settings').PaymentMethodCatalog
+      >;
       getSessionSettings: () => Promise<SessionSettings>;
 
       saveSessionSettings: (input: SessionSettings) => Promise<SessionSettings>;
@@ -2779,6 +2806,7 @@ declare global {
       createSupplierAdvance: (input: {
         supplier_id: number;
         amount: number;
+        transfer_fee?: number;
         payment_method: string;
         notes?: string | null;
       }) => Promise<{
@@ -2844,6 +2872,7 @@ declare global {
         discount_input?: number;
         discount_value?: number;
         paid_amount?: number;
+        transfer_fee?: number;
         settle_full_balance?: boolean;
         payment_method?: string;
         notes?: string | null;
@@ -2980,6 +3009,7 @@ declare global {
         purchase_order_id: number;
 
         paid_amount?: number;
+        transfer_fee?: number;
         settle_full_balance?: boolean;
         payment_method?: string;
 
@@ -3233,6 +3263,7 @@ declare global {
         supplier_id: number;
         purchase_id?: number | null;
         amount: number;
+        transfer_fee?: number;
         settle_full_balance?: boolean;
         payment_method?: string;
         overpayment_to_credit?: boolean;
@@ -3243,6 +3274,9 @@ declare global {
         payment_batch_id: number;
         paid_amount: number;
         cash_amount: number;
+        transfer_fee: number;
+        transfer_fee_expense_id: number | null;
+        total_cash_out: number;
 
         rounding_adjustment: number;
 

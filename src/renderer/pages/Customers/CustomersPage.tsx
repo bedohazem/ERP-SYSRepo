@@ -1,11 +1,10 @@
+import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
+import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
 import { formatStoreExecutionTime } from '../../utils/store-time-display';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuthStore } from '../../store/auth.store';
-import {
-  CUSTOMER_PAYMENT_METHOD_OPTIONS,
-  getPaymentMethodLabel,
-  ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS,
-} from '../../utils/payment-method';
+import { getPaymentMethodLabel } from '../../utils/payment-method';
 import { hasUserPermission } from '../../utils/permissions';
 import PaginationBar, {
   SYSTEM_PAGE_SIZE,
@@ -66,6 +65,12 @@ function isErrorMessage(text: string) {
 }
 
 export default function CustomersPage() {
+  const {
+    CUSTOMER_PAYMENT_METHOD_OPTIONS,
+    ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS,
+  } = useFinancialAccountOptions();
+
+  const paymentMethodSettings = usePaymentMethodSettings();
   const currentUser = useAuthStore((s) => s.user);
   const openShiftId = useOpenShiftId();
   const isAdmin = currentUser?.role === 'admin';
@@ -2396,11 +2401,18 @@ export default function CustomersPage() {
                   onChange={(e) => setPaymentMethod(e.target.value)}
                   style={inputStyle}
                 >
-                  {(isAdmin
-                    ? ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS
-                    : CUSTOMER_PAYMENT_METHOD_OPTIONS
+                  {configuredPaymentOptions(
+                    isAdmin
+                      ? ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS
+                      : CUSTOMER_PAYMENT_METHOD_OPTIONS,
+                    paymentMethodSettings,
+                    { retain: [paymentMethod], allowDisabled: false },
                   ).map((option) => (
-                    <option key={option.value} value={option.value}>
+                    <option
+                      key={option.value}
+                      value={option.value}
+                      disabled={option.disabled}
+                    >
                       {option.label}
                     </option>
                   ))}

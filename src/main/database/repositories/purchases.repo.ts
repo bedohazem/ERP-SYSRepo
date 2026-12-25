@@ -1,3 +1,11 @@
+import {
+  recordSupplierTransferFee,
+  getSupplierTransferFee,
+  recordLinkedTransferFee,
+  getLinkedTransferFee,
+  resolveOutgoingTransferFee,
+} from './supplier-transfer-fees.repo';
+import { supplierTransferCashTotal } from '../../../shared/supplier-transfer-fee';
 import { getDb } from '../db';
 import {
   appendOperationDateFilters,
@@ -132,6 +140,7 @@ export type CreatePurchaseInput = {
   actor_id?: number | null;
   supplier_id: number;
   paid_amount?: number;
+  transfer_fee?: number;
   sub_total?: number;
   overpayment_to_credit?: boolean;
   discount_type?: 'amount' | 'percent' | string;
@@ -915,6 +924,11 @@ export function createPurchaseInvoice(input: CreatePurchaseInput) {
   const actorId = Number(input.actor_id || 0);
 
   const paymentMethod = resolveCashAccount(input.payment_method || 'cash');
+  const transferFee = resolveOutgoingTransferFee(
+    paymentMethod,
+    cashAmountInput,
+    input.transfer_fee,
+  );
 
   const openShift =
     cashAmountInput > 0
@@ -1501,8 +1515,22 @@ export function createPurchaseInvoice(input: CreatePurchaseInput) {
       }
     }
 
+    const transferFeeExpenseId = recordLinkedTransferFee({
+      source: 'purchase',
+      sourceId: purchaseId,
+      supplierId,
+      cashAmount: cashPaidAmount,
+      fee: transferFee,
+      account: paymentMethod,
+      actorId,
+      businessDate,
+      shiftId: openShift?.id ?? null,
+    });
     return {
       purchaseId,
+      transfer_fee: transferFee,
+      transfer_fee_expense_id: transferFeeExpenseId,
+      total_cash_out: supplierTransferCashTotal(cashPaidAmount, transferFee),
       total_amount: totalAmount,
       exact_total_amount: exactTotalAmount,
       rounding_adjustment: roundingAdjustment,
@@ -5044,6 +5072,7 @@ export function getPurchaseInvoice(purchaseId: number) {
 
   return {
     purchase,
+    transfer_fee: getLinkedTransferFee('purchase', purchaseId) ?? null,
     items,
     payments,
     returns,
@@ -5121,6 +5150,7 @@ export function recordSupplierPayment(input: {
    * الكاش الحقيقي الخارج.
    */
   amount: number;
+  transfer_fee?: number;
 
   /*
    * true =
@@ -5166,6 +5196,12 @@ export function recordSupplierPayment(input: {
   const actorId = Number(input.actor_id || 0);
 
   const paymentMethod = resolveCashAccount(input.payment_method || 'cash');
+  const transferFee = resolveOutgoingTransferFee(
+    paymentMethod,
+    cashAmount,
+    input.transfer_fee,
+  );
+  const totalCashOut = supplierTransferCashTotal(cashAmount, transferFee);
 
   const openShift =
     cashAmount > 0
@@ -5615,8 +5651,22 @@ export function recordSupplierPayment(input: {
       });
     }
 
+    const transferFeeExpenseId = recordSupplierTransferFee({
+      batchId: paymentBatchId,
+      supplierId,
+      cashAmount,
+      fee: transferFee,
+      account: paymentMethod,
+      actorId,
+      businessDate,
+      shiftId: openShift?.id ?? null,
+    });
+
     return {
       ok: true,
+      transfer_fee: transferFee,
+      transfer_fee_expense_id: transferFeeExpenseId,
+      total_cash_out: totalCashOut,
 
       supplier_id: supplierId,
 
@@ -6575,6 +6625,13 @@ export function updateSupplierPaymentBatch(input: {
       );
 
     const newBatchId = Number(newBatchResult.lastInsertRowid);
+    // The fee is an actual independent charge. Corrections of principal do not
+    // refund or charge it again. Both historical batches retain its reference.
+    if (batch.transfer_fee_expense_id != null) {
+      db.prepare(
+        'UPDATE supplier_payment_batches SET transfer_fee_expense_id = ? WHERE id = ?',
+      ).run(batch.transfer_fee_expense_id, newBatchId);
+    }
 
     /*
      * القديمة أصبحت مستبدلة.
@@ -7156,6 +7213,7 @@ export function getSupplierStatement(
     id: `supplier-account-credit-${item.id}`,
     type: 'supplier_account_credit',
     account_credit_id: item.id,
+    transfer_fee: getLinkedTransferFee('advance', item.id) ?? null,
     source_type: item.source_type,
     source_amount: item.amount,
     purchase_id: null,
@@ -7249,6 +7307,7 @@ export function getSupplierStatement(
          * مقدار الدين المحاسبي المسدد.
          */
         cash_amount: cashAmount,
+        transfer_fee: getSupplierTransferFee(batchId) ?? null,
 
         rounding_adjustment: roundingAdjustment,
 

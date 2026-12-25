@@ -1,3 +1,4 @@
+import { usePaymentMethodSettings } from '../utils/use-payment-method-settings';
 import { formatMoney } from '../../shared/money';
 import { getPaymentMethodLabel } from '../utils/payment-method';
 
@@ -41,6 +42,8 @@ export default function SaleCorrectionSettlementSummary({
   data: Settlement;
   isAdmin: boolean;
 }) {
+  usePaymentMethodSettings();
+
   const cashAccounts = data.cash_accounts.filter((a) => nonzero(a.delta));
   const cashDelta =
     Math.round(

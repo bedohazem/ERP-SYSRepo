@@ -1,3 +1,9 @@
+import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
+import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
+import SupplierTransferFeeField from '../../components/SupplierTransferFeeField';
+import { supplierTransferCashTotal } from '../../../shared/supplier-transfer-fee';
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
+import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
 import { useEffect, useState } from 'react';
 import {
   getStoreDateKey,
@@ -11,10 +17,7 @@ import {
   calculatePurchaseReturnInvoiceSettlement,
 } from '../../../shared/purchase-return-financials';
 import { useAuthStore } from '../../store/auth.store';
-import {
-  CASH_ACCOUNT_OPTIONS,
-  getPaymentMethodLabel,
-} from '../../utils/payment-method';
+import { getPaymentMethodLabel } from '../../utils/payment-method';
 import { useNavigate } from 'react-router-dom';
 import {
   printPurchaseInvoiceBarcodes,
@@ -126,6 +129,9 @@ type PurchaseReturnRow = {
 type ActiveTab = 'purchases' | 'returns';
 
 export default function PurchaseHistoryPage() {
+  const { CASH_ACCOUNT_OPTIONS } = useFinancialAccountOptions();
+
+  const paymentMethodSettings = usePaymentMethodSettings();
   const currentUser = useAuthStore((s) => s.user);
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<ActiveTab>('purchases');
@@ -164,6 +170,7 @@ export default function PurchaseHistoryPage() {
     null,
   );
   const [paymentAmount, setPaymentAmount] = useState('');
+  const [supplierTransferFee, setSupplierTransferFee] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('store_cash');
   const [paymentNotes, setPaymentNotes] = useState('');
   const [settleFullPurchaseBalance, setSettleFullPurchaseBalance] =
@@ -550,6 +557,7 @@ export default function PurchaseHistoryPage() {
   }
 
   function openPayment(row: PurchaseRow) {
+    setSupplierTransferFee('');
     if (row.status === 'cancelled' || row.payment_status === 'cancelled') {
       showMessage('لا يمكن تسجيل دفعة على فاتورة ملغاة');
       return;
@@ -583,6 +591,22 @@ export default function PurchaseHistoryPage() {
       return;
     }
 
+    let transferFee: number;
+    try {
+      transferFee = transferFeeFromDraft(
+        paymentMethodSettings,
+        paymentMethod,
+        roundMoney(amount),
+        supplierTransferFee,
+      );
+      supplierTransferCashTotal(roundMoney(amount), transferFee);
+    } catch (error) {
+      showMessage(
+        error instanceof Error ? error.message : 'رسوم التحويل غير صحيحة',
+      );
+      return;
+    }
+
     setSavingPayment(true);
 
     try {
@@ -592,6 +616,7 @@ export default function PurchaseHistoryPage() {
         amount,
         settle_full_balance: settleFullPurchaseBalance,
         payment_method: paymentMethod,
+        transfer_fee: transferFee,
         notes: paymentNotes.trim() || null,
       });
 
@@ -1724,9 +1749,9 @@ export default function PurchaseHistoryPage() {
                                 onClick={() => openPayment(row)}
                                 style={{
                                   ...smallButtonStyle,
-                                  borderColor: 'rgba(148,163,184,0.35)',
-                                  color: '#dbeafe',
-                                  background: 'rgba(148,163,184,0.08)',
+                                  borderColor: 'rgba(22,163,74,0.55)',
+                                  color: 'var(--success, #16a34a)',
+                                  background: 'rgba(22,163,74,0.12)',
                                 }}
                               >
                                 دفعة
@@ -2120,6 +2145,18 @@ export default function PurchaseHistoryPage() {
                 )}
               />
 
+              {selectedPurchase.transfer_fee && (
+                <InfoCard
+                  title="رسوم تحويل عند إنشاء الفاتورة"
+                  value={
+                    Number(selectedPurchase.transfer_fee.amount).toFixed(2) +
+                    ' ج.م' +
+                    (selectedPurchase.transfer_fee.cancelled_at
+                      ? ' (ملغي)'
+                      : '')
+                  }
+                />
+              )}
               <InfoCard
                 title="فرق التسوية النقدية"
                 value={formatSignedPreciseMoney(
@@ -3944,16 +3981,37 @@ export default function PurchaseHistoryPage() {
                 <label style={labelStyle}>الحساب المالي</label>
                 <select
                   value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  onChange={(e) => {
+                    setPaymentMethod(e.target.value);
+                    setSupplierTransferFee('');
+                  }}
                   style={inputStyle}
                 >
-                  {CASH_ACCOUNT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
+                  {configuredPaymentOptions(
+                    CASH_ACCOUNT_OPTIONS,
+                    paymentMethodSettings,
+                    { retain: [paymentMethod], allowDisabled: false },
+                  ).map((option) => (
+                    <option
+                      key={option.value}
+                      value={option.value}
+                      disabled={option.disabled}
+                    >
                       {option.label}
                     </option>
                   ))}
                 </select>
               </div>
+
+              <SupplierTransferFeeField
+                settings={paymentMethodSettings}
+                method={paymentMethod}
+                value={supplierTransferFee}
+                onChange={setSupplierTransferFee}
+                amount={paymentAmount}
+                inputStyle={inputStyle}
+                disabled={savingPayment}
+              />
 
               <div style={fieldStyle}>
                 <label style={labelStyle}>ملاحظات</label>

@@ -501,13 +501,23 @@ describe('database migrations', () => {
         name: 'sale-return-and-exchange-corrections',
         version: 47,
       },
+      { name: 'supplier-payment-transfer-fees', version: 48 },
+      { name: 'purchase-and-advance-transfer-fees', version: 49 },
+      { name: 'financial-account-registry', version: 50 },
+      { name: 'financial-account-cash-ledger', version: 51 },
+      { name: 'financial-account-payment-catalog', version: 52 },
     ]);
 
     const expectedColumns = [
+      ['financial_accounts', 'code'],
+      ['financial_accounts', 'status'],
       ['purchase_items', 'supplier_price'],
       ['purchase_items', 'price_units'],
       ['sale_returns', 'replacement_return_id'],
       ['sale_exchanges', 'replacement_exchange_id'],
+      ['supplier_payment_batches', 'transfer_fee_expense_id'],
+      ['purchase_invoices', 'transfer_fee_expense_id'],
+      ['supplier_account_credits', 'transfer_fee_expense_id'],
       ['purchase_returns', 'cost_adjustment'],
       ['purchase_return_items', 'inventory_cost'],
       ['stock_movements', 'reversal_cost_adjustment'],

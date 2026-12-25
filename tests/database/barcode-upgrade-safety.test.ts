@@ -248,7 +248,12 @@ describe('barcode migration 42 data safety', () => {
       .prepare('SELECT MAX(version) AS version FROM schema_migrations')
       .get() as { version: number };
 
-    expect(version.version).toBe(47);
+    expect(version.version).toBe(52);
+    expect(
+      upgradedDb
+        .prepare('SELECT name FROM schema_migrations WHERE version = ?')
+        .get(52),
+    ).toEqual({ name: 'financial-account-payment-catalog' });
 
     const movementAdjustments = upgradedDb
       .prepare(

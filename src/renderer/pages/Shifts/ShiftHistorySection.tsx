@@ -1,3 +1,4 @@
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
 import { useEffect, useState } from 'react';
 import RecordExecutionTime from '../../components/RecordExecutionTime';
 import {
@@ -226,6 +227,8 @@ type Props = {
 };
 
 export default function ShiftHistorySection({ users }: Props) {
+  usePaymentMethodSettings();
+
   const [rows, setRows] = useState<ShiftRow[]>([]);
 
   const [total, setTotal] = useState(0);

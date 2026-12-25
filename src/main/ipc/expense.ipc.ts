@@ -1,3 +1,5 @@
+import { financialAccountInputValues } from '../database/repositories/financial-accounts.repo';
+import { assertEnabledPaymentMethod } from '../database/repositories/payment-method-settings.repo';
 import { ipcMain } from 'electron';
 
 import {
@@ -58,10 +60,11 @@ export function registerExpenseIpc(): void {
 
     const paymentMethod = requireEnumValue(
       payload.payment_method ?? 'cash',
-      EXPENSE_PAYMENT_METHODS,
+      financialAccountInputValues(EXPENSE_PAYMENT_METHODS),
       'طريقة دفع المصروف',
     );
 
+    assertEnabledPaymentMethod(paymentMethod);
     assertExpenseAccountAccess(user.role, paymentMethod);
 
     return createExpense({
@@ -171,7 +174,7 @@ export function registerExpenseIpc(): void {
 
       const paymentMethod = optionalEnumValue(
         payload.payment_method,
-        EXPENSE_PAYMENT_METHODS,
+        financialAccountInputValues(EXPENSE_PAYMENT_METHODS),
         'طريقة دفع المصروف',
       );
 

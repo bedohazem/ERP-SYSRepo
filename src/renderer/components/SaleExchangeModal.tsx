@@ -1,8 +1,7 @@
+import { isCustomFinancialAccountCode } from '../../shared/financial-account-registry';
+import { useFinancialAccountOptions } from '../utils/use-payment-method-settings';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  CASH_ACCOUNT_OPTIONS,
-  ADMIN_CASH_ACCOUNT_OPTIONS,
-} from '../utils/payment-method';
+
 import {
   getPromotionRulesText,
   getPromotionScopeLabel,
@@ -201,6 +200,11 @@ function money(value: unknown) {
 }
 
 function resolveCashAccount(method?: string | null) {
+  if (
+    typeof method === 'string' &&
+    Boolean(isCustomFinancialAccountCode(method))
+  )
+    return method;
   switch (method) {
     case 'store_cash':
     case 'store_safe':
@@ -264,6 +268,9 @@ export default function SaleExchangeModal({
   onClose,
   onSuccess,
 }: Props) {
+  const { CASH_ACCOUNT_OPTIONS, ADMIN_CASH_ACCOUNT_OPTIONS } =
+    useFinancialAccountOptions();
+
   const [state, setState] = useState<ExchangeState | null>(null);
 
   const [activePromotions, setActivePromotions] = useState<

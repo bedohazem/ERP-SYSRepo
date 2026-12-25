@@ -1,3 +1,4 @@
+import { assertCashierAccountAccess } from './payment-method-settings.repo';
 import { getDb } from '../db';
 import {
   assertSystemClockStable,
@@ -441,6 +442,8 @@ export function resolveFinancialOperationShift(
   if (actor.role !== 'admin' && resolvedAccounts.includes('store_safe')) {
     throw new Error('الخزنة الآمنة متاحة لمدير النظام فقط');
   }
+
+  assertCashierAccountAccess(actor.role, resolvedAccounts);
 
   const touchesDrawer =
     hasCashMovement && resolvedAccounts.includes('store_cash');

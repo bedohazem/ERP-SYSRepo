@@ -158,6 +158,23 @@ contextBridge.exposeInMainWorld('api', {
   toggleProductActive: (productId, isActive) =>
     invokeMain('products:toggle-active', productId, isActive),
   addProductVariant: (input) => invokeMain('products:add-variant', input),
+  getPaymentMethodCatalog: () => invokeMain('settings:get-payment-catalog'),
+  getPaymentMethodSettings: () => invokeMain('settings:get-payment-methods'),
+  savePaymentMethodSettings: (input) =>
+    invokeMain('settings:save-payment-methods', input),
+  onPaymentMethodSettingsChanged: (callback) => {
+    if (typeof callback !== 'function') throw new Error('Invalid callback');
+    const listener = () => callback();
+    ipcRenderer.on('settings:payment-methods-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('settings:payment-methods-changed', listener);
+    };
+  },
+  listFinancialAccounts: () => invokeMain('settings:list-financial-accounts'),
+  createFinancialAccount: (input) =>
+    invokeMain('settings:create-financial-account', input),
+  updateFinancialAccount: (input) =>
+    invokeMain('settings:update-financial-account', input),
   getSessionSettings: () => invokeMain('settings:get-session'),
 
   saveSessionSettings: (input) => invokeMain('settings:save-session', input),

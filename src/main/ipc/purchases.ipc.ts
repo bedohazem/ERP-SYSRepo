@@ -1,3 +1,6 @@
+import { financialAccountInputValues } from '../database/repositories/financial-accounts.repo';
+import { normalizeSupplierTransferFee } from '../../shared/supplier-transfer-fee';
+import { assertEnabledPaymentMethod } from '../database/repositories/payment-method-settings.repo';
 import { ipcMain } from 'electron';
 import {
   getPurchaseAuditItems,
@@ -172,7 +175,7 @@ function normalizePurchaseWriteInput(input: unknown) {
 
     payment_method: requireEnumValue(
       payload.payment_method ?? 'cash',
-      PURCHASE_PAYMENT_METHODS,
+      financialAccountInputValues(PURCHASE_PAYMENT_METHODS),
       'طريقة دفع فاتورة الشراء',
     ),
     overpayment_to_credit:
@@ -238,7 +241,7 @@ function normalizePurchaseReturnInput(input: unknown) {
 
     refund_payment_method: optionalEnumValue(
       payload.refund_payment_method,
-      PURCHASE_PAYMENT_METHODS,
+      financialAccountInputValues(PURCHASE_PAYMENT_METHODS),
       'حساب رد مرتجع الشراء',
     ),
 
@@ -314,7 +317,12 @@ export function registerPurchasesIpc(): void {
 
     const actorId = actor.id;
 
+    const rawTransferFee = requireObjectInput(
+      input,
+      'بيانات فاتورة الشراء',
+    ).transfer_fee;
     input = normalizePurchaseWriteInput(input);
+    assertEnabledPaymentMethod(input.payment_method);
 
     if (actor.role !== 'admin' && input.payment_method === 'store_safe') {
       throw new Error('الخزنة الآمنة متاحة لمدير النظام فقط');
@@ -324,6 +332,10 @@ export function registerPurchasesIpc(): void {
       () =>
         createPurchaseInvoice({
           ...input,
+          transfer_fee:
+            rawTransferFee === undefined
+              ? undefined
+              : normalizeSupplierTransferFee(rawTransferFee),
           actor_id: actorId,
         }),
 
@@ -346,6 +358,9 @@ export function registerPurchasesIpc(): void {
           exact_total_amount: result.exact_total_amount,
 
           cash_amount: result.cash_amount,
+          transfer_fee: result.transfer_fee,
+          transfer_fee_expense_id: result.transfer_fee_expense_id,
+          total_cash_out: result.total_cash_out,
 
           rounding_adjustment: result.rounding_adjustment,
 
@@ -787,7 +802,7 @@ export function registerPurchasesIpc(): void {
 
       refund_payment_method: optionalEnumValue(
         payload.refund_payment_method,
-        PURCHASE_PAYMENT_METHODS,
+        financialAccountInputValues(PURCHASE_PAYMENT_METHODS),
         'حساب رد مرتجع الشراء',
       ),
 
@@ -910,10 +925,11 @@ export function registerPurchasesIpc(): void {
       ) ?? false;
     const paymentMethod = requireEnumValue(
       payload.payment_method ?? 'cash',
-      PURCHASE_PAYMENT_METHODS,
+      financialAccountInputValues(PURCHASE_PAYMENT_METHODS),
       'طريقة دفع المورد',
     );
 
+    assertEnabledPaymentMethod(paymentMethod);
     if (actor.role !== 'admin' && paymentMethod === 'store_safe') {
       throw new Error('الخزنة الآمنة متاحة لمدير النظام فقط');
     }
@@ -939,6 +955,10 @@ export function registerPurchasesIpc(): void {
         ) ?? false,
 
       payment_method: paymentMethod,
+      transfer_fee:
+        payload.transfer_fee === undefined
+          ? undefined
+          : normalizeSupplierTransferFee(payload.transfer_fee),
 
       notes: optionalTrimmedString(payload.notes, 'ملاحظات دفعة المورد', 1000),
     };
@@ -968,6 +988,9 @@ export function registerPurchasesIpc(): void {
 
           amount: result.paid_amount,
           cash_amount: result.cash_amount,
+          transfer_fee: result.transfer_fee,
+          transfer_fee_expense_id: result.transfer_fee_expense_id,
+          total_cash_out: result.total_cash_out,
 
           rounding_adjustment: result.rounding_adjustment,
 
@@ -1129,7 +1152,7 @@ export function registerPurchasesIpc(): void {
 
             payment_method: requireEnumValue(
               payload.payment_method,
-              PURCHASE_PAYMENT_METHODS,
+              financialAccountInputValues(PURCHASE_PAYMENT_METHODS),
               'طريقة دفع المورد',
             ),
 
@@ -1448,10 +1471,11 @@ export function registerPurchasesIpc(): void {
 
     const paymentMethod = requireEnumValue(
       payload.payment_method ?? 'cash',
-      PURCHASE_PAYMENT_METHODS,
+      financialAccountInputValues(PURCHASE_PAYMENT_METHODS),
       'طريقة دفع أمر الشراء',
     );
 
+    assertEnabledPaymentMethod(paymentMethod);
     if (actor.role !== 'admin' && paymentMethod === 'store_safe') {
       throw new Error('الخزنة الآمنة متاحة لمدير النظام فقط');
     }
@@ -1473,6 +1497,10 @@ export function registerPurchasesIpc(): void {
         ) ?? false,
 
       payment_method: paymentMethod,
+      transfer_fee:
+        payload.transfer_fee === undefined
+          ? undefined
+          : normalizeSupplierTransferFee(payload.transfer_fee),
 
       notes: optionalTrimmedString(
         payload.notes,
@@ -1519,6 +1547,9 @@ export function registerPurchasesIpc(): void {
             exact_total_amount: result.exact_total_amount,
 
             cash_amount: result.cash_amount,
+            transfer_fee: result.transfer_fee,
+            transfer_fee_expense_id: result.transfer_fee_expense_id,
+            total_cash_out: result.total_cash_out,
 
             rounding_adjustment: result.rounding_adjustment,
 

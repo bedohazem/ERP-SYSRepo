@@ -1,0 +1,216 @@
+import { randomBytes } from 'node:crypto';
+import { getDb } from '../db';
+import { isCashAccountKey } from '../../../shared/cash-accounts';
+import { cashierCanUsePaymentAccount } from '../../../shared/payment-method-settings';
+import { getPaymentMethodSettings } from './payment-method-settings.repo';
+import {
+  MAX_CUSTOM_FINANCIAL_ACCOUNTS,
+  isCustomFinancialAccountCode,
+  normalizeFinancialAccountInput,
+  normalizePendingFinancialAccounts,
+  parseFinancialAccountRegistryBackup,
+  type FinancialAccount,
+  type FinancialAccountKind,
+  type PendingFinancialAccount,
+} from '../../../shared/financial-account-registry';
+import { normalizeTransferFeeRule } from '../../../shared/transfer-fee-rules';
+
+type Row = {
+  id: number;
+  code: string;
+  name: string;
+  kind: FinancialAccountKind;
+  is_system: number;
+  status: 'system' | 'pending';
+  transfer_fee_json: string | null;
+  payment_enabled: number;
+  cashier_enabled: number;
+};
+function readRows(): Row[] {
+  return getDb()
+    .prepare(
+      'SELECT id,code,name,kind,is_system,status,transfer_fee_json,payment_enabled,cashier_enabled FROM financial_accounts ORDER BY is_system DESC,id',
+    )
+    .all() as Row[];
+}
+export function listFinancialAccounts(): FinancialAccount[] {
+  const settings = getPaymentMethodSettings();
+  return readRows().map((row) => {
+    const system = row.is_system === 1;
+    const preference =
+      system && isCashAccountKey(row.code) ? settings[row.code] : null;
+    return {
+      id: row.id,
+      code: row.code,
+      name: preference?.label || row.name,
+      kind: row.kind,
+      is_system: system,
+      status: row.status,
+      transfer_fee: system
+        ? (preference?.transfer_fee ?? null)
+        : normalizeTransferFeeRule(JSON.parse(row.transfer_fee_json!)),
+      payment_enabled: system
+        ? preference?.enabled === true
+        : row.payment_enabled === 1,
+      cashier_enabled: system
+        ? cashierCanUsePaymentAccount(settings, row.code)
+        : row.cashier_enabled === 1,
+    };
+  });
+}
+export function getFinancialAccount(code: string): FinancialAccount {
+  const account = listFinancialAccounts().find((row) => row.code === code);
+  if (!account) throw new Error('الحساب المالي غير موجود');
+  return account;
+}
+function checkName(name: string, exceptCode?: string) {
+  if (
+    listFinancialAccounts().some(
+      (row) =>
+        row.code !== exceptCode &&
+        row.name.normalize('NFC').toLowerCase() === name.toLowerCase(),
+    )
+  )
+    throw new Error('اسم الحساب المالي موجود بالفعل');
+}
+export function createPendingFinancialAccount(
+  value: unknown,
+): FinancialAccount {
+  const account = normalizeFinancialAccountInput(value);
+  const db = getDb();
+  return db.transaction(() => {
+    if (
+      readRows().filter((row) => row.is_system === 0).length >=
+      MAX_CUSTOM_FINANCIAL_ACCOUNTS
+    )
+      throw new Error('تم بلوغ الحد الأقصى للحسابات الجديدة');
+    checkName(account.name);
+    const code = 'fa_' + randomBytes(16).toString('hex');
+    db.prepare(
+      "INSERT INTO financial_accounts(code,name,kind,is_system,status,transfer_fee_json,payment_enabled,cashier_enabled) VALUES(?,?,?,0,'pending',?,?,?)",
+    ).run(
+      code,
+      account.name,
+      account.kind,
+      JSON.stringify(account.transfer_fee),
+      account.payment_enabled === true ? 1 : 0,
+      account.cashier_enabled === true ? 1 : 0,
+    );
+    return getFinancialAccount(code);
+  })();
+}
+export function updatePendingFinancialAccount(
+  code: unknown,
+  value: unknown,
+): FinancialAccount {
+  if (!isCustomFinancialAccountCode(code))
+    throw new Error('لا يمكن تعديل تعريف الحساب الأساسي من هنا');
+  const account = normalizeFinancialAccountInput(value);
+  const db = getDb();
+  return db.transaction(() => {
+    checkName(account.name, code);
+    const old = getFinancialAccount(code);
+    const result = db
+      .prepare(
+        "UPDATE financial_accounts SET name=?,kind=?,transfer_fee_json=?,payment_enabled=?,cashier_enabled=? WHERE code=? AND is_system=0 AND status='pending'",
+      )
+      .run(
+        account.name,
+        account.kind,
+        JSON.stringify(account.transfer_fee),
+        (account.payment_enabled ?? old.payment_enabled) ? 1 : 0,
+        (account.cashier_enabled ?? old.cashier_enabled) ? 1 : 0,
+        code,
+      );
+    if (result.changes !== 1)
+      throw new Error('الحساب المالي غير موجود أو غير قابل للتعديل');
+    return getFinancialAccount(code);
+  })();
+}
+export function exportPendingFinancialAccounts(): PendingFinancialAccount[] {
+  return normalizePendingFinancialAccounts(
+    readRows()
+      .filter((row) => row.is_system === 0)
+      .map((row) => ({
+        code: row.code,
+        name: row.name,
+        kind: row.kind,
+        transfer_fee: JSON.parse(row.transfer_fee_json!),
+        ...(row.payment_enabled === 1 ? { payment_enabled: true } : {}),
+        ...(row.cashier_enabled === 1 ? { cashier_enabled: true } : {}),
+      })),
+  );
+}
+export function listCustomFinancialAccountCodes(): string[] {
+  return readRows()
+    .filter((row) => row.is_system === 0)
+    .map((row) => row.code);
+}
+export function isRegisteredCustomFinancialAccount(
+  code: unknown,
+): code is string {
+  return (
+    isCustomFinancialAccountCode(code) &&
+    !!getDb()
+      .prepare('SELECT 1 FROM financial_accounts WHERE code=? AND is_system=0')
+      .get(code)
+  );
+}
+export function financialAccountInputValues(
+  values: readonly string[],
+): string[] {
+  return [...values, ...listCustomFinancialAccountCodes()];
+}
+function writeRestoredDefinition(row: PendingFinancialAccount) {
+  getDb()
+    .prepare(
+      "INSERT INTO financial_accounts(code,name,kind,is_system,status,transfer_fee_json,payment_enabled,cashier_enabled) VALUES(?,?,?,0,'pending',?,?,?) ON CONFLICT(code) DO UPDATE SET name=excluded.name,kind=excluded.kind,transfer_fee_json=excluded.transfer_fee_json,payment_enabled=excluded.payment_enabled,cashier_enabled=excluded.cashier_enabled WHERE financial_accounts.is_system=0",
+    )
+    .run(
+      row.code,
+      row.name,
+      row.kind,
+      JSON.stringify(row.transfer_fee),
+      row.payment_enabled === true ? 1 : 0,
+      row.cashier_enabled === true ? 1 : 0,
+    );
+}
+export function restoreCustomAccountBalanceDefinition(
+  value: unknown,
+  expectedCode: string,
+) {
+  const row = normalizePendingFinancialAccounts([value])[0];
+  if (row.code !== expectedCode)
+    throw new Error('تعريف الحساب لا يطابق كود الرصيد');
+  const rows = exportPendingFinancialAccounts().filter(
+    (existing) => existing.code !== row.code,
+  );
+  normalizePendingFinancialAccounts([...rows, row]);
+  writeRestoredDefinition(row);
+}
+export function restorePendingFinancialAccounts(value: unknown) {
+  const rows = parseFinancialAccountRegistryBackup(value);
+  const db = getDb();
+  db.transaction(() => {
+    const incoming = new Set(rows.map((row) => row.code));
+    const protectedRows = exportPendingFinancialAccounts().filter(
+      (row) =>
+        !incoming.has(row.code) &&
+        !!db
+          .prepare(
+            'SELECT 1 FROM cash_movements WHERE payment_method=? LIMIT 1',
+          )
+          .get(row.code),
+    );
+    normalizePendingFinancialAccounts([...protectedRows, ...rows]);
+    for (const code of listCustomFinancialAccountCodes())
+      if (
+        !incoming.has(code) &&
+        !protectedRows.some((row) => row.code === code)
+      )
+        db.prepare(
+          'DELETE FROM financial_accounts WHERE code=? AND is_system=0',
+        ).run(code);
+    for (const row of rows) writeRestoredDefinition(row);
+  })();
+}

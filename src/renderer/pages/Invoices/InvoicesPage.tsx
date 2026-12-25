@@ -1,11 +1,9 @@
+import { isCustomFinancialAccountCode } from '../../../shared/financial-account-registry';
+import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.store';
 import {
-  CASH_ACCOUNT_OPTIONS,
-  ADMIN_CASH_ACCOUNT_OPTIONS,
-  CUSTOMER_PAYMENT_METHOD_OPTIONS,
-  ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS,
   getPaymentMethodLabel,
   getPaymentMethodShortLabel,
 } from '../../utils/payment-method';
@@ -651,6 +649,13 @@ function buildReturnDraftItems(
 }
 
 export default function InvoicesPage() {
+  const {
+    CASH_ACCOUNT_OPTIONS,
+    ADMIN_CASH_ACCOUNT_OPTIONS,
+    CUSTOMER_PAYMENT_METHOD_OPTIONS,
+    ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS,
+  } = useFinancialAccountOptions();
+
   const navigate = useNavigate();
   const [rows, setRows] = useState<SaleRow[]>([]);
   const [auditSaleId, setAuditSaleId] = useState<number | null>(null);
@@ -1121,7 +1126,13 @@ export default function InvoicesPage() {
   }
 
   function resolveRefundAccountFromPaymentMethod(method?: string | null) {
+    if (
+      typeof method === 'string' &&
+      Boolean(isCustomFinancialAccountCode(method))
+    )
+      return method;
     switch (method) {
+      case 'store_safe':
       case 'store_cash':
       case 'owner_cash':
       case 'owner_bank':

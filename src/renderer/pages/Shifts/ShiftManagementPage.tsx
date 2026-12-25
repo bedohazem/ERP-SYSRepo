@@ -1,3 +1,5 @@
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
+import { configuredAccountLabel } from '../../../shared/payment-method-settings';
 import { formatStoreExecutionTime } from '../../utils/store-time-display';
 import { useEffect, useState } from 'react';
 
@@ -98,6 +100,7 @@ type ShiftUserOption = {
 };
 
 export default function ShiftManagementPage() {
+  const paymentCatalog = usePaymentMethodSettings();
   const currentUser = useAuthStore((s) => s.user);
 
   const isAdmin = currentUser?.role === 'admin';
@@ -1128,7 +1131,12 @@ export default function ShiftManagementPage() {
                     onChange={(e) => setReversalAccount(e.target.value)}
                     style={inputStyle}
                   >
-                    {VARIANCE_REVERSAL_ACCOUNT_OPTIONS.map((option) => (
+                    {VARIANCE_REVERSAL_ACCOUNT_OPTIONS.map((option) => ({
+                      ...option,
+                      label:
+                        configuredAccountLabel(paymentCatalog, option.value) ??
+                        option.label,
+                    })).map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>

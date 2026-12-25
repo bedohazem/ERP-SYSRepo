@@ -1,4 +1,13 @@
 import {
+  MAX_CUSTOM_FINANCIAL_ACCOUNTS,
+  isCustomFinancialAccountCode,
+  normalizePendingFinancialAccounts,
+} from '../../shared/financial-account-registry';
+import {
+  FINANCIAL_ACCOUNT_REGISTRY_BACKUP_KEY,
+  parseFinancialAccountRegistryBackup,
+} from '../../shared/financial-account-registry';
+import {
   isValidBusinessDate,
   parseStoredUtcTimestamp,
 } from '../../shared/business-time';
@@ -1544,28 +1553,38 @@ function validateAccountBalances(data: UnknownRecord) {
   const rows = asArray(
     section.accounts,
     'قائمة أرصدة الحسابات',
-    CASH_ACCOUNT_KEYS.length,
+    CASH_ACCOUNT_KEYS.length + MAX_CUSTOM_FINANCIAL_ACCOUNTS,
   );
 
-  if (rows.length !== CASH_ACCOUNT_KEYS.length) {
+  if (rows.length < CASH_ACCOUNT_KEYS.length) {
     throw new Error('قائمة أرصدة الحسابات غير مكتملة');
   }
 
   const accounts = new Set<string>();
+  const definitions: unknown[] = [];
 
   let nonZero = 0;
 
   for (const rawRow of rows) {
     const row = asRecord(rawRow, 'بيانات رصيد الحساب');
 
-    assertOnlyKeys(row, ['account', 'balance'], 'بيانات رصيد الحساب');
+    assertOnlyKeys(
+      row,
+      ['account', 'balance', 'definition'],
+      'بيانات رصيد الحساب',
+    );
 
     const account = boundedString(row.account, 'اسم الحساب المالي', 100, {
       required: true,
     });
 
-    if (!isCashAccountKey(account)) {
-      throw new Error(`حساب مالي غير مدعوم داخل النسخة: ${account}`);
+    if (isCustomFinancialAccountCode(account)) {
+      const definition = normalizePendingFinancialAccounts([row.definition])[0];
+      if (definition.code !== account || row.account !== account)
+        throw new Error('تعريف الحساب لا يطابق كود الرصيد');
+      definitions.push(definition);
+    } else if (!isCashAccountKey(account) || row.definition !== undefined) {
+      throw new Error('حساب مالي غير مدعوم داخل النسخة: ' + account);
     }
 
     if (accounts.has(account)) {
@@ -1584,6 +1603,7 @@ function validateAccountBalances(data: UnknownRecord) {
     }
   }
 
+  normalizePendingFinancialAccounts(definitions);
   for (const requiredAccount of CASH_ACCOUNT_KEYS) {
     if (!accounts.has(requiredAccount)) {
       throw new Error(`الحساب ${requiredAccount} غير موجود داخل النسخة`);
@@ -1599,7 +1619,7 @@ function validateAccountBalances(data: UnknownRecord) {
   if (
     integerNumber(counts.accounts, 'عدد الحسابات', {
       min: 0,
-      max: CASH_ACCOUNT_KEYS.length,
+      max: CASH_ACCOUNT_KEYS.length + MAX_CUSTOM_FINANCIAL_ACCOUNTS,
     }) !== rows.length
   ) {
     throw new Error('عدد الحسابات لا يطابق محتوى النسخة');
@@ -1608,7 +1628,7 @@ function validateAccountBalances(data: UnknownRecord) {
   if (
     integerNumber(counts.non_zero_accounts, 'عدد الحسابات ذات الرصيد', {
       min: 0,
-      max: CASH_ACCOUNT_KEYS.length,
+      max: CASH_ACCOUNT_KEYS.length + MAX_CUSTOM_FINANCIAL_ACCOUNTS,
     }) !== nonZero
   ) {
     throw new Error('عدد الحسابات ذات الرصيد لا يطابق محتوى النسخة');
@@ -1803,6 +1823,8 @@ function validateStoreSettings(
     const maxLength = key === 'app_logo_url' ? MAX_IMAGE_TEXT : MAX_TEXT;
 
     boundedString(rawValue, `قيمة الإعداد ${key}`, maxLength);
+    if (key === FINANCIAL_ACCOUNT_REGISTRY_BACKUP_KEY)
+      parseFinancialAccountRegistryBackup(rawValue);
   }
 
   const keys = Object.keys(settings);

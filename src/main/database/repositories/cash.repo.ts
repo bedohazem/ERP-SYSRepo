@@ -1,3 +1,12 @@
+import {
+  assertCashierAccountAccess,
+  getPaymentMethodSettings,
+} from './payment-method-settings.repo';
+import { configuredAccountLabel } from '../../../shared/payment-method-settings';
+import {
+  isRegisteredCustomFinancialAccount,
+  getFinancialAccount,
+} from './financial-accounts.repo';
 import { getDb } from '../db';
 import type { OperationDateBasis } from '../operation-date-sql';
 import { createCriticalActivityLog } from './activity.repo';
@@ -64,7 +73,7 @@ export type CashFilterInput = {
   offset?: number;
 };
 
-export type CashAccountKey = SharedCashAccountKey;
+export type CashAccountKey = SharedCashAccountKey | string;
 
 export type CashTransferInput = {
   from_account: string;
@@ -99,6 +108,7 @@ const LEGACY_UPDATED_MOVEMENT_EXISTS_SQL = `
 `;
 
 export function resolveCashAccount(value?: string | null): CashAccountKey {
+  if (isRegisteredCustomFinancialAccount(value)) return value;
   return resolveCashAccountKey(value);
 }
 
@@ -147,7 +157,12 @@ function getAccountBalance(account: string) {
 }
 
 function getAccountLabel(account: CashAccountKey) {
-  return CASH_ACCOUNT_LABELS[account];
+  if (isRegisteredCustomFinancialAccount(account))
+    return getFinancialAccount(account).name;
+  return (
+    configuredAccountLabel(getPaymentMethodSettings(), account) ??
+    CASH_ACCOUNT_LABELS[resolveCashAccountKey(account)]
+  );
 }
 
 const cashAccountingDateSql =
@@ -355,6 +370,13 @@ export function createCashMovement(input: CashMovementInput) {
   const type = String(input.type || '').trim();
   const direction = input.direction;
   const account = resolveCashAccount(input.payment_method || 'store_cash');
+  if (input.created_by != null) {
+    const actor = db
+      .prepare('SELECT role FROM users WHERE id=?')
+      .get(input.created_by) as { role: string } | undefined;
+    if (actor && actor.role !== 'admin' && account !== 'store_safe')
+      assertCashierAccountAccess(actor.role, [account]);
+  }
 
   const shiftId = Number(input.shift_id || 0);
 

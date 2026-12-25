@@ -1,3 +1,9 @@
+import { configuredAccountLabel } from '../../../shared/payment-method-settings';
+import { getPaymentMethodSettings } from './payment-method-settings.repo';
+import {
+  isRegisteredCustomFinancialAccount,
+  getFinancialAccount,
+} from './financial-accounts.repo';
 import { getDb } from '../db';
 import { getCustomerDueSummary } from './customers.repo';
 import { getSupplierDueSummary } from './suppliers.repo';
@@ -130,6 +136,13 @@ const CASH_ACCOUNT_ORDER = `
 `;
 
 function getCashAccountLabel(account: string) {
+  const configured = configuredAccountLabel(
+    getPaymentMethodSettings(),
+    account,
+  );
+  if (configured) return configured;
+  if (isRegisteredCustomFinancialAccount(account))
+    return getFinancialAccount(account).name;
   switch (account) {
     case 'store_cash':
       return 'كاش درج المحل';
@@ -3093,6 +3106,7 @@ export function getReportsSummary(input?: ReportFilter) {
               'owner_vodafone',
               'fawry_machine'
             ) THEN payment_method
+            WHEN EXISTS (SELECT 1 FROM financial_accounts fa WHERE fa.code=cash_movements.payment_method AND fa.is_system=0) THEN payment_method
             ELSE 'store_cash'
           END AS account,
           direction,
@@ -3112,6 +3126,21 @@ export function getReportsSummary(input?: ReportFilter) {
       total_out: Number(row.total_out || 0),
       balance: Number(row.balance || 0),
     }));
+
+  for (const row of getDb()
+    .prepare(
+      'SELECT code FROM financial_accounts WHERE is_system=0 ORDER BY id',
+    )
+    .all() as Array<{ code: string }>) {
+    if (!cashAccounts.some((account) => account.payment_method === row.code))
+      cashAccounts.push({
+        payment_method: row.code,
+        label: getCashAccountLabel(row.code),
+        total_in: 0,
+        total_out: 0,
+        balance: 0,
+      });
+  }
 
   const cashAccountsTotalBalance = cashAccounts.reduce(
     (sum: number, account: any) => sum + Number(account.balance || 0),

@@ -1,3 +1,5 @@
+import { listCustomFinancialAccountCodes } from './financial-accounts.repo';
+import { restrictedCashAccountCodes } from './payment-method-settings.repo';
 import { getDb } from '../db';
 import { listSaleExchanges } from './sales-exchange.repo';
 
@@ -89,8 +91,18 @@ export type SaleCorrectionPreview = {
   } | null;
 };
 
-function readAccounts() {
-  return ACCOUNTS.map((account) => ({
+function readAccounts(actorId: number) {
+  const actor = getDb()
+    .prepare('SELECT role FROM users WHERE id=?')
+    .get(actorId) as { role: string } | undefined;
+  const privateCodes =
+    actor?.role === 'admin' ? [] : restrictedCashAccountCodes();
+  return [
+    ...ACCOUNTS,
+    ...listCustomFinancialAccountCodes().filter(
+      (code) => !privateCodes.includes(code),
+    ),
+  ].map((account) => ({
     account,
 
     balance: getCashSummary({
@@ -212,6 +224,7 @@ function readOriginal(kind: Kind, id: number) {
 function runPreview(
   kind: Kind,
   operationId: number,
+  actorId: number,
   items: Array<{
     variant_id?: number;
     new_variant_id?: number;
@@ -236,7 +249,7 @@ function runPreview(
     db.transaction(() => {
       const original = readOriginal(kind, operationId);
 
-      const accountsBefore = readAccounts();
+      const accountsBefore = readAccounts(actorId);
 
       const inventoryBefore = readInventory(affectedVariants);
 
@@ -248,7 +261,7 @@ function runPreview(
        */
       const result = execute();
 
-      const accountsAfter = readAccounts();
+      const accountsAfter = readAccounts(actorId);
 
       const inventoryAfter = readInventory(affectedVariants);
 
@@ -395,13 +408,21 @@ function runPreview(
 }
 
 export function previewSaleReturnCorrection(input: UpdateSaleReturnInput) {
-  return runPreview('return', input.return_id, input.items, () =>
-    updateSaleReturn(input),
+  return runPreview(
+    'return',
+    input.return_id,
+    input.actor_id,
+    input.items,
+    () => updateSaleReturn(input),
   );
 }
 
 export function previewSaleExchangeCorrection(input: UpdateSaleExchangeInput) {
-  return runPreview('exchange', input.exchange_id, input.items, () =>
-    updateSaleExchange(input),
+  return runPreview(
+    'exchange',
+    input.exchange_id,
+    input.actor_id,
+    input.items,
+    () => updateSaleExchange(input),
   );
 }

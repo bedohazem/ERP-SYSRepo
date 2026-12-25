@@ -1,3 +1,4 @@
+import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
 import { useEffect, useState } from 'react';
 import RecordExecutionTime from '../../components/RecordExecutionTime';
 import { formatStoreExecutionTime as formatDate } from '../../utils/store-time-display';
@@ -28,6 +29,8 @@ type ActivityFilters = {
 };
 
 export default function ActivityLogPage() {
+  usePaymentMethodSettings();
+
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);

@@ -1,9 +1,10 @@
+import {
+  useFinancialAccountOptions,
+  usePaymentMethodSettings,
+} from '../../utils/use-payment-method-settings';
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '../../store/auth.store';
-import {
-  CASH_ACCOUNT_OPTIONS,
-  getPaymentMethodLabel,
-} from '../../utils/payment-method';
+import { getPaymentMethodLabel } from '../../utils/payment-method';
 import FinancialCancelModal from '../../components/FinancialCancelModal';
 import MultiSelectFilter from '../../components/MultiSelectFilter';
 import PaginationBar, {
@@ -98,20 +99,13 @@ const CASH_DIRECTION_FILTER_OPTIONS = [
   { value: 'out', label: 'خارج' },
 ];
 
-const CASH_SUMMARY_ACCOUNT_OPTIONS = [
-  ...CASH_ACCOUNT_OPTIONS,
-  {
-    value: 'store_safe',
-    label: 'الخزنة الآمنة',
-  },
-];
-
 export default function CashPage() {
   const currentUser = useAuthStore((s) => s.user);
   const isAdmin = currentUser?.role === 'admin';
-  const cashSummaryAccountOptions = isAdmin
-    ? CASH_SUMMARY_ACCOUNT_OPTIONS
-    : CASH_ACCOUNT_OPTIONS;
+  const paymentCatalog = usePaymentMethodSettings();
+  const { CASH_ACCOUNT_OPTIONS: cashSummaryAccountOptions } =
+    useFinancialAccountOptions();
+  const cashEntryAccountOptions = cashSummaryAccountOptions;
   const [summary, setSummary] = useState<CashSummary | null>(null);
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [movementsTotal, setMovementsTotal] = useState(0);
@@ -258,8 +252,9 @@ export default function CashPage() {
       offset: (safePage - 1) * SYSTEM_PAGE_SIZE,
     };
     try {
+      const availableAccounts = cashSummaryAccountOptions;
       const accountSummariesPromise = Promise.all(
-        cashSummaryAccountOptions.map(async (option) => {
+        availableAccounts.map(async (option) => {
           const accountSummary = await window.api.getCashSummary({
             payment_method: option.value,
           });
@@ -618,6 +613,7 @@ export default function CashPage() {
       window.clearTimeout(handle);
     };
   }, [
+    paymentCatalog,
     movementsPage,
     dateBasis,
     shiftFilter,
@@ -834,7 +830,7 @@ export default function CashPage() {
             <td class="${item.direction === 'in' ? 'in' : 'out'}">
               ${money(item.amount)}
             </td>
-            <td>${getPaymentMethodLabel(item.payment_method)}</td>
+            <td>${escapeHtml(getPaymentMethodLabel(item.payment_method))}</td>
             <td>${escapeHtml(item.display_notes || item.notes || '—')}</td>
             <td>${escapeHtml(item.created_by_name || '—')}</td>
             <td>${formatDate(item.created_at)}<br>${escapeHtml(formatMovementShift(item))}<br>يوم العمل: ${formatAccountingDate(item)}</td>
@@ -1879,7 +1875,7 @@ export default function CashPage() {
                   onChange={(e) => setPaymentMethod(e.target.value)}
                   style={inputStyle}
                 >
-                  {CASH_ACCOUNT_OPTIONS.map((option) => (
+                  {cashEntryAccountOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
@@ -1941,7 +1937,7 @@ export default function CashPage() {
                   onChange={(e) => setTransferFromAccount(e.target.value)}
                   style={inputStyle}
                 >
-                  {CASH_SUMMARY_ACCOUNT_OPTIONS.map((option) => {
+                  {cashSummaryAccountOptions.map((option) => {
                     const balance = Number(
                       accountBalances.find(
                         (account) => account.value === option.value,
@@ -1963,7 +1959,7 @@ export default function CashPage() {
                   onChange={(e) => setTransferToAccount(e.target.value)}
                   style={inputStyle}
                 >
-                  {CASH_SUMMARY_ACCOUNT_OPTIONS.map((option) => (
+                  {cashSummaryAccountOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
@@ -2053,7 +2049,7 @@ export default function CashPage() {
                   onChange={(e) => setEditTransferFrom(e.target.value)}
                   style={inputStyle}
                 >
-                  {CASH_SUMMARY_ACCOUNT_OPTIONS.map((option) => (
+                  {cashSummaryAccountOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
@@ -2067,7 +2063,7 @@ export default function CashPage() {
                   onChange={(e) => setEditTransferTo(e.target.value)}
                   style={inputStyle}
                 >
-                  {CASH_SUMMARY_ACCOUNT_OPTIONS.map((option) => (
+                  {cashSummaryAccountOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
@@ -2099,7 +2095,7 @@ export default function CashPage() {
                   onChange={(e) => setEditMovementAccount(e.target.value)}
                   style={inputStyle}
                 >
-                  {CASH_ACCOUNT_OPTIONS.map((option) => (
+                  {cashEntryAccountOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>

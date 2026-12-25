@@ -1,3 +1,6 @@
+import { financialAccountInputValues } from '../database/repositories/financial-accounts.repo';
+import { normalizeSupplierTransferFee } from '../../shared/supplier-transfer-fee';
+import { assertEnabledPaymentMethod } from '../database/repositories/payment-method-settings.repo';
 import { ipcMain } from 'electron';
 import { pickAuditFields, runCriticalActionWithAudit } from './activity-helper';
 import {
@@ -22,7 +25,7 @@ import {
   cancelSupplierAdvancePayment,
   updateSupplierAdvancePayment,
 } from '../database/repositories/supplier-advances.repo';
-import { resolveCashAccountKey } from '../../shared/cash-accounts';
+import { resolveCashAccount } from '../database/repositories/cash.repo';
 import {
   optionalBooleanValue,
   optionalNonNegativeInteger,
@@ -148,14 +151,14 @@ export function registerSuppliersIpc(): void {
 
     const method = requireEnumValue(
       payload.payment_method,
-      [
+      financialAccountInputValues([
         'store_cash',
         'store_safe',
         'owner_cash',
         'owner_bank',
         'owner_vodafone',
         'fawry_machine',
-      ] as const,
+      ]),
       'الحساب المالي',
     );
 
@@ -165,7 +168,7 @@ export function registerSuppliersIpc(): void {
         'رقم الدفعة المقدمة',
       ),
       amount: requirePositiveFinancialMoney(payload.amount, 'المبلغ الجديد'),
-      payment_method: resolveCashAccountKey(method),
+      payment_method: resolveCashAccount(method),
       notes: optionalTrimmedString(
         payload.notes,
         'ملاحظات الدفعة المقدمة',
@@ -371,10 +374,11 @@ export function registerSuppliersIpc(): void {
       'fawry_machine',
     ];
 
-    if (!allowedMethods.includes(paymentMethod)) {
+    if (!financialAccountInputValues(allowedMethods).includes(paymentMethod)) {
       throw new Error('الحساب المالي غير صحيح');
     }
 
+    assertEnabledPaymentMethod(paymentMethod);
     if (actor.role !== 'admin' && paymentMethod === 'store_safe') {
       throw new Error('الخزنة الآمنة متاحة للمدير فقط');
     }
@@ -385,7 +389,11 @@ export function registerSuppliersIpc(): void {
         payload.amount,
         'مبلغ الدفعة المقدمة',
       ),
-      payment_method: resolveCashAccountKey(paymentMethod),
+      payment_method: resolveCashAccount(paymentMethod),
+      transfer_fee:
+        payload.transfer_fee === undefined
+          ? undefined
+          : normalizeSupplierTransferFee(payload.transfer_fee),
       notes: optionalTrimmedString(
         payload.notes,
         'ملاحظات الدفعة المقدمة',

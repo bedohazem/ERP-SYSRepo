@@ -1,3 +1,4 @@
+import { usePaymentMethodSettings } from '../utils/use-payment-method-settings';
 import { formatMoney } from '../../shared/money';
 import { getPaymentMethodLabel } from '../utils/payment-method';
 
@@ -295,6 +296,8 @@ export default function SaleAuditChanges({
   before: AuditSnapshot;
   after: AuditSnapshot;
 }) {
+  usePaymentMethodSettings();
+
   const beforeSale = before?.sale || {};
   const afterSale = after?.sale || {};
 

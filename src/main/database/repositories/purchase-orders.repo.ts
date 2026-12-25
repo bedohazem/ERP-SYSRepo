@@ -1030,6 +1030,7 @@ export function receivePurchaseOrder(input: {
   actor_id: number;
 
   paid_amount?: number;
+  transfer_fee?: number;
   settle_full_balance?: boolean;
   payment_method?: string;
 
@@ -1089,6 +1090,7 @@ export function receivePurchaseOrder(input: {
       supplier_id: Number(snapshot.order.supplier_id),
 
       paid_amount: input.paid_amount,
+      transfer_fee: input.transfer_fee,
       settle_full_balance: input.settle_full_balance,
       discount_type: input.discount_type,
 

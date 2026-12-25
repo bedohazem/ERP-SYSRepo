@@ -1,3 +1,5 @@
+import { isRegisteredCustomFinancialAccount } from './financial-accounts.repo';
+import { assertCashierAccountAccess } from './payment-method-settings.repo';
 import { getDb } from '../db';
 
 import { cancelSaleReturn, createSaleReturn } from './sales.repo';
@@ -129,7 +131,11 @@ function resolveCorrectionAccount(
 
   const candidate = requested ?? originalAccount;
 
-  if (typeof candidate !== 'string' || !allowedAccounts.has(candidate)) {
+  if (
+    typeof candidate !== 'string' ||
+    (!allowedAccounts.has(candidate) &&
+      !isRegisteredCustomFinancialAccount(candidate))
+  ) {
     throw new Error('الحساب المالي غير صحيح');
   }
 
@@ -142,6 +148,7 @@ function resolveCorrectionAccount(
     throw new Error('الخزنة الآمنة متاحة لمدير النظام فقط');
   }
 
+  assertCashierAccountAccess(actor.role, [originalAccount, account]);
   return account;
 }
 
