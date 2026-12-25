@@ -38,8 +38,33 @@ export function registerReportsIpc(): void {
     const cashAccounts = report.cashAccounts.filter(
       (row) => !restricted.has(row.payment_method),
     );
+    // ERP_FINANCE_REPORT_PRIVACY_V23H
+    const restrictedPaymentMethods = new Set(restricted);
+
+    const aliases: Record<string, string[]> = {
+      store_cash: ['cash'],
+      owner_bank: ['bank', 'bank_transfer'],
+      owner_vodafone: ['wallet'],
+      fawry_machine: ['card'],
+    };
+
+    for (const code of restricted) {
+      for (const alias of aliases[code] ?? []) {
+        restrictedPaymentMethods.add(alias);
+      }
+    }
+
+    const paymentMethods = (
+      report.paymentMethods as Array<{
+        payment_method: string;
+        count: number;
+        total: number;
+      }>
+    ).filter((row) => !restrictedPaymentMethods.has(row.payment_method));
+
     return {
       ...report,
+      paymentMethods,
       cashAccounts,
       cashAccountsTotalBalance: roundFinancial(
         cashAccounts.reduce((sum, row) => sum + row.balance, 0),

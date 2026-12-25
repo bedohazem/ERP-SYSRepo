@@ -541,4 +541,167 @@ describe('financial account registry V22B', () => {
       ).balance,
     ).toBeCloseTo(20, 6);
   });
+
+  // ERP_FINANCE_RESTORE_REGRESSION_V23G
+  it('preserves referenced accounts during settings restore without changing financial records', async () => {
+    const { restorePendingFinancialAccounts } =
+      await import('../../src/main/database/repositories/financial-accounts.repo');
+
+    const admin = client(findUserByUsername('admin')!.id);
+
+    const makeAccount = (name: string) =>
+      invoke<FinancialAccount>(admin, 'settings:create-financial-account', {
+        ...account,
+        name,
+        payment_enabled: true,
+      });
+
+    const unused = await makeAccount('Restore unused');
+    const used = await makeAccount('Restore used');
+    const historical = await makeAccount('Restore historical');
+
+    await invoke(admin, 'cash:create-movement', {
+      type: 'deposit',
+      amount: 100,
+      payment_method: used.code,
+    });
+
+    await invoke(admin, 'cash:create-movement', {
+      type: 'withdraw',
+      amount: 100,
+      payment_method: used.code,
+    });
+
+    const db = getDb();
+
+    db.exec('CREATE TABLE v23g_test_references (payload TEXT NOT NULL)');
+
+    try {
+      db.prepare('INSERT INTO v23g_test_references(payload) VALUES (?)').run(
+        JSON.stringify({
+          payment_method: historical.code,
+          cancelled: true,
+        }),
+      );
+
+      const before = snapshot();
+
+      await expect(
+        invoke(admin, 'settings:delete-financial-account', historical.code),
+      ).rejects.toThrow();
+
+      restorePendingFinancialAccounts(JSON.stringify([]));
+
+      const codes = listFinancialAccounts().map((row) => row.code);
+
+      expect(codes).not.toContain(unused.code);
+      expect(codes).toContain(used.code);
+      expect(codes).toContain(historical.code);
+
+      expect(snapshot()).toEqual(before);
+    } finally {
+      db.exec('DROP TABLE v23g_test_references');
+    }
+  });
+
+  // ERP_FINANCE_REPORT_PRIVACY_REGRESSION_V23H
+  it('protects private collection breakdowns without changing report totals', async () => {
+    const adminId = findUserByUsername('admin')!.id;
+    const admin = client(adminId);
+
+    const user = createUser(
+      'Report Privacy Cashier',
+      'v23h_cashier',
+      'Cashier1234',
+      'cashier',
+    );
+
+    setUserPermissions(user.id, ['reports.view']);
+    const cashier = client(user.id);
+
+    const visible = await invoke<FinancialAccount>(
+      admin,
+      'settings:create-financial-account',
+      {
+        ...account,
+        name: 'Public V23H',
+        payment_enabled: true,
+        cashier_enabled: true,
+      },
+    );
+
+    const hidden = await invoke<FinancialAccount>(
+      admin,
+      'settings:create-financial-account',
+      {
+        ...account,
+        name: 'Private V23H',
+        payment_enabled: true,
+        cashier_enabled: false,
+      },
+    );
+
+    const methods = defaultPaymentMethodSettings();
+
+    methods.owner_bank = {
+      enabled: true,
+      label: 'Private legacy bank',
+      cashier_enabled: false,
+    };
+
+    await invoke(admin, 'settings:save-payment-methods', methods);
+
+    for (const [payment_method, amount] of [
+      [visible.code, 120],
+      [hidden.code, 230],
+      ['owner_bank', 340],
+    ] as const) {
+      createCashMovement({
+        type: 'customer_payment',
+        direction: 'in',
+        amount,
+        payment_method,
+        created_by: adminId,
+      });
+    }
+
+    type Report = {
+      paymentMethods: Array<{
+        payment_method: string;
+        count: number;
+        total: number;
+      }>;
+    };
+
+    const full = await invoke<Report>(admin, 'reports:summary', {});
+
+    const limited = await invoke<Report>(cashier, 'reports:summary', {});
+
+    const totals = (report: Report) =>
+      Object.fromEntries(
+        report.paymentMethods.map((row) => [row.payment_method, row.total]),
+      );
+
+    expect(totals(full)[visible.code]).toBe(120);
+    expect(totals(full)[hidden.code]).toBe(230);
+    expect(totals(full).bank_transfer).toBe(340);
+
+    expect(totals(limited)[visible.code]).toBe(120);
+    expect(totals(limited)).not.toHaveProperty(hidden.code);
+    expect(totals(limited)).not.toHaveProperty('bank_transfer');
+
+    const publicFields = (report: Report) =>
+      Object.fromEntries(
+        Object.entries(report).filter(
+          ([key]) =>
+            ![
+              'paymentMethods',
+              'cashAccounts',
+              'cashAccountsTotalBalance',
+            ].includes(key),
+        ),
+      );
+
+    expect(publicFields(limited)).toEqual(publicFields(full));
+  });
 });
