@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type {
   FinancialAccount,
   FinancialAccountInput,
@@ -252,6 +253,21 @@ export default function FinancialAccountRegistryPanel() {
   const [error, setError] = useState('');
   const [dialogError, setDialogError] = useState('');
   const [message, setMessage] = useState('');
+  // ERP_FINANCE_TOAST_V23D
+  const [pendingDelete, setPendingDelete] = useState<FinancialAccount | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!message && !error) return;
+    const timeout = window.setTimeout(
+      () => {
+        setMessage('');
+        setError('');
+      },
+      error ? 7000 : 4000,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [message, error]);
   const [search, setSearch] = useState('');
   const saving = useRef(false);
   useEffect(() => {
@@ -345,14 +361,8 @@ export default function FinancialAccountRegistryPanel() {
   // ERP_FINANCE_LIFECYCLE_V23C
   async function removeAccount(row: FinancialAccount) {
     if (row.is_system || busy || editor || saving.current) return;
-    if (
-      !window.confirm(
-        'حذف حساب «' +
-          row.name +
-          '» نهائيًا؟ يسمح بالحذف فقط إذا لم يستخدم من قبل.',
-      )
-    )
-      return;
+    if (pendingDelete?.code !== row.code) return;
+    setPendingDelete(null);
     saving.current = true;
     setBusy(true);
     setError('');
@@ -391,21 +401,73 @@ export default function FinancialAccountRegistryPanel() {
         <button
           type="button"
           className="erp-fa-primary"
-          disabled={loading || busy || editor !== null}
+          disabled={
+            loading || busy || editor !== null || pendingDelete !== null
+          }
           onClick={() => begin(null)}
         >
           + إنشاء حساب مالي
         </button>
       </header>
-      {error && (
-        <p role="alert" className="erp-fa-error">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p role="status" className="erp-fa-success">
-          {message}
-        </p>
+      {createPortal(
+        <div className="erp-fa-toast-host" dir="rtl">
+          {pendingDelete ? (
+            <div
+              className="erp-fa-toast erp-fa-toast-confirm"
+              role="group"
+              aria-label="تأكيد حذف الحساب المالي"
+            >
+              <div className="erp-fa-toast-copy">
+                <strong>حذف حساب مالي</strong>
+                <span>
+                  حذف حساب «{pendingDelete.name}» نهائيًا؟ يسمح بالحذف فقط إذا
+                  لم يستخدم من قبل.
+                </span>
+              </div>
+              <div className="erp-fa-toast-actions">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setPendingDelete(null)}
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  className="erp-fa-toast-danger"
+                  disabled={busy}
+                  onClick={() => void removeAccount(pendingDelete!)}
+                >
+                  حذف الحساب
+                </button>
+              </div>
+            </div>
+          ) : error || message ? (
+            <div
+              className={`erp-fa-toast ${error ? 'is-error' : 'is-success'}`}
+            >
+              <div
+                className="erp-fa-toast-copy"
+                role={error ? 'alert' : 'status'}
+              >
+                <strong>{error ? 'تعذر إتمام العملية' : 'تم بنجاح'}</strong>
+                <span>{error || message}</span>
+              </div>
+              <button
+                type="button"
+                className="erp-fa-toast-close"
+                aria-label="إغلاق الإشعار"
+                onClick={() => {
+                  setError('');
+                  setMessage('');
+                }}
+              >
+                ×
+              </button>
+            </div>
+          ) : null}
+        </div>,
+        document.body,
       )}
       <div className="erp-fa-toolbar">
         <input
@@ -416,7 +478,9 @@ export default function FinancialAccountRegistryPanel() {
         />
         <button
           type="button"
-          disabled={loading || busy || editor !== null}
+          disabled={
+            loading || busy || editor !== null || pendingDelete !== null
+          }
           onClick={() => void reload()}
         >
           تحديث
@@ -456,7 +520,7 @@ export default function FinancialAccountRegistryPanel() {
               <div className="erp-fa-row-actions">
                 <button
                   type="button"
-                  disabled={busy || editor !== null}
+                  disabled={busy || editor !== null || pendingDelete !== null}
                   onClick={() => begin(row)}
                 >
                   تعديل
@@ -467,7 +531,7 @@ export default function FinancialAccountRegistryPanel() {
                     className={
                       row.payment_enabled ? 'erp-fa-disable' : 'erp-fa-enable'
                     }
-                    disabled={busy || editor !== null}
+                    disabled={busy || editor !== null || pendingDelete !== null}
                     title={
                       row.payment_enabled
                         ? 'تعطيل الدفع مع الاحتفاظ بالحساب ورصيده'
@@ -490,8 +554,12 @@ export default function FinancialAccountRegistryPanel() {
                   <button
                     type="button"
                     className="erp-fa-delete"
-                    disabled={busy || editor !== null}
-                    onClick={() => void removeAccount(row)}
+                    disabled={busy || editor !== null || pendingDelete !== null}
+                    onClick={() => {
+                      setError('');
+                      setMessage('');
+                      setPendingDelete(row);
+                    }}
                   >
                     حذف
                   </button>

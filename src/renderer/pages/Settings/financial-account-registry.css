@@ -291,3 +291,95 @@
   color: var(--danger, #ef4444);
   border-color: color-mix(in srgb, var(--danger, #ef4444) 35%, transparent);
 }
+
+/* ERP_FINANCE_TOAST_V23D */
+.erp-fa-toast-host {
+  position: fixed;
+  inset-inline-start: 18px;
+  bottom: 18px;
+  z-index: 2147483000;
+  width: min(400px, calc(100vw - 36px));
+  pointer-events: none;
+}
+.erp-fa-toast {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  border: 1px solid var(--border, #475569);
+  border-inline-start: 4px solid var(--primary, #2563eb);
+  background: var(--panel-2, #1e293b);
+  color: var(--text, #f8fafc);
+  border-radius: 12px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
+  padding: 14px;
+  font: inherit;
+}
+.erp-fa-toast.is-success {
+  border-inline-start-color: var(--success, #16a34a);
+}
+.erp-fa-toast.is-error,
+.erp-fa-toast-confirm {
+  border-inline-start-color: var(--danger, #dc2626);
+}
+.erp-fa-toast-confirm {
+  grid-template-columns: minmax(0, 1fr);
+}
+.erp-fa-toast-copy {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.erp-fa-toast-copy span {
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+.erp-fa-toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.erp-fa-toast button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  border: 1px solid var(--border, #475569);
+  background: transparent;
+  border-radius: 8px;
+  padding: 7px 12px;
+}
+.erp-fa-toast button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.erp-fa-toast button:focus-visible {
+  outline: 2px solid var(--primary, #2563eb);
+  outline-offset: 2px;
+}
+.erp-fa-toast .erp-fa-toast-danger {
+  background: #b91c1c;
+  color: #fff;
+  border-color: #b91c1c;
+}
+.erp-fa-toast .erp-fa-toast-close {
+  padding: 0 8px;
+  font-size: 1.3rem;
+}
+
+/* ERP_FINANCE_TOAST_CENTER_V23F1 */
+.erp-fa-toast-host {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, calc(100vw - 32px));
+}
+
+.erp-fa-toast {
+  background: #111827;
+  color: #f8fafc;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  padding: 18px;
+}

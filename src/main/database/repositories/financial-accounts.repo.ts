@@ -130,77 +130,86 @@ export function updatePendingFinancialAccount(
 // ERP_FINANCE_LIFECYCLE_V23C
 // Account codes are durable references, including inside historical JSON snapshots.
 // Fail closed if any non-definition record refers to the account.
+
+// ERP_FINANCE_RESTORE_GUARD_V23G
+function hasFinancialAccountReferences(account: FinancialAccount): boolean {
+  const db = getDb();
+  const code = account.code;
+  const quote = (name: string) => '"' + name.replace(/"/g, '""') + '"';
+  // Include cancelled movements, held documents, and JSON references.
+  const tables = db
+    .prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+    )
+    .all() as Array<{ name: string }>;
+  for (const { name } of tables) {
+    if (name === 'financial_accounts' || name === 'activity_logs') continue;
+    const columns = db
+      .prepare('PRAGMA table_info(' + quote(name) + ')')
+      .all() as Array<{ name: string }>;
+    if (columns.length) {
+      const where = columns
+        .map(
+          (column) => 'instr(CAST(' + quote(column.name) + ' AS TEXT), ?) > 0',
+        )
+        .join(' OR ');
+      if (
+        db
+          .prepare(
+            'SELECT 1 FROM ' + quote(name) + ' WHERE ' + where + ' LIMIT 1',
+          )
+          .get(...columns.map(() => code))
+      )
+        return true;
+    }
+    // Also guard any schema-level reference by numeric id, even if a future FK cascades.
+    const keys = db
+      .prepare('PRAGMA foreign_key_list(' + quote(name) + ')')
+      .all() as Array<{ table: string; from: string; to: string | null }>;
+    for (const key of keys) {
+      if (key.table !== 'financial_accounts') continue;
+      if (key.to !== 'code' && key.to !== 'id' && key.to !== null) return true;
+      const value = key.to === 'code' ? account.code : account.id;
+      if (
+        db
+          .prepare(
+            'SELECT 1 FROM ' +
+              quote(name) +
+              ' WHERE ' +
+              quote(key.from) +
+              ' = ? LIMIT 1',
+          )
+          .get(value)
+      )
+        return true;
+    }
+  }
+  // Definition-only audit history must survive deletion; other logged use blocks it.
+  if (
+    db
+      .prepare(
+        `SELECT 1 FROM activity_logs WHERE instr(COALESCE(details, ''), ?) > 0
+      AND NOT (COALESCE(entity, '') = 'financial_accounts' AND action IN
+      ('financial_account_created','financial_account_updated','financial_account_disabled','financial_account_enabled','financial_account_deleted')) LIMIT 1`,
+      )
+      .get(code)
+  )
+    return true;
+
+  return false;
+}
+
 export function deleteUnusedFinancialAccount(code: unknown): FinancialAccount {
   if (!isCustomFinancialAccountCode(code))
     throw new Error('لا يمكن حذف حساب مرتبط بالنظام');
   const db = getDb();
-  const quote = (name: string) => '"' + name.replace(/"/g, '""') + '"';
   return db.transaction(() => {
     const account = getFinancialAccount(code);
     if (account.is_system) throw new Error('لا يمكن حذف حساب مرتبط بالنظام');
     const reject = () => {
       throw new Error('الحساب له عمليات أو مراجع سابقة؛ يمكن تعطيله فقط');
     };
-    // Include cancelled movements, held documents, and JSON references.
-    const tables = db
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-      )
-      .all() as Array<{ name: string }>;
-    for (const { name } of tables) {
-      if (name === 'financial_accounts' || name === 'activity_logs') continue;
-      const columns = db
-        .prepare('PRAGMA table_info(' + quote(name) + ')')
-        .all() as Array<{ name: string }>;
-      if (columns.length) {
-        const where = columns
-          .map(
-            (column) =>
-              'instr(CAST(' + quote(column.name) + ' AS TEXT), ?) > 0',
-          )
-          .join(' OR ');
-        if (
-          db
-            .prepare(
-              'SELECT 1 FROM ' + quote(name) + ' WHERE ' + where + ' LIMIT 1',
-            )
-            .get(...columns.map(() => code))
-        )
-          reject();
-      }
-      // Also guard any schema-level reference by numeric id, even if a future FK cascades.
-      const keys = db
-        .prepare('PRAGMA foreign_key_list(' + quote(name) + ')')
-        .all() as Array<{ table: string; from: string; to: string | null }>;
-      for (const key of keys) {
-        if (key.table !== 'financial_accounts') continue;
-        if (key.to !== 'code' && key.to !== 'id' && key.to !== null) reject();
-        const value = key.to === 'code' ? account.code : account.id;
-        if (
-          db
-            .prepare(
-              'SELECT 1 FROM ' +
-                quote(name) +
-                ' WHERE ' +
-                quote(key.from) +
-                ' = ? LIMIT 1',
-            )
-            .get(value)
-        )
-          reject();
-      }
-    }
-    // Definition-only audit history must survive deletion; other logged use blocks it.
-    if (
-      db
-        .prepare(
-          `SELECT 1 FROM activity_logs WHERE instr(COALESCE(details, ''), ?) > 0
-      AND NOT (COALESCE(entity, '') = 'financial_accounts' AND action IN
-      ('financial_account_created','financial_account_updated','financial_account_disabled','financial_account_enabled','financial_account_deleted')) LIMIT 1`,
-        )
-        .get(code)
-    )
-      reject();
+    if (hasFinancialAccountReferences(account)) reject();
     const removed = db
       .prepare('DELETE FROM financial_accounts WHERE code=? AND is_system=0')
       .run(code);
@@ -277,11 +286,7 @@ export function restorePendingFinancialAccounts(value: unknown) {
     const protectedRows = exportPendingFinancialAccounts().filter(
       (row) =>
         !incoming.has(row.code) &&
-        !!db
-          .prepare(
-            'SELECT 1 FROM cash_movements WHERE payment_method=? LIMIT 1',
-          )
-          .get(row.code),
+        hasFinancialAccountReferences(getFinancialAccount(row.code)),
     );
     normalizePendingFinancialAccounts([...protectedRows, ...rows]);
     for (const code of listCustomFinancialAccountCodes())
