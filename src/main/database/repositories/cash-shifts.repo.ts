@@ -1,3 +1,4 @@
+import { assertFinancialAccountOpen } from './payment-method-settings.repo';
 import { assertCashierAccountAccess } from './payment-method-settings.repo';
 import { getDb } from '../db';
 import {
@@ -3548,6 +3549,8 @@ export function resolveCashShiftVariance(input: ResolveCashShiftVarianceInput) {
     if (reversalAccount === 'store_cash') {
       throw new Error('لا يمكن عكس فرق شفت مغلق على درج المحل');
     }
+
+    assertFinancialAccountOpen(reversalAccount);
   }
 
   const tx = db.transaction(() => {

@@ -1,3 +1,4 @@
+import { assertPaymentMethodChange } from './payment-method-settings.repo';
 import { parseStoredUtcTimestamp } from '../../../shared/business-time';
 import { getDb } from '../db';
 import { createCashMovement, resolveCashAccount } from './cash.repo';
@@ -2217,6 +2218,8 @@ export function updateCustomerPaymentBatch(input: {
   );
 
   const newAccount = resolveCashAccount(newPaymentMethod);
+
+  assertPaymentMethodChange(newAccount, [oldAccount]);
 
   const financialShift = resolveFinancialOperationShift(
     actorId,

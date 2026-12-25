@@ -1,3 +1,7 @@
+import {
+  assertEnabledPaymentMethod,
+  assertPaymentMethodChange,
+} from './payment-method-settings.repo';
 import { isRegisteredCustomFinancialAccount } from './financial-accounts.repo';
 import { getDb } from '../db';
 import {
@@ -2738,6 +2742,9 @@ export function createSaleReturn(input: {
   user_id: number;
   reason?: string | null;
   refund_payment_method?: string | null;
+
+  /** حساب العملية قبل التعديل؛ يظل مقبولًا حتى لو تعطل. */
+  previous_account?: string | null;
   items: Array<{
     sale_item_id: number;
     variant_id: number;
@@ -4018,6 +4025,10 @@ export function createSaleReturn(input: {
       roundMoney(returnValue - debtReductionAmount),
     );
 
+    if (cashRefundAmount > 0) {
+      assertPaymentMethodChange(refundPaymentMethod, [input.previous_account]);
+    }
+
     const financialShift = resolveFinancialOperationShift(
       userId,
       [refundPaymentMethod],
@@ -4798,6 +4809,19 @@ export function updateSaleInvoice(input: UpdateSaleInvoiceInput) {
             ]
           : [];
 
+    const previousMethods = [
+      sale.payment_method,
+      ...oldPayments.map((payment) => payment.payment_method),
+    ];
+
+    for (const payment of input.payments?.length
+      ? input.payments
+      : [{ payment_method: input.payment_method }]) {
+      if (payment.payment_method !== 'split') {
+        assertPaymentMethodChange(payment.payment_method, previousMethods);
+      }
+    }
+
     for (const payment of oldPayments) {
       if (Number(payment.amount || 0) <= 0) {
         continue;
@@ -5016,6 +5040,8 @@ export function cancelSaleInvoice(input: {
         '\u062d\u0633\u0627\u0628 \u0631\u062f \u0627\u0644\u0645\u0628\u0644\u063a \u063a\u064a\u0631 \u0635\u062d\u064a\u062d',
       );
     }
+
+    assertEnabledPaymentMethod(refundAccountOverride);
   }
   const tx = db.transaction(() => {
     const sale = db

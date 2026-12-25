@@ -1,3 +1,4 @@
+import { assertPaymentMethodChange } from './payment-method-settings.repo';
 import { getDb } from '../db';
 import {
   findTransferFeeSource,
@@ -774,6 +775,10 @@ export function updateExpense(input: UpdateExpenseInput) {
     paymentMethod !==
     resolveCashAccount(expense.payment_method || 'store_cash');
   const amountChanged = amount !== roundFinancial(Number(expense.amount || 0));
+
+  assertPaymentMethodChange(paymentMethod, [
+    resolveCashAccount(expense.payment_method || 'store_cash'),
+  ]);
 
   if (feeSource) {
     if (

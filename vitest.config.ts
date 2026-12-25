@@ -15,6 +15,7 @@ export default defineConfig({
      */
     fileParallelism: false,
 
-    testTimeout: 10000,
+    // أول إنشاء لقاعدة البيانات بطيء أحيانًا على جهاز Windows في GitHub.
+    testTimeout: 30000,
   },
 });

@@ -1,3 +1,4 @@
+import { assertPaymentMethodChange } from './payment-method-settings.repo';
 import { refundLinkedTransferFee } from './expense.repo';
 import {
   recordLinkedTransferFee,
@@ -417,6 +418,10 @@ export function updateSupplierAdvancePayment(input: {
       .get(oldAdvance.id) as { amount: number };
 
     const allocated = Number(allocatedRow.amount || 0);
+
+    assertPaymentMethodChange(input.payment_method, [
+      oldAdvance.payment_method,
+    ]);
 
     if (allocated > PRECISE_MONEY_EPSILON) {
       if (newAmount + PRECISE_MONEY_EPSILON < allocated) {

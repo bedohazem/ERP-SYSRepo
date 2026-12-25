@@ -2,6 +2,7 @@ import {
   assertCashierAccountAccess,
   getPaymentMethodSettings,
   getPaymentMethodCatalog,
+  assertFinancialAccountOpen,
 } from './payment-method-settings.repo';
 import {
   configuredAccountLabel,
@@ -1711,6 +1712,13 @@ export function updateCashMovement(input: {
       input.payment_method || movement.payment_method || 'store_cash',
     );
 
+    if (
+      newAccount !== resolveCashAccount(movement.payment_method) ||
+      (newType === 'deposit' && movement.type !== 'deposit')
+    ) {
+      assertFinancialAccountOpen(newAccount);
+    }
+
     const notes =
       input.notes === undefined
         ? (movement.notes ?? null)
@@ -1874,6 +1882,14 @@ export function updateCashMovement(input: {
   const toAccount = resolveCashAccount(
     input.to_account || inMovement.payment_method,
   );
+
+  if (fromAccount !== resolveCashAccount(outMovement.payment_method)) {
+    assertFinancialAccountOpen(fromAccount);
+  }
+
+  if (toAccount !== resolveCashAccount(inMovement.payment_method)) {
+    assertFinancialAccountOpen(toAccount);
+  }
 
   if (fromAccount === toAccount) {
     throw new Error('لا يمكن التحويل لنفس الحساب');

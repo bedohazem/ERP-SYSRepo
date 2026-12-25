@@ -1,5 +1,8 @@
 import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
-import { configuredAccountLabel } from '../../../shared/payment-method-settings';
+import {
+  configuredAccountLabel,
+  isFinancialAccountOpen,
+} from '../../../shared/payment-method-settings';
 import { formatStoreExecutionTime } from '../../utils/store-time-display';
 import { useEffect, useState } from 'react';
 
@@ -1131,16 +1134,22 @@ export default function ShiftManagementPage() {
                     onChange={(e) => setReversalAccount(e.target.value)}
                     style={inputStyle}
                   >
-                    {VARIANCE_REVERSAL_ACCOUNT_OPTIONS.map((option) => ({
-                      ...option,
-                      label:
-                        configuredAccountLabel(paymentCatalog, option.value) ??
-                        option.label,
-                    })).map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
+                    {VARIANCE_REVERSAL_ACCOUNT_OPTIONS.filter((option) =>
+                      isFinancialAccountOpen(paymentCatalog, option.value),
+                    )
+                      .map((option) => ({
+                        ...option,
+                        label:
+                          configuredAccountLabel(
+                            paymentCatalog,
+                            option.value,
+                          ) ?? option.label,
+                      }))
+                      .map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
                   </select>
 
                   <div

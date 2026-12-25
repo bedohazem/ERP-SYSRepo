@@ -2763,8 +2763,20 @@ export default function SuppliersPage() {
                     onChange={(e) => setPaymentActionMethod(e.target.value)}
                     style={inputStyle}
                   >
-                    {CASH_ACCOUNT_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
+                    {configuredPaymentOptions(
+                      CASH_ACCOUNT_OPTIONS,
+                      paymentMethodSettings,
+                      {
+                        current: [
+                          paymentAction.entry?.payment_method || 'store_cash',
+                        ],
+                      },
+                    ).map((option) => (
+                      <option
+                        key={option.value}
+                        value={option.value}
+                        disabled={option.disabled}
+                      >
                         {option.label}
                       </option>
                     ))}
@@ -2985,8 +2997,16 @@ export default function SuppliersPage() {
                       onChange={(e) => setBalanceActionMethod(e.target.value)}
                       style={inputStyle}
                     >
-                      {CASH_ACCOUNT_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
+                      {configuredPaymentOptions(
+                        CASH_ACCOUNT_OPTIONS,
+                        paymentMethodSettings,
+                        { current: [balanceAction.paymentMethod] },
+                      ).map((option) => (
+                        <option
+                          key={option.value}
+                          value={option.value}
+                          disabled={option.disabled}
+                        >
                           {option.label}
                         </option>
                       ))}
@@ -3271,7 +3291,7 @@ export default function SuppliersPage() {
                 {configuredPaymentOptions(
                   CASH_ACCOUNT_OPTIONS,
                   paymentMethodSettings,
-                  { retain: [advanceMethod], allowDisabled: false },
+                  { retain: [advanceMethod] },
                 ).map((option) => (
                   <option
                     key={option.value}
@@ -3480,7 +3500,7 @@ export default function SuppliersPage() {
                   {configuredPaymentOptions(
                     CASH_ACCOUNT_OPTIONS,
                     paymentMethodSettings,
-                    { retain: [paymentMethod], allowDisabled: false },
+                    { retain: [paymentMethod] },
                   ).map((option) => (
                     <option
                       key={option.value}

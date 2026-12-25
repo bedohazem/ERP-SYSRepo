@@ -218,6 +218,7 @@ export default function PurchasesPage() {
   const [paidAmount, setPaidAmount] = useState('');
   const [settleFullInvoice, setSettleFullInvoice] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('store_cash');
+  const [originalPaymentMethod, setOriginalPaymentMethod] = useState('');
   const [purchaseFee, setPurchaseFee] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -682,6 +683,7 @@ export default function PurchasesPage() {
         );
 
         setPaymentMethod(purchase.payment_method || 'store_cash');
+        setOriginalPaymentMethod(purchase.payment_method || 'store_cash');
 
         setNotes(purchase.notes || '');
 
@@ -2157,7 +2159,10 @@ export default function PurchasesPage() {
                 {configuredPaymentOptions(
                   CASH_ACCOUNT_OPTIONS,
                   paymentMethodSettings,
-                  { retain: [paymentMethod], allowDisabled: isEditing },
+                  {
+                    retain: [paymentMethod],
+                    current: isEditing ? [originalPaymentMethod] : [],
+                  },
                 ).map((option) => (
                   <option
                     key={option.value}

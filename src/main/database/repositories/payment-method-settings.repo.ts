@@ -7,6 +7,8 @@ import {
   defaultPaymentMethodSettings,
   normalizePaymentMethodSettings,
   isConfiguredPaymentMethodEnabled,
+  isFinancialAccountOpen,
+  paymentMethodAccountCode,
   cashierCanUsePaymentAccount,
   PAYMENT_METHOD_SETTINGS_KEY,
   type PaymentMethodSettings,
@@ -86,6 +88,25 @@ export function savePaymentMethodSettings(
 export function assertEnabledPaymentMethod(method: string): void {
   if (!isConfiguredPaymentMethodEnabled(method, getPaymentMethodCatalog()))
     throw new Error('وسيلة الدفع معطلة في الإعدادات؛ اختر وسيلة أخرى');
+}
+export function assertFinancialAccountOpen(method: string): void {
+  if (!isFinancialAccountOpen(getPaymentMethodCatalog(), method))
+    throw new Error('الحساب المالي معطل في الإعدادات؛ اختر حسابًا آخر');
+}
+/** تعديل عملية قديمة يحتفظ بحسابها حتى لو تعطل، ولا ينقلها إلى حساب معطل آخر. */
+export function assertPaymentMethodChange(
+  next: string | null | undefined,
+  previous: readonly (string | null | undefined)[],
+): void {
+  if (!next) return;
+  const code = paymentMethodAccountCode(next);
+  if (
+    previous.some(
+      (method) => method && paymentMethodAccountCode(method) === code,
+    )
+  )
+    return;
+  assertEnabledPaymentMethod(next);
 }
 export function assertCashierAccountAccess(
   role: string,

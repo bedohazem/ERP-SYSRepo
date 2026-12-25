@@ -35,8 +35,14 @@ describe('optional payment method preferences', () => {
       })[1],
     ).toMatchObject({ value: 'bank_transfer', disabled: true });
     expect(
-      configuredPaymentOptions(options, settings, { allowDisabled: true })[1],
-    ).toEqual({ value: 'bank_transfer', label: 'InstaPay', disabled: false });
+      configuredPaymentOptions(options, settings, {
+        current: ['owner_bank'],
+      })[1],
+    ).toEqual({
+      value: 'bank_transfer',
+      label: 'InstaPay (معطل)',
+      disabled: false,
+    });
     expect(options[1].label).toBe('Bank');
   });
   it('rejects unknown, incomplete or invalid preferences and cannot disable the till', () => {

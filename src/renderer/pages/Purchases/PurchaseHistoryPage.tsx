@@ -184,6 +184,7 @@ export default function PurchaseHistoryPage() {
   >({});
   const [returnNotes, setReturnNotes] = useState('');
   const [returnRefundAccount, setReturnRefundAccount] = useState('store_cash');
+  const [returnOriginalAccount, setReturnOriginalAccount] = useState('');
   const [returnRefundMode, setReturnRefundMode] = useState<'cash' | 'credit'>(
     'cash',
   );
@@ -550,6 +551,8 @@ export default function PurchaseHistoryPage() {
           purchaseData.purchase?.payment_method ||
           'store_cash',
       );
+
+      setReturnOriginalAccount(returnData.return?.refund_payment_method || '');
 
       setEditingReturnId(row.id);
 
@@ -3575,8 +3578,21 @@ export default function PurchaseHistoryPage() {
                         onChange={(e) => setReturnRefundAccount(e.target.value)}
                         style={inputStyle}
                       >
-                        {CASH_ACCOUNT_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
+                        {configuredPaymentOptions(
+                          CASH_ACCOUNT_OPTIONS,
+                          paymentMethodSettings,
+                          {
+                            current: editingReturnId
+                              ? [returnOriginalAccount]
+                              : [],
+                            retain: [returnRefundAccount],
+                          },
+                        ).map((option) => (
+                          <option
+                            key={option.value}
+                            value={option.value}
+                            disabled={option.disabled}
+                          >
                             {option.label}
                           </option>
                         ))}
@@ -4013,7 +4029,7 @@ export default function PurchaseHistoryPage() {
                   {configuredPaymentOptions(
                     CASH_ACCOUNT_OPTIONS,
                     paymentMethodSettings,
-                    { retain: [paymentMethod], allowDisabled: false },
+                    { retain: [paymentMethod] },
                   ).map((option) => (
                     <option
                       key={option.value}

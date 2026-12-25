@@ -1,5 +1,9 @@
 import { isCustomFinancialAccountCode } from '../../../shared/financial-account-registry';
-import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
+import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
+import {
+  usePaymentMethodSettings,
+  useFinancialAccountOptions,
+} from '../../utils/use-payment-method-settings';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.store';
@@ -655,6 +659,7 @@ export default function InvoicesPage() {
     CUSTOMER_PAYMENT_METHOD_OPTIONS,
     ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS,
   } = useFinancialAccountOptions();
+  const paymentMethodSettings = usePaymentMethodSettings();
 
   const navigate = useNavigate();
   const [rows, setRows] = useState<SaleRow[]>([]);
@@ -5568,11 +5573,16 @@ export default function InvoicesPage() {
                 style={inputStyle}
               >
                 <option value="">اختر حساب رد المرتجع</option>
-                {(isAdmin
-                  ? ADMIN_CASH_ACCOUNT_OPTIONS
-                  : CASH_ACCOUNT_OPTIONS
+                {configuredPaymentOptions(
+                  isAdmin ? ADMIN_CASH_ACCOUNT_OPTIONS : CASH_ACCOUNT_OPTIONS,
+                  paymentMethodSettings,
+                  { retain: [returnRefundAccount] },
                 ).map((option) => (
-                  <option key={option.value} value={option.value}>
+                  <option
+                    key={option.value}
+                    value={option.value}
+                    disabled={option.disabled}
+                  >
                     {option.label}
                   </option>
                 ))}
@@ -5805,8 +5815,16 @@ export default function InvoicesPage() {
                   }
                 </option>
 
-                {ADMIN_CASH_ACCOUNT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
+                {configuredPaymentOptions(
+                  ADMIN_CASH_ACCOUNT_OPTIONS,
+                  paymentMethodSettings,
+                  { retain: [cancelSaleRefundAccount] },
+                ).map((option) => (
+                  <option
+                    key={option.value}
+                    value={option.value}
+                    disabled={option.disabled}
+                  >
                     {option.label}
                   </option>
                 ))}

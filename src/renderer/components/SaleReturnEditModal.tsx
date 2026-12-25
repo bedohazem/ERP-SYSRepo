@@ -1,4 +1,8 @@
-import { useFinancialAccountOptions } from '../utils/use-payment-method-settings';
+import { configuredPaymentOptions } from '../../shared/payment-method-settings';
+import {
+  usePaymentMethodSettings,
+  useFinancialAccountOptions,
+} from '../utils/use-payment-method-settings';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { getPaymentMethodLabel } from '../utils/payment-method';
@@ -107,6 +111,7 @@ export default function SaleReturnEditModal({
 }: Props) {
   const { ADMIN_CASH_ACCOUNT_OPTIONS, CASH_ACCOUNT_OPTIONS } =
     useFinancialAccountOptions();
+  const paymentMethodSettings = usePaymentMethodSettings();
 
   const [lines, setLines] = useState<Line[]>([]);
   const [returnSearch, setReturnSearch] = useState('');
@@ -277,9 +282,11 @@ export default function SaleReturnEditModal({
 
   if (!target) return null;
 
-  const accountOptions = isAdmin
-    ? ADMIN_CASH_ACCOUNT_OPTIONS
-    : CASH_ACCOUNT_OPTIONS;
+  const accountOptions = configuredPaymentOptions(
+    isAdmin ? ADMIN_CASH_ACCOUNT_OPTIONS : CASH_ACCOUNT_OPTIONS,
+    paymentMethodSettings,
+    { current: [target.payment_method || 'store_cash'] },
+  );
   const passwordRequired = Boolean(target.requires_admin_password);
 
   function invalidatePreview() {

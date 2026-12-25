@@ -1,5 +1,8 @@
 import { isRegisteredCustomFinancialAccount } from './financial-accounts.repo';
-import { assertCashierAccountAccess } from './payment-method-settings.repo';
+import {
+  assertCashierAccountAccess,
+  assertPaymentMethodChange,
+} from './payment-method-settings.repo';
 import { getDb } from '../db';
 
 import { cancelSaleReturn, createSaleReturn } from './sales.repo';
@@ -149,6 +152,7 @@ function resolveCorrectionAccount(
   }
 
   assertCashierAccountAccess(actor.role, [originalAccount, account]);
+  assertPaymentMethodChange(account, [originalAccount]);
   return account;
 }
 
@@ -298,6 +302,7 @@ export function updateSaleReturn(input: UpdateSaleReturnInput) {
       user_id: actor.id,
       reason: input.reason === undefined ? existing.reason : input.reason,
       refund_payment_method: account,
+      previous_account: account,
       items: input.items,
     });
 
@@ -394,6 +399,7 @@ export function updateSaleExchange(input: UpdateSaleExchangeInput) {
       user_id: actor.id,
       reason: input.reason === undefined ? existing.reason : input.reason,
       payment_method: account,
+      previous_account: account,
       discount_type: input.discount_type ?? existing.discount_type ?? 'amount',
       discount_input: input.discount_input ?? existing.discount_input ?? 0,
       items: input.items,

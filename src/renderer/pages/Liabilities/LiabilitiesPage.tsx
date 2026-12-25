@@ -839,7 +839,7 @@ export default function LiabilitiesPage() {
             {configuredPaymentOptions(
               CASH_ACCOUNT_OPTIONS,
               paymentMethodSettings,
-              { retain: [form.payment_method], allowDisabled: false },
+              { retain: [form.payment_method] },
             ).map((option) => (
               <option
                 key={option.value}
@@ -1302,7 +1302,7 @@ export default function LiabilitiesPage() {
               {configuredPaymentOptions(
                 CASH_ACCOUNT_OPTIONS,
                 paymentMethodSettings,
-                { retain: [paymentMethod], allowDisabled: false },
+                { retain: [paymentMethod] },
               ).map((option) => (
                 <option
                   key={option.value}
@@ -1696,8 +1696,16 @@ export default function LiabilitiesPage() {
               }}
               style={inputStyle}
             >
-              {CASH_ACCOUNT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
+              {configuredPaymentOptions(
+                CASH_ACCOUNT_OPTIONS,
+                paymentMethodSettings,
+                { current: [editPaymentTarget.payment_method] },
+              ).map((option) => (
+                <option
+                  key={option.value}
+                  value={option.value}
+                  disabled={option.disabled}
+                >
                   {option.label}
                 </option>
               ))}

@@ -1,3 +1,4 @@
+import { assertPaymentMethodChange } from './payment-method-settings.repo';
 import { getDb } from '../db';
 import { createCashMovement, resolveCashAccount } from './cash.repo';
 import { createCriticalActivityLog } from './activity.repo';
@@ -1012,6 +1013,9 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
   const previousFeeAmount = Number(previousFee?.amount || 0);
   const accountChanged =
     paymentMethod !== resolveCashAccount(payment.payment_method);
+
+  assertPaymentMethodChange(paymentMethod, [payment.payment_method]);
+
   const amountChanged = amount !== roundFinancial(Number(payment.amount || 0));
 
   const nextFeeAmount =

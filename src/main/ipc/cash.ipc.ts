@@ -1,4 +1,7 @@
-import { restrictedCashAccountCodes } from '../database/repositories/payment-method-settings.repo';
+import {
+  assertFinancialAccountOpen,
+  restrictedCashAccountCodes,
+} from '../database/repositories/payment-method-settings.repo';
 import { listCustomFinancialAccountCodes } from '../database/repositories/financial-accounts.repo';
 import { ipcMain } from 'electron';
 
@@ -298,6 +301,9 @@ export function registerCashIpc(): void {
       'حساب التحويل المستلم',
     );
 
+    // التحويل من حساب معطل مسموح لإخراج رصيده.
+    assertFinancialAccountOpen(toAccount);
+
     const amount = requirePositiveFinancialMoney(
       payload.amount,
       'مبلغ التحويل',
@@ -368,6 +374,9 @@ export function registerCashIpc(): void {
       cashLedgerAccounts(),
       'حساب حركة الخزنة',
     );
+
+    // السحب من حساب معطل مسموح لإخراج رصيده.
+    if (type === 'deposit') assertFinancialAccountOpen(paymentMethod);
 
     const amount = requirePositiveFinancialMoney(
       payload.amount,

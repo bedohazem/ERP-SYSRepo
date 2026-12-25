@@ -1,5 +1,9 @@
 import { isCustomFinancialAccountCode } from '../../shared/financial-account-registry';
-import { useFinancialAccountOptions } from '../utils/use-payment-method-settings';
+import { configuredPaymentOptions } from '../../shared/payment-method-settings';
+import {
+  usePaymentMethodSettings,
+  useFinancialAccountOptions,
+} from '../utils/use-payment-method-settings';
 import { useEffect, useMemo, useState } from 'react';
 
 import {
@@ -270,6 +274,7 @@ export default function SaleExchangeModal({
 }: Props) {
   const { CASH_ACCOUNT_OPTIONS, ADMIN_CASH_ACCOUNT_OPTIONS } =
     useFinancialAccountOptions();
+  const paymentMethodSettings = usePaymentMethodSettings();
 
   const [state, setState] = useState<ExchangeState | null>(null);
 
@@ -2079,11 +2084,18 @@ export default function SaleExchangeModal({
                       style={inputStyle}
                     >
                       <option value="">اختر الحساب المالي</option>
-                      {(isAdmin
-                        ? ADMIN_CASH_ACCOUNT_OPTIONS
-                        : CASH_ACCOUNT_OPTIONS
+                      {configuredPaymentOptions(
+                        isAdmin
+                          ? ADMIN_CASH_ACCOUNT_OPTIONS
+                          : CASH_ACCOUNT_OPTIONS,
+                        paymentMethodSettings,
+                        { retain: [paymentAccount] },
                       ).map((option) => (
-                        <option key={option.value} value={option.value}>
+                        <option
+                          key={option.value}
+                          value={option.value}
+                          disabled={option.disabled}
+                        >
                           {option.label}
                         </option>
                       ))}

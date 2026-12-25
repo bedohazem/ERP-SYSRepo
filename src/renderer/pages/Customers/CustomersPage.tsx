@@ -2199,11 +2199,20 @@ export default function CustomersPage() {
                     onChange={(e) => setPaymentActionMethod(e.target.value)}
                     style={inputStyle}
                   >
-                    {(isAdmin
-                      ? ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS
-                      : CUSTOMER_PAYMENT_METHOD_OPTIONS
+                    {configuredPaymentOptions(
+                      isAdmin
+                        ? ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS
+                        : CUSTOMER_PAYMENT_METHOD_OPTIONS,
+                      paymentMethodSettings,
+                      {
+                        current: [paymentAction.entry.payment_method || 'cash'],
+                      },
                     ).map((option) => (
-                      <option key={option.value} value={option.value}>
+                      <option
+                        key={option.value}
+                        value={option.value}
+                        disabled={option.disabled}
+                      >
                         {option.label}
                       </option>
                     ))}
@@ -2406,7 +2415,7 @@ export default function CustomersPage() {
                       ? ADMIN_CUSTOMER_PAYMENT_METHOD_OPTIONS
                       : CUSTOMER_PAYMENT_METHOD_OPTIONS,
                     paymentMethodSettings,
-                    { retain: [paymentMethod], allowDisabled: false },
+                    { retain: [paymentMethod] },
                   ).map((option) => (
                     <option
                       key={option.value}

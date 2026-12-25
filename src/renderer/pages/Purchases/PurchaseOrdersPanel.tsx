@@ -2103,7 +2103,6 @@ export default function PurchaseOrdersPanel({
                         paymentMethodSettings,
                         {
                           retain: [receivePaymentMethod],
-                          allowDisabled: false,
                         },
                       ).map((option) => (
                         <option

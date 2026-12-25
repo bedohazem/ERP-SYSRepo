@@ -38,7 +38,7 @@ describe('V22D payment catalog', () => {
       configuredPaymentOptions(options, catalog).some((x) => x.value === code),
     ).toBe(false);
     expect(
-      configuredPaymentOptions(options, catalog, { allowDisabled: true }).some(
+      configuredPaymentOptions(options, catalog, { current: [code] }).some(
         (x) => x.value === code,
       ),
     ).toBe(true);

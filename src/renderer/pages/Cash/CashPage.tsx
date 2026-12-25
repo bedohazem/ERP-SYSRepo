@@ -2,7 +2,10 @@ import {
   useFinancialAccountOptions,
   usePaymentMethodSettings,
 } from '../../utils/use-payment-method-settings';
-import { getPaymentPreference } from '../../../shared/payment-method-settings';
+import {
+  configuredPaymentOptions,
+  isFinancialAccountOpen,
+} from '../../../shared/payment-method-settings';
 import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../../store/auth.store';
 import { getPaymentMethodLabel } from '../../utils/payment-method';
@@ -106,7 +109,6 @@ export default function CashPage() {
   const paymentCatalog = usePaymentMethodSettings();
   const { CASH_ACCOUNT_OPTIONS: cashSummaryAccountOptions } =
     useFinancialAccountOptions();
-  const cashEntryAccountOptions = cashSummaryAccountOptions;
   const loadSequence = useRef(0);
   useEffect(
     () => () => {
@@ -177,12 +179,20 @@ export default function CashPage() {
   // ERP_FINANCE_LIFECYCLE_V23C
   const [showDisabledAccounts, setShowDisabledAccounts] = useState(false);
   function isDisabledAccount(code: string) {
-    return (
-      code !== 'store_cash' &&
-      code !== 'store_safe' &&
-      getPaymentPreference(paymentCatalog, code)?.enabled === false
-    );
+    return !isFinancialAccountOpen(paymentCatalog, code);
   }
+  // الحساب المعطل لا يستقبل فلوس، ويظهر في السحب والتحويل منه لحد ما رصيده يخلص.
+  function entryAccountOptions(current: string[] = []) {
+    return configuredPaymentOptions(cashSummaryAccountOptions, paymentCatalog, {
+      current: ['store_safe', ...current],
+    });
+  }
+  const fundedAccounts = accountBalances
+    .filter((account) => account.balance > 0)
+    .map((account) => account.value);
+  const accountFilterOptions = entryAccountOptions(
+    cashSummaryAccountOptions.map((option) => option.value),
+  );
   const hiddenDisabledCount = accountBalances.filter(
     (account) => isDisabledAccount(account.value) && account.balance === 0,
   ).length;
@@ -220,6 +230,22 @@ export default function CashPage() {
   const [transferAmount, setTransferAmount] = useState('');
   const [transferNotes, setTransferNotes] = useState('');
   const [transferring, setTransferring] = useState(false);
+
+  const movementAccountOptions = entryAccountOptions(
+    movementType === 'withdraw' ? fundedAccounts : [],
+  );
+  const transferFromOptions = entryAccountOptions(fundedAccounts);
+  const transferToOptions = entryAccountOptions();
+
+  function openTransferModal() {
+    // الحساب الافتراضي للاستلام ممكن يكون معطل.
+    if (!transferToOptions.some((option) => option.value === transferToAccount))
+      setTransferToAccount(
+        transferToOptions.find((option) => option.value !== transferFromAccount)
+          ?.value ?? 'store_cash',
+      );
+    setTransferModalOpen(true);
+  }
 
   function canManageCashMovement(item: CashMovement) {
     if (!isAdmin) {
@@ -1280,7 +1306,7 @@ export default function CashPage() {
         >
           <button
             type="button"
-            onClick={() => setTransferModalOpen(true)}
+            onClick={openTransferModal}
             style={{
               ...primaryButtonStyle,
               width: '150px',
@@ -1413,7 +1439,7 @@ export default function CashPage() {
         <MultiSelectFilter
           label="الحساب"
           allLabel="كل الحسابات"
-          options={cashSummaryAccountOptions}
+          options={accountFilterOptions}
           selected={filterPaymentMethods}
           onChange={setFilterPaymentMethods}
           controlStyle={{
@@ -1893,9 +1919,12 @@ export default function CashPage() {
               <Field label="نوع الحركة">
                 <select
                   value={movementType}
-                  onChange={(e) =>
-                    setMovementType(e.target.value as 'deposit' | 'withdraw')
-                  }
+                  onChange={(e) => {
+                    const type = e.target.value as 'deposit' | 'withdraw';
+                    setMovementType(type);
+                    if (type === 'deposit' && isDisabledAccount(paymentMethod))
+                      setPaymentMethod('store_cash');
+                  }}
                   style={inputStyle}
                 >
                   <option value="deposit">إيداع</option>
@@ -1922,7 +1951,7 @@ export default function CashPage() {
                   onChange={(e) => setPaymentMethod(e.target.value)}
                   style={inputStyle}
                 >
-                  {cashEntryAccountOptions.map((option) => (
+                  {movementAccountOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
@@ -1984,7 +2013,7 @@ export default function CashPage() {
                   onChange={(e) => setTransferFromAccount(e.target.value)}
                   style={inputStyle}
                 >
-                  {cashSummaryAccountOptions.map((option) => {
+                  {transferFromOptions.map((option) => {
                     const balance = Number(
                       accountBalances.find(
                         (account) => account.value === option.value,
@@ -2006,7 +2035,7 @@ export default function CashPage() {
                   onChange={(e) => setTransferToAccount(e.target.value)}
                   style={inputStyle}
                 >
-                  {cashSummaryAccountOptions.map((option) => (
+                  {transferToOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
@@ -2096,11 +2125,13 @@ export default function CashPage() {
                   onChange={(e) => setEditTransferFrom(e.target.value)}
                   style={inputStyle}
                 >
-                  {cashSummaryAccountOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
+                  {entryAccountOptions([editMovementTarget.payment_method]).map(
+                    (option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ),
+                  )}
                 </select>
 
                 <label style={labelStyle}>إلى حساب</label>
@@ -2110,7 +2141,9 @@ export default function CashPage() {
                   onChange={(e) => setEditTransferTo(e.target.value)}
                   style={inputStyle}
                 >
-                  {cashSummaryAccountOptions.map((option) => (
+                  {entryAccountOptions([
+                    editMovementTarget.transfer_to_account || '',
+                  ]).map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
@@ -2142,11 +2175,13 @@ export default function CashPage() {
                   onChange={(e) => setEditMovementAccount(e.target.value)}
                   style={inputStyle}
                 >
-                  {cashEntryAccountOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
+                  {entryAccountOptions([editMovementTarget.payment_method]).map(
+                    (option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ),
+                  )}
                 </select>
               </>
             )}

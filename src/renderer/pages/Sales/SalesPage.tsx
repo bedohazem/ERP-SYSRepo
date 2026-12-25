@@ -638,6 +638,8 @@ export default function SalesPage() {
 
   const [editingSaleId, setEditingSaleId] = useState<number | null>(null);
 
+  const [editingSaleMethods, setEditingSaleMethods] = useState<string[]>([]);
+
   const [editLoading, setEditLoading] = useState(false);
 
   const [editReason, setEditReason] = useState('');
@@ -1059,6 +1061,11 @@ export default function SalesPage() {
 
         setNextInvoiceId(2);
 
+        setEditingSaleMethods([
+          editInvoice.paymentMethod,
+          ...Object.keys(drafts),
+        ]);
+
         setEditingSaleId(requestedEditSaleId);
 
         setEditReason(`تعديل فاتورة بيع #${requestedEditSaleId}`);
@@ -1337,7 +1344,7 @@ export default function SalesPage() {
       : CUSTOMER_PAYMENT_METHOD_OPTIONS,
     paymentMethodSettings,
     {
-      allowDisabled: Boolean(editingSaleId),
+      current: editingSaleId ? editingSaleMethods : [],
       retain: [
         activeInvoice.paymentMethod,
         ...Object.keys(splitPaymentDrafts).filter(

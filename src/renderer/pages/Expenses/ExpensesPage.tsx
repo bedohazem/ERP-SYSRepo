@@ -985,7 +985,7 @@ export default function ExpensesPage() {
               {configuredPaymentOptions(
                 isAdmin ? ADMIN_CASH_ACCOUNT_OPTIONS : CASH_ACCOUNT_OPTIONS,
                 paymentMethodSettings,
-                { retain: [paymentMethod], allowDisabled: false },
+                { retain: [paymentMethod] },
               ).map((option) => (
                 <option
                   key={option.value}
@@ -1666,11 +1666,18 @@ export default function ExpensesPage() {
                 disabled={editingFeeExpense}
                 style={inputStyle}
               >
-                {(isAdmin
-                  ? ADMIN_CASH_ACCOUNT_OPTIONS
-                  : CASH_ACCOUNT_OPTIONS
+                {configuredPaymentOptions(
+                  isAdmin ? ADMIN_CASH_ACCOUNT_OPTIONS : CASH_ACCOUNT_OPTIONS,
+                  paymentMethodSettings,
+                  {
+                    current: [editExpenseTarget.payment_method || 'store_cash'],
+                  },
                 ).map((option) => (
-                  <option key={option.value} value={option.value}>
+                  <option
+                    key={option.value}
+                    value={option.value}
+                    disabled={option.disabled}
+                  >
                     {option.label}
                   </option>
                 ))}

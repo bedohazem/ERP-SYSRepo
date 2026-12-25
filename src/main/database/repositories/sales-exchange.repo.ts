@@ -1,3 +1,4 @@
+import { assertPaymentMethodChange } from './payment-method-settings.repo';
 import { getDb } from '../db';
 import {
   appendOperationDateFilters,
@@ -31,6 +32,9 @@ export type CreateSaleExchangeInput = {
   original_sale_id: number;
   user_id: number;
   payment_method?: string | null;
+
+  /** حساب العملية قبل التعديل؛ يظل مقبولًا حتى لو تعطل. */
+  previous_account?: string | null;
   reason?: string | null;
   discount_type?: 'amount' | 'percent';
   discount_input?: number;
@@ -1319,6 +1323,10 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         : 0;
 
       cashRefundAmount = roundMoney(customerCredit - debtReductionAmount);
+    }
+
+    if (cashCollectionAmount > 0 || cashRefundAmount > 0) {
+      assertPaymentMethodChange(paymentMethod, [input.previous_account]);
     }
 
     const financialShift = resolveFinancialOperationShift(

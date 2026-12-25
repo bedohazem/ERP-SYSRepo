@@ -346,8 +346,8 @@ export default function FinancialAccountRegistryPanel() {
       setMessage(
         target
           ? saved.payment_enabled
-            ? 'تم تفعيل الدفع بالحساب'
-            : 'تم تعطيل الدفع بالحساب'
+            ? 'تم تفعيل الحساب'
+            : 'تم تعطيل الحساب. لو فيه رصيد، تقدر تسحبه أو تحوله من صفحة الخزنة'
           : 'تم حفظ الحساب',
       );
     } catch (failure) {
@@ -534,8 +534,8 @@ export default function FinancialAccountRegistryPanel() {
                     disabled={busy || editor !== null || pendingDelete !== null}
                     title={
                       row.payment_enabled
-                        ? 'تعطيل الدفع مع الاحتفاظ بالحساب ورصيده'
-                        : 'إعادة إتاحة الحساب للدفع'
+                        ? 'منع أي عمليات جديدة على الحساب مع الاحتفاظ برصيده وسجله'
+                        : 'إعادة إتاحة الحساب للعمليات الجديدة'
                     }
                     onClick={() =>
                       void save(

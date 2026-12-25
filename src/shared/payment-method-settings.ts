@@ -159,30 +159,60 @@ export function paymentAccountOptions(
     return [{ value, label: configuredAccountLabel(settings, code) || code }];
   });
 }
+/*
+ * الحساب المفتوح يستقبل فلوس جديدة.
+ * درج المحل والخزنة الآمنة حسابات ثابتة: "الخزنة فقط" تمنع
+ * الدفع من الخزنة الآمنة ولا تمنع الإيداع فيها.
+ */
+export function isFinancialAccountOpen(
+  settings: PaymentMethodSettings,
+  method: string,
+): boolean {
+  const code = paymentMethodAccountCode(method);
+  return (
+    code === 'store_cash' ||
+    code === 'store_safe' ||
+    isConfiguredPaymentMethodEnabled(method, settings)
+  );
+}
+/*
+ * current: حساب معطل يظل قابلًا للاختيار، مثل حساب العملية
+ * الأصلي عند تعديلها أو حساب فيه رصيد عند السحب منه.
+ * retain: القيمة المختارة حاليًا؛ تظهر معطلة ليختار المستخدم غيرها.
+ */
 export function configuredPaymentOptions<
   T extends { value: string; label: string },
 >(
   options: readonly T[],
   settings: PaymentMethodSettings,
-  config: { retain?: readonly string[]; allowDisabled?: boolean } = {},
+  config: { retain?: readonly string[]; current?: readonly string[] } = {},
 ): Array<T & { disabled: boolean }> {
-  return options.flatMap((option) => {
+  const includes = (values: readonly string[] | undefined, value: string) =>
+    values?.some(
+      (item) =>
+        paymentMethodAccountCode(item) === paymentMethodAccountCode(value),
+    ) === true;
+  return options.flatMap<T & { disabled: boolean }>((option) => {
     const preference = getPaymentPreference(settings, option.value);
     if (!preference) return [];
-    const enabled = preference.enabled;
-    if (
-      !enabled &&
-      !config.allowDisabled &&
-      !config.retain?.includes(option.value)
-    )
-      return [];
     const label = preference.label ?? option.label;
-    const disabled = !enabled && !config.allowDisabled;
+    if (preference.enabled) return [{ ...option, label, disabled: false }];
+    if (includes(config.current, option.value)) {
+      const open = isFinancialAccountOpen(settings, option.value);
+      return [
+        {
+          ...option,
+          label: open ? label : label + ' (معطل)',
+          disabled: false,
+        },
+      ];
+    }
+    if (!includes(config.retain, option.value)) return [];
     return [
       {
         ...option,
-        label: disabled ? label + ' (معطلة — اختر وسيلة أخرى)' : label,
-        disabled,
+        label: label + ' (معطلة — اختر وسيلة أخرى)',
+        disabled: true,
       },
     ];
   });

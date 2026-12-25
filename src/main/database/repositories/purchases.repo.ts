@@ -1,3 +1,4 @@
+import { assertPaymentMethodChange } from './payment-method-settings.repo';
 import { refundLinkedTransferFee } from './expense.repo';
 import {
   recordSupplierTransferFee,
@@ -165,6 +166,9 @@ export type CreatePurchaseReturnInput = {
   purchase_id: number;
   notes?: string | null;
   refund_payment_method?: string | null;
+
+  /** حساب المرتجع قبل التعديل؛ يظل مقبولًا حتى لو تعطل. */
+  previous_refund_account?: string | null;
   refund_mode?: 'cash' | 'credit' | string;
   cash_refund_amount?: number;
   settle_cash_refund?: boolean;
@@ -2273,6 +2277,8 @@ export function updatePurchaseInvoice(input: UpdatePurchaseInput) {
       input.payment_method || purchase.payment_method || 'cash',
     );
 
+    assertPaymentMethodChange(newPaymentMethod, [oldPaymentMethod]);
+
     const oldFinancialShift =
       oldCashAmount > 0
         ? resolveFinancialOperationShift(
@@ -3873,6 +3879,10 @@ export function createPurchaseReturn(input: CreatePurchaseReturnInput) {
     );
 
     if (refundMode === 'cash' && cashRefundAmount > 0) {
+      assertPaymentMethodChange(resolvedRefundAccount, [
+        input.previous_refund_account,
+      ]);
+
       createCashMovement({
         type: 'purchase_return',
         direction: 'in',
@@ -4458,6 +4468,8 @@ export function updatePurchaseReturn(input: UpdatePurchaseReturnInput) {
       notes: input.notes ?? null,
 
       refund_payment_method: input.refund_payment_method,
+
+      previous_refund_account: existing.return?.refund_payment_method,
 
       refund_mode: input.refund_mode,
 
@@ -6395,6 +6407,8 @@ export function updateSupplierPaymentBatch(input: {
   const newPaymentMethod = resolveCashAccount(
     input.payment_method || batch.payment_method || 'cash',
   );
+
+  assertPaymentMethodChange(newPaymentMethod, [oldPaymentMethod]);
 
   const actorId = Number(input.actor_id || 0);
 

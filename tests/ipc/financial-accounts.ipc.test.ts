@@ -388,7 +388,7 @@ describe('financial account registry V22B', () => {
       {
         ...account,
         name: 'Visible Bank',
-        payment_enabled: false,
+        payment_enabled: true,
         cashier_enabled: true,
       },
     );
@@ -422,6 +422,15 @@ describe('financial account registry V22B', () => {
         payment_method,
       });
     }
+    await invoke(admin, 'settings:update-financial-account', {
+      code: visible.code,
+      account: {
+        ...account,
+        name: 'Visible Bank',
+        payment_enabled: false,
+        cashier_enabled: true,
+      },
+    });
     await invoke(admin, 'cash:create-movement', {
       type: 'withdraw',
       amount: 0.25,
@@ -499,7 +508,7 @@ describe('financial account registry V22B', () => {
     const saved = await invoke<FinancialAccount>(
       admin,
       'settings:create-financial-account',
-      account,
+      { ...account, payment_enabled: true },
     );
     await invoke(admin, 'cash:create-movement', {
       type: 'deposit',
