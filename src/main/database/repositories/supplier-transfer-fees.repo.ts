@@ -12,10 +12,12 @@ const SOURCE_TABLE = {
   batch: 'supplier_payment_batches',
   purchase: 'purchase_invoices',
   advance: 'supplier_account_credits',
+  liability: 'store_liability_payments',
 } as const;
 type FeeSource = keyof typeof SOURCE_TABLE;
 type FeeInput = {
-  supplierId: number;
+  supplierId?: number;
+  liabilityId?: number;
   cashAmount: number;
   fee: number;
   account: string;
@@ -48,11 +50,16 @@ export function recordLinkedTransferFee(
       ? 'دفعة مورد'
       : input.source === 'purchase'
         ? 'فاتورة شراء'
-        : 'دفعة مقدمة';
+        : input.source === 'advance'
+          ? 'دفعة مقدمة'
+          : 'دفعة التزام';
   return db.transaction(() => {
     const title = 'رسوم تحويل ' + sourceLabel + ' #' + input.sourceId;
     const category = 'رسوم التحويل';
-    const notes = 'رسوم مستقلة عن أصل دفعة المورد #' + input.supplierId;
+    const notes =
+      input.source === 'liability'
+        ? 'رسوم مستقلة عن أصل الالتزام #' + input.liabilityId
+        : 'رسوم مستقلة عن أصل دفعة المورد #' + input.supplierId;
     const result = db
       .prepare(
         'INSERT INTO expenses (title, category, amount, payment_method, notes, created_by, business_date, shift_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -90,7 +97,9 @@ export function recordLinkedTransferFee(
         category,
         amount: fee,
         payment_method: input.account,
-        supplier_id: input.supplierId,
+        ...(input.source === 'liability'
+          ? { liability_id: input.liabilityId }
+          : { supplier_id: input.supplierId }),
         source_type: table,
         source_id: input.sourceId,
         ...(input.source === 'batch'
@@ -138,4 +147,50 @@ export function getLinkedTransferFee(source: FeeSource, sourceId: number) {
 }
 export function getSupplierTransferFee(batchId: number) {
   return getLinkedTransferFee('batch', batchId);
+}
+
+export type TransferFeeSource = {
+  kind: 'expense' | 'liability' | 'supplier';
+  id: number;
+  active: boolean;
+};
+
+/*
+ * العملية الأصلية التي يتبعها مصروف الرسوم.
+ * لو الدفعة اتعدلت فأكثر من صف يشير لنفس الرسوم،
+ * والأولوية للصف الفعال.
+ */
+export function findTransferFeeSource(
+  feeExpenseId: number,
+): TransferFeeSource | null {
+  const row = getDb()
+    .prepare(
+      `
+      SELECT kind, id, active
+      FROM (
+        SELECT 'expense' AS kind, id, cancelled_at IS NULL AS active
+        FROM expenses WHERE transfer_fee_expense_id = @id
+        UNION ALL
+        SELECT 'liability', id, cancelled_at IS NULL
+        FROM store_liability_payments WHERE transfer_fee_expense_id = @id
+        UNION ALL
+        SELECT 'supplier', id, cancelled_at IS NULL
+        FROM supplier_payment_batches WHERE transfer_fee_expense_id = @id
+        UNION ALL
+        SELECT 'supplier', id, IFNULL(status, 'active') <> 'cancelled'
+        FROM purchase_invoices WHERE transfer_fee_expense_id = @id
+        UNION ALL
+        SELECT 'supplier', id, cancelled_at IS NULL
+        FROM supplier_account_credits WHERE transfer_fee_expense_id = @id
+      )
+      ORDER BY active DESC, id DESC
+      LIMIT 1
+      `,
+    )
+    .get({ id: feeExpenseId }) as
+    { kind: TransferFeeSource['kind']; id: number; active: number } | undefined;
+
+  return row
+    ? { kind: row.kind, id: Number(row.id), active: row.active === 1 }
+    : null;
 }

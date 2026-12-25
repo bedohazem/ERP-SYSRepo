@@ -424,6 +424,10 @@ export function registerSuppliersIpc(): void {
         'رقم الدفعة المقدمة',
       ),
       reason: requireTrimmedString(payload.reason, 'سبب الإلغاء', 500),
+      refund_transfer_fee: optionalBooleanValue(
+        payload.refund_transfer_fee,
+        'استرداد رسوم التحويل',
+      ),
       actor_id: actorId,
     };
 

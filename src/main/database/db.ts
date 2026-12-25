@@ -4813,6 +4813,32 @@ export function getDb(): Database.Database {
           `);
         },
       },
+      {
+        version: 54,
+        name: 'liability-payment-transfer-fee-links',
+        up: (database) => {
+          safeAddColumn(
+            database,
+            'store_liability_payments',
+            'transfer_fee_expense_id',
+            'INTEGER',
+          );
+
+          // A corrected payment may keep its original fee, so these are not unique.
+          for (const table of [
+            'store_liability_payments',
+            'supplier_payment_batches',
+            'purchase_invoices',
+            'supplier_account_credits',
+          ]) {
+            database.exec(
+              `CREATE INDEX IF NOT EXISTS idx_${table}_transfer_fee_expense_id
+               ON ${table}(transfer_fee_expense_id)
+               WHERE transfer_fee_expense_id IS NOT NULL`,
+            );
+          }
+        },
+      },
     ]);
 
     seedTestAdminUser(db);

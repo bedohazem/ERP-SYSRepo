@@ -1,3 +1,4 @@
+import { normalizeSupplierTransferFee } from '../../shared/supplier-transfer-fee';
 import { financialAccountInputValues } from '../database/repositories/financial-accounts.repo';
 import { assertEnabledPaymentMethod } from '../database/repositories/payment-method-settings.repo';
 import { ipcMain } from 'electron';
@@ -16,6 +17,7 @@ import {
 import { requireAuthenticatedAdmin, requirePermission } from '../auth-session';
 import { requireAdminPassword } from './permission-helper';
 import {
+  optionalBooleanValue,
   optionalDateOnly,
   optionalNonNegativeMoney,
   optionalStringValue,
@@ -51,6 +53,10 @@ const LIABILITY_PAYMENT_METHODS = [
 ] as const;
 
 const LIABILITY_STATUSES = ['all', 'open', 'paid', 'cancelled'] as const;
+
+function optionalLiabilityTransferFee(value: unknown): number | undefined {
+  return value === undefined ? undefined : normalizeSupplierTransferFee(value);
+}
 
 export function registerLiabilitiesIpc(): void {
   ipcMain.handle('liabilities:list', (event, input?: unknown) => {
@@ -142,6 +148,8 @@ export function registerLiabilitiesIpc(): void {
         ),
 
         payment_method: paymentMethod,
+
+        transfer_fee: optionalLiabilityTransferFee(payload.transfer_fee),
 
         due_date: optionalDateOnly(payload.due_date, 'تاريخ الاستحقاق'),
 
@@ -243,6 +251,8 @@ export function registerLiabilitiesIpc(): void {
 
         payment_method: paymentMethod,
 
+        transfer_fee: optionalLiabilityTransferFee(payload.transfer_fee),
+
         notes: optionalTrimmedString(
           payload.notes,
           'ملاحظات دفعة الالتزام',
@@ -338,6 +348,10 @@ export function registerLiabilitiesIpc(): void {
           'سبب إلغاء دفعة الالتزام',
           500,
         ),
+        refund_transfer_fee: optionalBooleanValue(
+          payload.refund_transfer_fee,
+          'استرداد رسوم التحويل',
+        ),
         approved_by: approval.id,
         actor_id: actorId,
       });
@@ -382,6 +396,8 @@ export function registerLiabilitiesIpc(): void {
         amount: requirePositiveMoney(payload.amount, 'مبلغ دفعة الالتزام'),
 
         payment_method: paymentMethod,
+
+        transfer_fee: optionalLiabilityTransferFee(payload.transfer_fee),
 
         notes: optionalTrimmedString(
           payload.notes,

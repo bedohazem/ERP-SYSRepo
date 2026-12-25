@@ -1,3 +1,4 @@
+import { normalizeSupplierTransferFee } from '../../shared/supplier-transfer-fee';
 import { financialAccountInputValues } from '../database/repositories/financial-accounts.repo';
 import { assertEnabledPaymentMethod } from '../database/repositories/payment-method-settings.repo';
 import { ipcMain } from 'electron';
@@ -16,6 +17,7 @@ import { requirePermission } from '../auth-session';
 
 import {
   optionalDateOnly,
+  optionalBooleanValue,
   optionalEnumValue,
   optionalNonNegativeInteger,
   optionalPositiveInteger,
@@ -53,15 +55,7 @@ function assertExpenseAccountAccess(role: string, paymentMethod?: string) {
 }
 
 function optionalExpenseTransferFee(value: unknown): number | undefined {
-  if (value === undefined) return undefined;
-
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    throw new Error('Invalid transfer fee');
-  }
-
-  if (value === 0) return 0;
-
-  return requirePositiveFinancialMoney(value, 'Transfer fee');
+  return value === undefined ? undefined : normalizeSupplierTransferFee(value);
 }
 
 export function registerExpenseIpc(): void {
@@ -248,6 +242,11 @@ export function registerExpenseIpc(): void {
         id: requirePositiveInteger(payload.id, 'رقم المصروف'),
 
         reason: optionalTrimmedString(payload.reason, 'سبب إلغاء المصروف', 500),
+
+        refund_transfer_fee: optionalBooleanValue(
+          payload.refund_transfer_fee,
+          'استرداد رسوم التحويل',
+        ),
 
         approved_by: approval?.id ?? null,
 

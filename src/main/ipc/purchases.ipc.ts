@@ -553,6 +553,13 @@ export function registerPurchasesIpc(): void {
 
           reason: reason || '',
 
+          refund_transfer_fee: optionalBooleanValue(
+            payload.refund_transfer_fee,
+            'استرداد رسوم التحويل',
+          ),
+
+          approved_by: approval.id,
+
           actor_id: actorId,
         }),
 
@@ -571,6 +578,8 @@ export function registerPurchasesIpc(): void {
           purchase_id: purchaseId,
 
           reason: reason || '',
+
+          transfer_fee_refunded: result.transfer_fee_refunded,
 
           reversed_total: result.reversed_total,
 
@@ -1050,6 +1059,13 @@ export function registerPurchasesIpc(): void {
           return cancelSupplierPaymentBatch({
             batch_id: batchId,
 
+            refund_transfer_fee: optionalBooleanValue(
+              payload.refund_transfer_fee,
+              'استرداد رسوم التحويل',
+            ),
+
+            approved_by: approvedBy,
+
             reason,
 
             actor_id: actorId,
@@ -1070,6 +1086,7 @@ export function registerPurchasesIpc(): void {
           details: {
             before,
             after: getSupplierPaymentAuditSnapshot(batchId),
+            transfer_fee_refunded: result.transfer_fee_refunded,
             cancelled_cash_amount: result.cancelled_cash_amount,
             cancelled_rounding_adjustment: result.cancelled_rounding_adjustment,
             remaining_supplier_balance: result.remaining_supplier_balance,

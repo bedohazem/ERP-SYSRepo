@@ -1,5 +1,6 @@
 import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
 import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
+import TransferFeeRefundQuestion from '../../components/TransferFeeRefundQuestion';
 import SupplierTransferFeeField from '../../components/SupplierTransferFeeField';
 import { supplierTransferCashTotal } from '../../../shared/supplier-transfer-fee';
 import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
@@ -218,6 +219,11 @@ export default function PurchaseHistoryPage() {
 
   const [cancellingReturn, setCancellingReturn] = useState(false);
 
+  const [cancelPurchaseFee, setCancelPurchaseFee] = useState<{
+    amount: number;
+    cancelled_at: string | null;
+  } | null>(null);
+  const [refundPurchaseFee, setRefundPurchaseFee] = useState(false);
   const [cancelPurchaseTarget, setCancelPurchaseTarget] =
     useState<PurchaseRow | null>(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -641,7 +647,7 @@ export default function PurchaseHistoryPage() {
     }
   }
 
-  function openCancelPurchaseModal(row: PurchaseRow) {
+  async function openCancelPurchaseModal(row: PurchaseRow) {
     if (row.status === 'cancelled' || row.payment_status === 'cancelled') {
       showMessage('فاتورة الشراء ملغاة بالفعل');
       return;
@@ -654,6 +660,15 @@ export default function PurchaseHistoryPage() {
       return;
     }
 
+    try {
+      const data = await window.api.getPurchaseInvoice(row.id);
+      setCancelPurchaseFee(data.transfer_fee ?? null);
+    } catch (error) {
+      showMessage(getErrorMessage(error, 'تعذر تحميل بيانات فاتورة الشراء'));
+      return;
+    }
+
+    setRefundPurchaseFee(false);
     setCancelPurchaseTarget(row);
     setCancelReason('إلغاء فاتورة شراء');
     setCancelAdminPassword('');
@@ -671,6 +686,7 @@ export default function PurchaseHistoryPage() {
       const result = await window.api.cancelPurchaseInvoice({
         purchase_id: cancelPurchaseTarget.id,
         reason: cancelReason.trim() || 'إلغاء فاتورة شراء',
+        refund_transfer_fee: refundPurchaseFee,
         admin_password: cancelAdminPassword,
       });
 
@@ -3295,6 +3311,13 @@ export default function PurchaseHistoryPage() {
               <InfoCard
                 title="الأصناف"
                 value={String(cancelPurchaseTarget.items_count || 0)}
+              />
+
+              <TransferFeeRefundQuestion
+                fee={cancelPurchaseFee}
+                value={refundPurchaseFee}
+                onChange={setRefundPurchaseFee}
+                disabled={cancellingPurchase}
               />
 
               <div style={fieldStyle}>

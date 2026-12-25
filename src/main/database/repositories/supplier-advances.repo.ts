@@ -1,3 +1,4 @@
+import { refundLinkedTransferFee } from './expense.repo';
 import {
   recordLinkedTransferFee,
   resolveOutgoingTransferFee,
@@ -229,6 +230,7 @@ export function createSupplierAdvancePayment(input: AdvanceInput) {
 export function cancelSupplierAdvancePayment(input: {
   advance_id: number;
   reason: string;
+  refund_transfer_fee?: boolean;
   actor_id: number;
 }) {
   const advanceId = input.advance_id;
@@ -271,6 +273,7 @@ export function cancelSupplierAdvancePayment(input: {
           payment_method: string;
           allocated_amount: number;
           cancelled_at: string | null;
+          transfer_fee_expense_id: number | null;
         }
       | undefined;
 
@@ -334,10 +337,20 @@ export function cancelSupplierAdvancePayment(input: {
       shift_id: openShift?.id ?? null,
     });
 
+    const transferFeeRefunded =
+      input.refund_transfer_fee === true &&
+      refundLinkedTransferFee({
+        fee_expense_id: advance.transfer_fee_expense_id,
+        actor_id: actorId,
+        can_manage_all: true,
+        reason,
+      });
+
     const supplierBalance = rebuildSupplierBalance(db, advance.supplier_id);
 
     return {
       ok: true,
+      transfer_fee_refunded: transferFeeRefunded,
       advance_id: advanceId,
       supplier_id: advance.supplier_id,
       cancelled_amount: advance.amount,

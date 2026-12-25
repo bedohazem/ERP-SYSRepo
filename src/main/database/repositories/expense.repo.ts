@@ -1,5 +1,8 @@
 import { getDb } from '../db';
-import { resolveOutgoingTransferFee } from './supplier-transfer-fees.repo';
+import {
+  findTransferFeeSource,
+  resolveOutgoingTransferFee,
+} from './supplier-transfer-fees.repo';
 
 // ERP_EXPENSE_TRANSFER_FEE_V24A2
 import type { OperationDateFilter } from '../operation-date-sql';
@@ -67,6 +70,8 @@ export type CreateExpenseInput = {
 export type CancelExpenseInput = {
   id: number;
   reason?: string | null;
+  // افتراضيًا الرسوم لا تُسترد: التحويل الذي تم لا ترجع رسومه.
+  refund_transfer_fee?: boolean;
   actor_id?: number | null;
   can_manage_all?: boolean;
   approved_by?: number | null;
@@ -455,6 +460,13 @@ export function listExpensesPage(input?: {
           WHERE ${REAL_EXPENSE_UPDATE_SQL}
         ) AS update_count,
 
+        (
+          SELECT f.amount
+          FROM expenses f
+          WHERE f.id = e.transfer_fee_expense_id
+            AND f.cancelled_at IS NULL
+        ) AS transfer_fee,
+
         u.name AS created_by_name
 
       FROM expenses e
@@ -470,7 +482,7 @@ export function listExpensesPage(input?: {
       OFFSET ?
     `,
     )
-    .all(...params, limit, offset);
+    .all(...params, limit, offset) as Array<Record<string, unknown>>;
 
   const totalRow = db
     .prepare(
@@ -501,7 +513,10 @@ export function listExpensesPage(input?: {
     .get(...params) as any;
 
   return {
-    rows,
+    rows: rows.map((row) => ({
+      ...row,
+      fee_source: findTransferFeeSource(Number(row.id)),
+    })),
     total: Number(totalRow?.total || 0),
     total_amount: roundFinancial(summary?.total_amount),
     limit,
@@ -642,17 +657,9 @@ export function updateExpense(input: UpdateExpenseInput) {
     throw new Error('غير مصرح لك بتعديل هذا المصروف');
   }
 
-  if (
-    db
-      .prepare(
-        'SELECT id FROM expenses WHERE transfer_fee_expense_id = ? LIMIT 1',
-      )
-      .get(expenseId)
-  ) {
-    throw new Error(
-      'Linked transfer fee must be managed through its source expense',
-    );
-  }
+  const feeSource = findTransferFeeSource(expenseId);
+
+  assertFeeNotManagedBySource(feeSource);
 
   if (expense.cancelled_at) {
     throw new Error('لا يمكن تعديل مصروف ملغي');
@@ -758,15 +765,43 @@ export function updateExpense(input: UpdateExpenseInput) {
     : undefined;
 
   if (previousFeeId && (!previousFee || previousFee.cancelled_at)) {
-    throw new Error('Invalid linked expense fee');
+    throw new Error('رسوم التحويل المرتبطة بالمصروف غير سليمة');
   }
 
   const oldFeeAmount = Number(previousFee?.amount || 0);
 
+  const accountChanged =
+    paymentMethod !==
+    resolveCashAccount(expense.payment_method || 'store_cash');
+  const amountChanged = amount !== roundFinancial(Number(expense.amount || 0));
+
+  if (feeSource) {
+    if (
+      accountChanged ||
+      title !== String(expense.title || '').trim() ||
+      category !== (String(expense.category || '').trim() || null)
+    ) {
+      throw new Error(
+        'رسوم التحويل مرتبطة بعملية أصلية؛ المسموح تصحيح المبلغ أو الملاحظات أو الإلغاء فقط',
+      );
+    }
+
+    if (Number(input.transfer_fee || 0) > 0) {
+      throw new Error('لا يمكن إضافة رسوم تحويل على مصروف رسوم');
+    }
+  }
+
+  /*
+   * لو الواجهة لم ترسل الرسوم وتغير المبلغ أو الحساب،
+   * نعيد حسابها بدل ترك رسوم حساب أو مبلغ قديم.
+   */
   const nextFeeAmount =
-    input.transfer_fee === undefined
+    input.transfer_fee === undefined &&
+    (feeSource || !(accountChanged || amountChanged))
       ? oldFeeAmount
-      : resolveOutgoingTransferFee(paymentMethod, amount, input.transfer_fee);
+      : input.transfer_fee === undefined && !previousFeeId
+        ? 0
+        : resolveOutgoingTransferFee(paymentMethod, amount, input.transfer_fee);
 
   const feeChanged =
     oldFeeAmount !== nextFeeAmount ||
@@ -838,7 +873,7 @@ export function updateExpense(input: UpdateExpenseInput) {
             actor_id: actorId,
             can_manage_all: input.can_manage_all,
             approved_by: input.approved_by,
-            reason: 'Transfer fee correction',
+            reason: 'تصحيح رسوم التحويل',
           },
           true,
         );
@@ -1005,8 +1040,53 @@ export function updateExpense(input: UpdateExpenseInput) {
   return tx();
 }
 
+function assertFeeNotManagedBySource(
+  source: ReturnType<typeof findTransferFeeSource>,
+) {
+  if (!source?.active || source.kind === 'supplier') return;
+
+  throw new Error(
+    source.kind === 'expense'
+      ? `رسوم التحويل تابعة للمصروف #${source.id}؛ عدّلها أو ألغها من المصروف نفسه`
+      : `رسوم التحويل تابعة لدفعة الالتزام #${source.id}؛ عدّلها أو ألغها من كشف الالتزام`,
+  );
+}
+
 export function cancelExpense(input: CancelExpenseInput) {
   return cancelExpenseInternal(input, false);
+}
+
+/*
+ * يعكس رسوم عملية تم إلغاؤها عندما يؤكد المستخدم
+ * أن الرسوم رجعت أو لم تُخصم أصلًا.
+ */
+export function refundLinkedTransferFee(input: {
+  fee_expense_id: number | null | undefined;
+  actor_id: number;
+  can_manage_all?: boolean;
+  approved_by?: number | null;
+  reason?: string | null;
+}): boolean {
+  const feeId = Number(input.fee_expense_id || 0);
+  if (!feeId) return false;
+
+  const fee = getDb()
+    .prepare('SELECT cancelled_at FROM expenses WHERE id = ?')
+    .get(feeId) as { cancelled_at: string | null } | undefined;
+  if (!fee || fee.cancelled_at) return false;
+
+  cancelExpenseInternal(
+    {
+      id: feeId,
+      actor_id: input.actor_id,
+      can_manage_all: input.can_manage_all,
+      approved_by: input.approved_by,
+      reason: input.reason,
+    },
+    true,
+  );
+
+  return true;
 }
 
 // ERP_EXPENSE_FEE_LIFECYCLE_V24A3
@@ -1049,17 +1129,8 @@ function cancelExpenseInternal(input: CancelExpenseInput, linkedFee: boolean) {
     throw new Error('غير مصرح لك بإلغاء هذا المصروف');
   }
 
-  if (
-    !linkedFee &&
-    db
-      .prepare(
-        'SELECT id FROM expenses WHERE transfer_fee_expense_id = ? LIMIT 1',
-      )
-      .get(expenseId)
-  ) {
-    throw new Error(
-      'Linked transfer fee must be managed through its source expense',
-    );
+  if (!linkedFee) {
+    assertFeeNotManagedBySource(findTransferFeeSource(expenseId));
   }
 
   if (expense.cancelled_at) {
@@ -1140,18 +1211,15 @@ function cancelExpenseInternal(input: CancelExpenseInput, linkedFee: boolean) {
   const reason = String(input.reason || '').trim() || 'إلغاء مصروف';
 
   const tx = db.transaction(() => {
-    if (expense.transfer_fee_expense_id != null) {
-      cancelExpenseInternal(
-        {
-          id: Number(expense.transfer_fee_expense_id),
-          actor_id: actorId,
-          can_manage_all: input.can_manage_all,
-          approved_by: input.approved_by,
-          reason,
-        },
-        true,
-      );
-    }
+    const transferFeeRefunded =
+      input.refund_transfer_fee === true &&
+      refundLinkedTransferFee({
+        fee_expense_id: expense.transfer_fee_expense_id,
+        actor_id: actorId,
+        can_manage_all: input.can_manage_all,
+        approved_by: input.approved_by,
+        reason,
+      });
 
     db.prepare(
       `
@@ -1212,6 +1280,8 @@ function cancelExpenseInternal(input: CancelExpenseInput, linkedFee: boolean) {
         payment_method: expense.payment_method,
 
         reason,
+
+        transfer_fee_refunded: transferFeeRefunded,
 
         original_cash_movement_id: cashMovement.id,
 

@@ -9,7 +9,10 @@ import type { CSSProperties } from 'react';
 import { useAuthStore } from '../../store/auth.store';
 import { getPaymentMethodLabel } from '../../utils/payment-method';
 import FinancialCancelModal from '../../components/FinancialCancelModal';
-import { formatMoney } from '../../../shared/money';
+import SupplierTransferFeeField from '../../components/SupplierTransferFeeField';
+import TransferFeeRefundQuestion from '../../components/TransferFeeRefundQuestion';
+import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
+import { formatMoney, roundFinancial } from '../../../shared/money';
 import {
   getStoreDateKey,
   getStoreTimeKey,
@@ -49,6 +52,11 @@ type LiabilityPayment = {
   cancelled_by?: number | null;
   cancel_reason?: string | null;
   replacement_payment_id?: number | null;
+  transfer_fee?: {
+    id: number;
+    amount: number;
+    cancelled_at: string | null;
+  } | null;
 };
 
 const emptyForm = {
@@ -113,6 +121,7 @@ export default function LiabilitiesPage() {
   });
 
   const [form, setForm] = useState(emptyForm);
+  const [createFeeDraft, setCreateFeeDraft] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
@@ -137,6 +146,7 @@ export default function LiabilitiesPage() {
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('store_cash');
   const [paymentNotes, setPaymentNotes] = useState('');
+  const [paymentFeeDraft, setPaymentFeeDraft] = useState('');
   const [savingPayment, setSavingPayment] = useState(false);
 
   const [statementData, setStatementData] = useState<{
@@ -151,6 +161,7 @@ export default function LiabilitiesPage() {
   const [cancelPaymentReason, setCancelPaymentReason] = useState('');
 
   const [cancelPaymentPassword, setCancelPaymentPassword] = useState('');
+  const [refundPaymentFee, setRefundPaymentFee] = useState(false);
 
   const [cancellingPayment, setCancellingPayment] = useState(false);
   const [editPaymentTarget, setEditPaymentTarget] =
@@ -161,6 +172,7 @@ export default function LiabilitiesPage() {
   const [editPaymentMethod, setEditPaymentMethod] = useState('store_cash');
 
   const [editPaymentNotes, setEditPaymentNotes] = useState('');
+  const [editPaymentFeeDraft, setEditPaymentFeeDraft] = useState('');
 
   const [editPaymentPassword, setEditPaymentPassword] = useState('');
 
@@ -272,6 +284,12 @@ export default function LiabilitiesPage() {
         total_amount: totalAmount,
         paid_amount: paidAmount,
         payment_method: form.payment_method,
+        transfer_fee: transferFeeFromDraft(
+          paymentMethodSettings,
+          form.payment_method,
+          roundFinancial(paidAmount),
+          paidAmount > 0 ? createFeeDraft : '',
+        ),
         due_date: form.due_date || null,
         notes: form.notes.trim() || null,
       });
@@ -282,6 +300,7 @@ export default function LiabilitiesPage() {
       }
 
       setForm(emptyForm);
+      setCreateFeeDraft('');
       showMessage('success', 'تم حفظ الالتزام');
       await loadData(liabilityPage);
     } catch (error: any) {
@@ -416,6 +435,12 @@ export default function LiabilitiesPage() {
         liability_id: paymentTarget.id,
         amount,
         payment_method: paymentMethod,
+        transfer_fee: transferFeeFromDraft(
+          paymentMethodSettings,
+          paymentMethod,
+          roundFinancial(amount),
+          paymentFeeDraft,
+        ),
         notes: paymentNotes.trim() || null,
       });
 
@@ -428,6 +453,7 @@ export default function LiabilitiesPage() {
       setPaymentAmount('');
       setPaymentMethod('store_cash');
       setPaymentNotes('');
+      setPaymentFeeDraft('');
 
       showMessage('success', 'تم تسجيل الدفعة');
       await loadData(liabilityPage);
@@ -481,6 +507,7 @@ export default function LiabilitiesPage() {
       const result = await window.api.cancelLiabilityPayment({
         payment_id: cancelPaymentTarget.id,
         reason: cancelPaymentReason.trim() || 'إلغاء دفعة التزام',
+        refund_transfer_fee: refundPaymentFee,
         admin_password: cancelPaymentPassword,
       });
 
@@ -522,6 +549,13 @@ export default function LiabilitiesPage() {
     setEditPaymentMethod(payment.payment_method || 'store_cash');
 
     setEditPaymentNotes(payment.notes || '');
+    setEditPaymentFeeDraft(
+      Number(
+        payment.transfer_fee?.cancelled_at
+          ? 0
+          : payment.transfer_fee?.amount || 0,
+      ).toFixed(2),
+    );
 
     setEditPaymentPassword('');
   }
@@ -564,6 +598,12 @@ export default function LiabilitiesPage() {
         amount,
 
         payment_method: editPaymentMethod,
+        transfer_fee: transferFeeFromDraft(
+          paymentMethodSettings,
+          editPaymentMethod,
+          roundFinancial(amount),
+          editPaymentFeeDraft,
+        ),
 
         notes: editPaymentNotes.trim() || null,
         admin_password: editPaymentPassword,
@@ -781,17 +821,19 @@ export default function LiabilitiesPage() {
           <input
             type="number"
             value={form.paid_amount}
-            onChange={(e) =>
-              setForm((prev) => ({ ...prev, paid_amount: e.target.value }))
-            }
+            onChange={(e) => {
+              setForm((prev) => ({ ...prev, paid_amount: e.target.value }));
+              setCreateFeeDraft('');
+            }}
             placeholder="مدفوع مبدئيًا"
             style={inputStyle}
           />
           <select
             value={form.payment_method}
-            onChange={(e) =>
-              setForm((prev) => ({ ...prev, payment_method: e.target.value }))
-            }
+            onChange={(e) => {
+              setForm((prev) => ({ ...prev, payment_method: e.target.value }));
+              setCreateFeeDraft('');
+            }}
             style={inputStyle}
           >
             {configuredPaymentOptions(
@@ -818,6 +860,19 @@ export default function LiabilitiesPage() {
             style={inputStyle}
           />
         </div>
+
+        {Number(form.paid_amount) > 0 && (
+          <SupplierTransferFeeField
+            settings={paymentMethodSettings}
+            method={form.payment_method}
+            amount={form.paid_amount}
+            value={createFeeDraft}
+            onChange={setCreateFeeDraft}
+            inputStyle={inputStyle}
+            disabled={saving}
+            fractional
+          />
+        )}
 
         <button
           type="button"
@@ -1227,7 +1282,10 @@ export default function LiabilitiesPage() {
             <input
               type="number"
               value={paymentAmount}
-              onChange={(e) => setPaymentAmount(e.target.value)}
+              onChange={(e) => {
+                setPaymentAmount(e.target.value);
+                setPaymentFeeDraft('');
+              }}
               placeholder="مبلغ الدفعة"
               style={inputStyle}
             />
@@ -1235,7 +1293,10 @@ export default function LiabilitiesPage() {
             <label style={labelStyle}>الحساب المالي</label>
             <select
               value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
+              onChange={(e) => {
+                setPaymentMethod(e.target.value);
+                setPaymentFeeDraft('');
+              }}
               style={inputStyle}
             >
               {configuredPaymentOptions(
@@ -1253,6 +1314,16 @@ export default function LiabilitiesPage() {
               ))}
             </select>
 
+            <SupplierTransferFeeField
+              settings={paymentMethodSettings}
+              method={paymentMethod}
+              amount={paymentAmount}
+              value={paymentFeeDraft}
+              onChange={setPaymentFeeDraft}
+              inputStyle={inputStyle}
+              disabled={savingPayment}
+              fractional
+            />
             <input
               value={paymentNotes}
               onChange={(e) => setPaymentNotes(e.target.value)}
@@ -1405,6 +1476,12 @@ export default function LiabilitiesPage() {
                     </span>
                   </div>
 
+                  {payment.transfer_fee && (
+                    <span>
+                      رسوم التحويل: {money(payment.transfer_fee.amount)}
+                      {payment.transfer_fee.cancelled_at ? ' (مستردة)' : ''}
+                    </span>
+                  )}
                   {payment.notes ? <span>{payment.notes}</span> : null}
 
                   {payment.cancelled_at && payment.cancel_reason && (
@@ -1467,6 +1544,7 @@ export default function LiabilitiesPage() {
                           type="button"
                           onClick={() => {
                             setCancelPaymentTarget(payment);
+                            setRefundPaymentFee(false);
 
                             setCancelPaymentReason('إلغاء دفعة التزام');
 
@@ -1601,7 +1679,10 @@ export default function LiabilitiesPage() {
               type="number"
               min={0}
               value={editPaymentAmount}
-              onChange={(e) => setEditPaymentAmount(e.target.value)}
+              onChange={(e) => {
+                setEditPaymentAmount(e.target.value);
+                setEditPaymentFeeDraft('');
+              }}
               style={inputStyle}
             />
 
@@ -1609,7 +1690,10 @@ export default function LiabilitiesPage() {
 
             <select
               value={editPaymentMethod}
-              onChange={(e) => setEditPaymentMethod(e.target.value)}
+              onChange={(e) => {
+                setEditPaymentMethod(e.target.value);
+                setEditPaymentFeeDraft('');
+              }}
               style={inputStyle}
             >
               {CASH_ACCOUNT_OPTIONS.map((option) => (
@@ -1618,6 +1702,17 @@ export default function LiabilitiesPage() {
                 </option>
               ))}
             </select>
+
+            <SupplierTransferFeeField
+              settings={paymentMethodSettings}
+              method={editPaymentMethod}
+              amount={editPaymentAmount}
+              value={editPaymentFeeDraft}
+              onChange={setEditPaymentFeeDraft}
+              inputStyle={inputStyle}
+              disabled={updatingPayment}
+              fractional
+            />
 
             <label style={labelStyle}>ملاحظات</label>
 
@@ -1694,7 +1789,14 @@ export default function LiabilitiesPage() {
           setCancelPaymentPassword('');
         }}
         onConfirm={() => void confirmCancelLiabilityPayment()}
-      />
+      >
+        <TransferFeeRefundQuestion
+          fee={cancelPaymentTarget?.transfer_fee}
+          value={refundPaymentFee}
+          onChange={setRefundPaymentFee}
+          disabled={cancellingPayment}
+        />
+      </FinancialCancelModal>
     </div>
   );
 }

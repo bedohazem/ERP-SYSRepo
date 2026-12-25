@@ -1,3 +1,5 @@
+import SupplierTransferFeeField from '../../components/SupplierTransferFeeField';
+import TransferFeeRefundQuestion from '../../components/TransferFeeRefundQuestion';
 import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
 import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
 import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
@@ -37,7 +39,20 @@ type Expense = {
   cancelled_at?: string | null;
   cancelled_by?: number | null;
   cancel_reason?: string | null;
+  transfer_fee?: number | null;
+  fee_source?: {
+    kind: 'expense' | 'liability' | 'supplier';
+    id: number;
+    active: boolean;
+  } | null;
 };
+
+function isFeeManagedBySource(expense: Expense) {
+  return (
+    expense.fee_source?.active === true &&
+    expense.fee_source.kind !== 'supplier'
+  );
+}
 
 type ExpenseHistoryRow = {
   id: number;
@@ -54,11 +69,12 @@ function getExpenseHistoryChanges(row: ExpenseHistoryRow) {
     { key: 'category', label: 'التصنيف' },
     { key: 'amount', label: 'المبلغ' },
     { key: 'payment_method', label: 'الحساب المالي' },
+    { key: 'transfer_fee', label: 'رسوم التحويل' },
     { key: 'notes', label: 'الملاحظات' },
   ] as const;
 
   function displayValue(key: string, value: unknown) {
-    if (key === 'amount') {
+    if (key === 'amount' || key === 'transfer_fee') {
       return formatMoney(value);
     }
 
@@ -74,7 +90,7 @@ function getExpenseHistoryChanges(row: ExpenseHistoryRow) {
       const before = row.before?.[key] ?? '';
       const after = row.after?.[key] ?? '';
 
-      if (key === 'amount') {
+      if (key === 'amount' || key === 'transfer_fee') {
         return Number(before) !== Number(after);
       }
 
@@ -164,6 +180,8 @@ export default function ExpensesPage() {
 
   const [cancelExpensePassword, setCancelExpensePassword] = useState('');
 
+  const [refundExpenseFee, setRefundExpenseFee] = useState(false);
+
   const [cancellingExpense, setCancellingExpense] = useState(false);
   const [editExpenseTarget, setEditExpenseTarget] = useState<Expense | null>(
     null,
@@ -179,6 +197,11 @@ export default function ExpensesPage() {
     useState('store_cash');
 
   const [editExpenseNotes, setEditExpenseNotes] = useState('');
+
+  const [editExpenseFeeDraft, setEditExpenseFeeDraft] = useState('');
+
+  // مصروف الرسوم نفسه: تصحيح المبلغ والملاحظات فقط.
+  const editingFeeExpense = Boolean(editExpenseTarget?.fee_source);
 
   const [editExpensePassword, setEditExpensePassword] = useState('');
 
@@ -333,6 +356,7 @@ export default function ExpensesPage() {
         reason:
           cancelExpenseReason.trim() ||
           `إلغاء مصروف: ${cancelExpenseTarget.title}`,
+        refund_transfer_fee: refundExpenseFee,
         admin_password: isAdmin ? cancelExpensePassword : undefined,
       });
 
@@ -380,6 +404,8 @@ export default function ExpensesPage() {
     setEditExpensePaymentMethod(expense.payment_method || 'store_cash');
 
     setEditExpenseNotes(expense.notes || '');
+
+    setEditExpenseFeeDraft(Number(expense.transfer_fee || 0).toFixed(2));
 
     setEditExpensePassword('');
   }
@@ -433,6 +459,15 @@ export default function ExpensesPage() {
         amount,
 
         payment_method: editExpensePaymentMethod,
+
+        transfer_fee: editingFeeExpense
+          ? undefined
+          : transferFeeFromDraft(
+              paymentMethodSettings,
+              editExpensePaymentMethod,
+              amount,
+              editExpenseFeeDraft,
+            ),
 
         notes: editExpenseNotes.trim() || null,
         admin_password: isAdmin ? editExpensePassword : undefined,
@@ -964,53 +999,16 @@ export default function ExpensesPage() {
           </div>
         </div>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-            gap: 12,
-            alignItems: 'end',
-          }}
-        >
-          <div>
-            <label style={labelStyle}>{'رسوم التحويل'}</label>
-            <input
-              type="number"
-              min={0}
-              step="0.01"
-              value={feeDraft}
-              onChange={(e) => setFeeDraft(e.target.value)}
-              placeholder={String(
-                transferFeeFromDraft(
-                  paymentMethodSettings,
-                  paymentMethod,
-                  Math.max(0, Number(amount) || 0),
-                  '',
-                ),
-              )}
-              style={inputStyle}
-            />
-          </div>
-          <div>
-            <label style={labelStyle}>{'إجمالي الخصم'}</label>
-            <div style={{ ...inputStyle, fontWeight: 700 }}>
-              {formatMoney(
-                (Number(amount) || 0) +
-                  Math.max(
-                    0,
-                    feeDraft === ''
-                      ? transferFeeFromDraft(
-                          paymentMethodSettings,
-                          paymentMethod,
-                          Math.max(0, Number(amount) || 0),
-                          '',
-                        )
-                      : Number(feeDraft) || 0,
-                  ),
-              )}
-            </div>
-          </div>
-        </div>
+        <SupplierTransferFeeField
+          settings={paymentMethodSettings}
+          method={paymentMethod}
+          amount={amount}
+          value={feeDraft}
+          onChange={setFeeDraft}
+          inputStyle={inputStyle}
+          disabled={saving}
+          fractional
+        />
 
         <div>
           <label style={labelStyle}>ملاحظات</label>
@@ -1470,6 +1468,7 @@ export default function ExpensesPage() {
 
                       {canManageExpenses &&
                       !expense.cancelled_at &&
+                      !isFeeManagedBySource(expense) &&
                       canUseRecordAction({
                         user: currentUser,
                         recordOwnerId: expense.created_by,
@@ -1504,6 +1503,7 @@ export default function ExpensesPage() {
                             type="button"
                             onClick={() => {
                               setCancelExpenseTarget(expense);
+                              setRefundExpenseFee(false);
 
                               setCancelExpenseReason(
                                 `إلغاء مصروف: ${expense.title}`,
@@ -1621,6 +1621,7 @@ export default function ExpensesPage() {
               <input
                 value={editExpenseTitle}
                 onChange={(e) => setEditExpenseTitle(e.target.value)}
+                disabled={editingFeeExpense}
                 style={inputStyle}
               />
             </div>
@@ -1631,6 +1632,7 @@ export default function ExpensesPage() {
               <input
                 value={editExpenseCategory}
                 onChange={(e) => setEditExpenseCategory(e.target.value)}
+                disabled={editingFeeExpense}
                 style={inputStyle}
               />
             </div>
@@ -1644,7 +1646,10 @@ export default function ExpensesPage() {
                 step="0.01"
                 inputMode="decimal"
                 value={editExpenseAmount}
-                onChange={(e) => setEditExpenseAmount(e.target.value)}
+                onChange={(e) => {
+                  setEditExpenseAmount(e.target.value);
+                  setEditExpenseFeeDraft('');
+                }}
                 style={inputStyle}
               />
             </div>
@@ -1654,7 +1659,11 @@ export default function ExpensesPage() {
 
               <select
                 value={editExpensePaymentMethod}
-                onChange={(e) => setEditExpensePaymentMethod(e.target.value)}
+                onChange={(e) => {
+                  setEditExpensePaymentMethod(e.target.value);
+                  setEditExpenseFeeDraft('');
+                }}
+                disabled={editingFeeExpense}
                 style={inputStyle}
               >
                 {(isAdmin
@@ -1667,6 +1676,19 @@ export default function ExpensesPage() {
                 ))}
               </select>
             </div>
+
+            {!editingFeeExpense && (
+              <SupplierTransferFeeField
+                settings={paymentMethodSettings}
+                method={editExpensePaymentMethod}
+                amount={editExpenseAmount}
+                value={editExpenseFeeDraft}
+                onChange={setEditExpenseFeeDraft}
+                inputStyle={inputStyle}
+                disabled={updatingExpense}
+                fractional
+              />
+            )}
 
             <div>
               <label style={labelStyle}>ملاحظات</label>
@@ -1977,7 +1999,18 @@ export default function ExpensesPage() {
           setCancelExpensePassword('');
         }}
         onConfirm={() => void confirmCancelExpense()}
-      />
+      >
+        <TransferFeeRefundQuestion
+          fee={
+            cancelExpenseTarget?.transfer_fee
+              ? { amount: cancelExpenseTarget.transfer_fee }
+              : null
+          }
+          value={refundExpenseFee}
+          onChange={setRefundExpenseFee}
+          disabled={cancellingExpense}
+        />
+      </FinancialCancelModal>
     </div>
   );
 }

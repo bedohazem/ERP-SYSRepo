@@ -4,6 +4,12 @@ import { createCriticalActivityLog } from './activity.repo';
 import { resolveFinancialOperationShift } from './cash-shifts.repo';
 import { roundFinancial } from '../../../shared/money';
 import { resolveFinancialBusinessDate } from '../financial-business-date';
+import { refundLinkedTransferFee } from './expense.repo';
+import {
+  getLinkedTransferFee,
+  recordLinkedTransferFee,
+  resolveOutgoingTransferFee,
+} from './supplier-transfer-fees.repo';
 
 export type CreateLiabilityInput = {
   party_name: string;
@@ -12,6 +18,7 @@ export type CreateLiabilityInput = {
   total_amount: number;
   paid_amount?: number;
   payment_method?: string;
+  transfer_fee?: number;
   due_date?: string | null;
   notes?: string | null;
   actor_id?: number | null;
@@ -21,6 +28,7 @@ export type RecordLiabilityPaymentInput = {
   liability_id: number;
   amount: number;
   payment_method?: string;
+  transfer_fee?: number;
   notes?: string | null;
   actor_id?: number | null;
 };
@@ -41,6 +49,7 @@ export type UpdateLiabilityPaymentInput = {
   payment_id: number;
   amount: number;
   payment_method?: string;
+  transfer_fee?: number;
   notes?: string | null;
   approved_by?: number | null;
   actor_id?: number | null;
@@ -150,6 +159,7 @@ export function createLiability(input: CreateLiabilityInput) {
         liability_id: liabilityId,
         amount: initialPaid,
         payment_method: input.payment_method || 'cash',
+        transfer_fee: input.transfer_fee,
         notes: 'دفعة مبدئية عند إنشاء الالتزام',
         actor_id: input.actor_id ?? null,
       });
@@ -191,6 +201,12 @@ export function recordLiabilityPayment(input: RecordLiabilityPaymentInput) {
   const actorId = Number(input.actor_id || 0);
 
   const paymentMethod = resolveCashAccount(input.payment_method || 'cash');
+
+  const transferFee = resolveOutgoingTransferFee(
+    paymentMethod,
+    amount,
+    input.transfer_fee,
+  );
 
   const openShift = resolveFinancialOperationShift(
     actorId,
@@ -277,6 +293,18 @@ export function recordLiabilityPayment(input: RecordLiabilityPaymentInput) {
       shift_id: openShift?.id ?? null,
     });
 
+    const transferFeeExpenseId = recordLinkedTransferFee({
+      source: 'liability',
+      sourceId: paymentId,
+      liabilityId: Number(liability.id),
+      cashAmount: amount,
+      fee: transferFee,
+      account: paymentMethod,
+      actorId,
+      businessDate,
+      shiftId: openShift?.id ?? null,
+    });
+
     createCriticalActivityLog({
       user_id: actorId,
 
@@ -294,6 +322,10 @@ export function recordLiabilityPayment(input: RecordLiabilityPaymentInput) {
         party_name: liability.party_name,
 
         amount,
+
+        transfer_fee: transferFee,
+
+        transfer_fee_expense_id: transferFeeExpenseId,
 
         remaining_after: nextRemaining,
 
@@ -313,6 +345,10 @@ export function recordLiabilityPayment(input: RecordLiabilityPaymentInput) {
       remaining_amount: nextRemaining,
 
       status: nextStatus,
+
+      transfer_fee: transferFee,
+
+      transfer_fee_expense_id: transferFeeExpenseId,
 
       shift_id: openShift?.id ?? null,
     };
@@ -473,11 +509,15 @@ export function getLiabilityStatement(liabilityId: number) {
       ORDER BY p.id DESC
     `,
     )
-    .all(liabilityId);
+    .all(liabilityId) as Array<Record<string, unknown>>;
 
   return {
     liability,
-    payments,
+    payments: payments.map((payment) => ({
+      ...payment,
+      transfer_fee:
+        getLinkedTransferFee('liability', Number(payment.id)) ?? null,
+    })),
   };
 }
 
@@ -967,6 +1007,23 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
     input.payment_method || payment.payment_method || 'store_cash',
   );
 
+  const linkedFee = getLinkedTransferFee('liability', paymentId);
+  const previousFee = linkedFee?.cancelled_at ? undefined : linkedFee;
+  const previousFeeAmount = Number(previousFee?.amount || 0);
+  const accountChanged =
+    paymentMethod !== resolveCashAccount(payment.payment_method);
+  const amountChanged = amount !== roundFinancial(Number(payment.amount || 0));
+
+  const nextFeeAmount =
+    input.transfer_fee === undefined &&
+    (!previousFee || !(accountChanged || amountChanged))
+      ? previousFeeAmount
+      : resolveOutgoingTransferFee(paymentMethod, amount, input.transfer_fee);
+
+  const feeChanged =
+    nextFeeAmount !== previousFeeAmount ||
+    (previousFeeAmount > 0 && accountChanged);
+
   const actorId = Number(input.actor_id || 0);
 
   const openShift = resolveFinancialOperationShift(
@@ -1088,6 +1145,32 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
 
     const newCashMovementId = Number(replacementCash.lastInsertRowid || 0);
 
+    if (feeChanged) {
+      refundLinkedTransferFee({
+        fee_expense_id: previousFee?.id,
+        actor_id: actorId,
+        can_manage_all: true,
+        approved_by: input.approved_by,
+        reason: 'تصحيح رسوم التحويل',
+      });
+
+      recordLinkedTransferFee({
+        source: 'liability',
+        sourceId: newPaymentId,
+        liabilityId: Number(payment.liability_id),
+        cashAmount: amount,
+        fee: nextFeeAmount,
+        account: paymentMethod,
+        actorId,
+        businessDate: correctionBusinessDate,
+        shiftId: openShift?.id ?? null,
+      });
+    } else if (previousFee) {
+      db.prepare(
+        'UPDATE store_liability_payments SET transfer_fee_expense_id = ? WHERE id = ?',
+      ).run(previousFee.id, newPaymentId);
+    }
+
     const totals = db
       .prepare(
         `
@@ -1158,6 +1241,8 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
 
           notes: payment.notes,
 
+          transfer_fee: previousFeeAmount,
+
           cash_movement_id: Number(cashMovement.id),
         },
 
@@ -1169,6 +1254,8 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
           payment_method: paymentMethod,
 
           notes,
+
+          transfer_fee: nextFeeAmount,
 
           cash_movement_id: newCashMovementId,
 
@@ -1192,6 +1279,8 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
 
       new_amount: amount,
 
+      transfer_fee: nextFeeAmount,
+
       paid_amount: nextPaid,
 
       remaining_amount: nextRemaining,
@@ -1212,6 +1301,7 @@ export function updateLiabilityPayment(input: UpdateLiabilityPaymentInput) {
 export function cancelLiabilityPayment(input: {
   payment_id: number;
   reason?: string | null;
+  refund_transfer_fee?: boolean;
   actor_id?: number | null;
   approved_by?: number | null;
 }) {
@@ -1323,6 +1413,16 @@ export function cancelLiabilityPayment(input: {
       `,
     ).run(nextPaid, nextRemaining, nextStatus, payment.liability_id);
 
+    const transferFeeRefunded =
+      input.refund_transfer_fee === true &&
+      refundLinkedTransferFee({
+        fee_expense_id: payment.transfer_fee_expense_id,
+        actor_id: actorId,
+        can_manage_all: true,
+        approved_by: input.approved_by,
+        reason,
+      });
+
     createCriticalActivityLog({
       user_id: actorId,
       approved_by: input.approved_by ?? null,
@@ -1336,6 +1436,8 @@ export function cancelLiabilityPayment(input: {
         liability_id: payment.liability_id,
 
         amount: payment.amount,
+
+        transfer_fee_refunded: transferFeeRefunded,
 
         original_cash_movement_id: Number(cashMovement.id),
 
@@ -1359,6 +1461,8 @@ export function cancelLiabilityPayment(input: {
       remaining_amount: nextRemaining,
 
       status: nextStatus,
+
+      transfer_fee_refunded: transferFeeRefunded,
 
       cancelled_shift_id: openShift?.id ?? null,
 

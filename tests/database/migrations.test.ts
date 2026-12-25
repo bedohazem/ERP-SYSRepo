@@ -507,6 +507,7 @@ describe('database migrations', () => {
       { name: 'financial-account-cash-ledger', version: 51 },
       { name: 'financial-account-payment-catalog', version: 52 },
       { name: 'expense-transfer-fee-links', version: 53 },
+      { name: 'liability-payment-transfer-fee-links', version: 54 },
     ]);
 
     const expectedColumns = [

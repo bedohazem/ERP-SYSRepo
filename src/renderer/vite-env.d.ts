@@ -2827,6 +2827,7 @@ declare global {
       }>;
 
       cancelSupplierAdvance: (input: {
+        refund_transfer_fee?: boolean;
         advance_id: number;
         reason: string;
       }) => Promise<{
@@ -3126,9 +3127,15 @@ declare global {
         }>;
         payments: any[];
         returns?: any[];
+        transfer_fee?: {
+          id: number;
+          amount: number;
+          cancelled_at: string | null;
+        } | null;
       }>;
 
       cancelPurchaseInvoice: (input: {
+        refund_transfer_fee?: boolean;
         purchase_id: number;
         reason?: string;
         admin_password: string;
@@ -3298,6 +3305,7 @@ declare global {
       }>;
 
       cancelSupplierPayment: (input: {
+        refund_transfer_fee?: boolean;
         batch_id: number;
         reason: string;
         admin_password?: string;
@@ -3958,6 +3966,7 @@ declare global {
       >;
 
       updateExpense: (input: {
+        transfer_fee?: number;
         id: number;
         title: string;
         category?: string | null;
@@ -3977,6 +3986,7 @@ declare global {
       }>;
 
       cancelExpense: (input: {
+        refund_transfer_fee?: boolean;
         id: number;
         reason?: string | null;
         admin_password?: string;
@@ -4196,6 +4206,7 @@ declare global {
       }>;
       recordLiabilityPayment: (input: any) => Promise<any>;
       updateLiabilityPayment: (input: {
+        transfer_fee?: number;
         payment_id: number;
         amount: number;
         payment_method?: string;
@@ -4228,6 +4239,7 @@ declare global {
       }) => Promise<any>;
 
       cancelLiabilityPayment: (input: {
+        refund_transfer_fee?: boolean;
         payment_id: number;
         reason?: string | null;
         admin_password: string;

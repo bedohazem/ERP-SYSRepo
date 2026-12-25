@@ -1,3 +1,4 @@
+import { refundLinkedTransferFee } from './expense.repo';
 import {
   recordSupplierTransferFee,
   getSupplierTransferFee,
@@ -155,6 +156,8 @@ export type CreatePurchaseInput = {
 export type CancelPurchaseInput = {
   purchase_id: number;
   reason?: string;
+  refund_transfer_fee?: boolean;
+  approved_by?: number | null;
   actor_id?: number | null;
 };
 
@@ -3193,10 +3196,21 @@ export function cancelPurchaseInvoice(input: CancelPurchaseInput) {
       });
     }
 
+    const transferFeeRefunded =
+      input.refund_transfer_fee === true &&
+      refundLinkedTransferFee({
+        fee_expense_id: getLinkedTransferFee('purchase', purchaseId)?.id,
+        actor_id: actorId,
+        can_manage_all: true,
+        approved_by: input.approved_by,
+        reason: input.reason,
+      });
+
     return {
       ok: true,
       purchase_id: purchaseId,
       supplier_id: Number(purchase.supplier_id),
+      transfer_fee_refunded: transferFeeRefunded,
       reversed_total: totalAmount,
       reversed_paid: paidAmount,
       reversed_cash: cashPaidAmount,
@@ -6050,6 +6064,10 @@ export function getSupplierPaymentBatchAccess(
 export function cancelSupplierPaymentBatch(input: {
   batch_id: number;
 
+  refund_transfer_fee?: boolean;
+
+  approved_by?: number | null;
+
   reason?: string | null;
 
   actor_id?: number | null;
@@ -6258,12 +6276,24 @@ export function cancelSupplierPaymentBatch(input: {
       });
     }
 
+    const transferFeeRefunded =
+      input.refund_transfer_fee === true &&
+      refundLinkedTransferFee({
+        fee_expense_id: getSupplierTransferFee(batchId)?.id,
+        actor_id: actorId,
+        can_manage_all: true,
+        approved_by: input.approved_by,
+        reason,
+      });
+
     return {
       success: true,
 
       batch_id: batchId,
 
       supplier_id: Number(batch.supplier_id),
+
+      transfer_fee_refunded: transferFeeRefunded,
 
       /*
        * الدين الذي أعيد.

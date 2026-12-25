@@ -1,5 +1,6 @@
 import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
 import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
+import TransferFeeRefundQuestion from '../../components/TransferFeeRefundQuestion';
 import SupplierTransferFeeField from '../../components/SupplierTransferFeeField';
 import { supplierTransferCashTotal } from '../../../shared/supplier-transfer-fee';
 import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
@@ -138,6 +139,8 @@ export default function SuppliersPage() {
 
   const [paymentActionNotes, setPaymentActionNotes] = useState('');
 
+  const [refundCancelFee, setRefundCancelFee] = useState(false);
+
   const [paymentActionReason, setPaymentActionReason] = useState('');
 
   const [paymentActionPassword, setPaymentActionPassword] = useState('');
@@ -154,6 +157,7 @@ export default function SuppliersPage() {
     direction: 'payable' | 'receivable';
     oldAmount: number;
     paymentMethod: string;
+    transferFee: { amount: number; cancelled_at?: string | null } | null;
   } | null>(null);
 
   const [balanceActionAmount, setBalanceActionAmount] = useState('');
@@ -1018,8 +1022,11 @@ export default function SuppliersPage() {
       return;
     }
 
+    setRefundCancelFee(false);
+
     setBalanceAction({
       kind: isAdvance ? 'advance' : 'opening',
+      transferFee: isAdvance ? (entry.transfer_fee ?? null) : null,
       mode,
       id,
       direction: isPayable ? 'payable' : 'receivable',
@@ -1083,6 +1090,7 @@ export default function SuppliersPage() {
       } else {
         const result = await window.api.cancelSupplierAdvance({
           advance_id: balanceAction.id,
+          refund_transfer_fee: refundCancelFee,
           reason,
         });
 
@@ -1201,6 +1209,8 @@ export default function SuppliersPage() {
       return;
     }
 
+    setRefundCancelFee(false);
+
     setPaymentAction({
       mode: 'cancel',
       entry,
@@ -1288,6 +1298,8 @@ export default function SuppliersPage() {
             })
           : await window.api.cancelSupplierPayment({
               batch_id: batchId,
+
+              refund_transfer_fee: refundCancelFee,
 
               reason: paymentActionReason.trim(),
               admin_password: paymentActionRequirePassword
@@ -2810,7 +2822,17 @@ export default function SuppliersPage() {
               </div>
             )}
 
-            {paymentAction.entry?.transfer_fee &&
+            {paymentAction.mode === 'cancel' && (
+              <TransferFeeRefundQuestion
+                fee={paymentAction.entry?.transfer_fee}
+                value={refundCancelFee}
+                onChange={setRefundCancelFee}
+                disabled={savingPaymentAction}
+              />
+            )}
+
+            {paymentAction.mode === 'edit' &&
+              paymentAction.entry?.transfer_fee &&
               !paymentAction.entry.transfer_fee.cancelled_at && (
                 <div
                   style={{
@@ -2985,6 +3007,15 @@ export default function SuppliersPage() {
                   />
                 </div>
               </div>
+            )}
+
+            {balanceAction.mode === 'cancel' && (
+              <TransferFeeRefundQuestion
+                fee={balanceAction.transferFee}
+                value={refundCancelFee}
+                onChange={setRefundCancelFee}
+                disabled={savingBalanceAction}
+              />
             )}
 
             <div style={{ ...fieldStyle, marginTop: '14px' }}>
