@@ -195,7 +195,11 @@ export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
   auth_auto_locked: 'قفل الجلسة تلقائيًا',
   session_settings_updated: 'تعديل إعدادات الجلسة',
   financial_account_created: 'إنشاء حساب مالي',
-  financial_account_updated: 'تعديل تعريف حساب مالي',
+  // ERP_FINANCE_LIFECYCLE_V23C
+  financial_account_updated: 'تعديل حساب مالي',
+  financial_account_enabled: 'تفعيل حساب مالي',
+  financial_account_disabled: 'تعطيل حساب مالي',
+  financial_account_deleted: 'حذف حساب مالي',
   payment_method_settings_updated: 'تعديل إعدادات وسائل الدفع',
 
   // Backups
@@ -237,6 +241,7 @@ export const ACTIVITY_ENTITY_LABELS: Record<string, string> = {
   system: 'النظام',
   customer_payment_batches: 'دفعات العملاء',
 
+  financial_accounts: 'الحسابات المالية',
   cash_movements: 'الخزنة',
   cash_day_closings: 'تقفيل الخزنة',
   cash_shifts: 'الشفتات',
@@ -1000,6 +1005,64 @@ function formatExpandedDetail(value: unknown, depth = 0): string {
   return indent + getDisplayValue(value);
 }
 
+function formatFinancialAccountAudit(
+  value: unknown,
+  expanded: boolean,
+): string | null {
+  if (!value || typeof value !== 'object') return null;
+  const root = value as Record<string, unknown>;
+  const asAccount = (item: unknown) => {
+    if (!item || typeof item !== 'object') return null;
+    const row = item as Record<string, unknown>;
+    return typeof row.code === 'string' &&
+      typeof row.name === 'string' &&
+      typeof row.is_system === 'boolean'
+      ? row
+      : null;
+  };
+  const before = asAccount(root.before);
+  const after = asAccount(root.after);
+  if (!before && !after) return null;
+  const row = after ?? before!;
+  const fields = [
+    ['name', 'اسم الحساب'],
+    ['payment_enabled', 'الحالة'],
+    ['cashier_enabled', 'الصلاحية'],
+    ['transfer_fee', 'الرسوم'],
+  ] as const;
+  const fee = (raw: unknown) => {
+    const r =
+      raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    if (!Number(r.percent) && !Number(r.fixed) && !Number(r.min))
+      return 'بدون رسوم';
+    return [
+      Number(r.percent) ? String(r.percent) + '%' : '',
+      Number(r.fixed) ? 'ثابت ' + moneyValue(r.fixed) : '',
+      Number(r.min) ? 'أدنى ' + moneyValue(r.min) : '',
+      r.max !== null && r.max !== undefined ? 'أقصى ' + moneyValue(r.max) : '',
+    ]
+      .filter(Boolean)
+      .join(' / ');
+  };
+  const display = (key: string, r: Record<string, unknown>) => {
+    if (key === 'payment_enabled') return r[key] ? 'مفعل' : 'معطل';
+    if (key === 'cashier_enabled')
+      return r[key] ? 'المدير والكاشير' : 'المدير فقط';
+    if (key === 'transfer_fee') return fee(r[key]);
+    return String(r[key] ?? '—');
+  };
+  const details = fields.flatMap(([key, label]) => {
+    if (before && after) {
+      const a = display(key, before),
+        b = display(key, after);
+      return a === b ? [] : [label + ': ' + a + ' ← ' + b];
+    }
+    return [label + ': ' + display(key, row)];
+  });
+  return ['الحساب: ' + String(row.name), ...details].join(
+    expanded ? '\n' : ' • ',
+  );
+}
 export function formatActivityDetails(value?: string | null, expanded = false) {
   if (!value) {
     return '—';
@@ -1007,6 +1070,8 @@ export function formatActivityDetails(value?: string | null, expanded = false) {
 
   try {
     const parsed = JSON.parse(value);
+    const financial = formatFinancialAccountAudit(parsed, expanded);
+    if (financial !== null) return financial;
 
     if (expanded) {
       return formatExpandedDetail(parsed);

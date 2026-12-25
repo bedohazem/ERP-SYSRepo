@@ -1,125 +1,402 @@
-import { useEffect, useState } from 'react';
-import {
-  FINANCIAL_ACCOUNT_KINDS,
-  FINANCIAL_ACCOUNT_KIND_LABELS,
-  type FinancialAccount,
-  type FinancialAccountInput,
-  type FinancialAccountKind,
+import { useEffect, useRef, useState } from 'react';
+import type {
+  FinancialAccount,
+  FinancialAccountInput,
 } from '../../../shared/financial-account-registry';
-import { EMPTY_TRANSFER_FEE_RULE } from '../../../shared/transfer-fee-rules';
+import { normalizeFinancialAccountInput } from '../../../shared/financial-account-registry';
+import {
+  cashierCanUsePaymentAccount,
+  configuredAccountLabel,
+} from '../../../shared/payment-method-settings';
+import {
+  EMPTY_TRANSFER_FEE_RULE,
+  type TransferFeeRule,
+} from '../../../shared/transfer-fee-rules';
+import {
+  accountEditorDraft,
+  isFixedAccount,
+  updateBuiltInAccountSettings,
+} from '../../utils/financial-account-editor';
 import './financial-account-registry.css';
 
 const feeFields = [
   ['percent', 'النسبة %'],
   ['fixed', 'مبلغ ثابت (ج.م)'],
-  ['min', 'الحد الأدنى'],
-  ['max', 'الحد الأقصى'],
+  ['min', 'الحد الأدنى (ج.م)'],
+  ['max', 'الحد الأقصى (ج.م)'],
 ] as const;
-function blank(): FinancialAccountInput {
-  return {
-    name: '',
-    kind: 'bank',
-    transfer_fee: { ...EMPTY_TRANSFER_FEE_RULE },
-    payment_enabled: true,
-    cashier_enabled: false,
-  };
-}
 function errorText(error: unknown) {
   return (error instanceof Error ? error.message : String(error)).replace(
     /^Error invoking remote method '[^']+': Error: /,
     '',
   );
 }
-export default function FinancialAccountRegistryPanel({
-  active,
-  onSystemSettings,
+function feeSummary(rule: TransferFeeRule | null) {
+  if (!rule || (!rule.percent && !rule.fixed && !rule.min)) return 'بدون رسوم';
+  return [
+    rule.percent ? `${rule.percent}%` : '',
+    rule.fixed ? `${rule.fixed} ج.م` : '',
+    rule.min ? `أدنى ${rule.min}` : '',
+    rule.max !== null ? `أقصى ${rule.max}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function AccountDialog({
+  row,
+  busy,
+  error,
+  onClose,
+  onSave,
 }: {
-  active: boolean;
-  onSystemSettings: () => void;
+  row: FinancialAccount | null;
+  busy: boolean;
+  error: string;
+  onClose: () => void;
+  onSave: (draft: FinancialAccountInput) => void;
 }) {
+  const [draft, setDraft] = useState(() =>
+    accountEditorDraft(row ?? undefined),
+  );
+  // ERP_FINANCE_FEE_TOGGLE_V23B
+  const [feesEnabled, setFeesEnabled] = useState(() =>
+    Boolean(
+      draft.transfer_fee.percent ||
+      draft.transfer_fee.fixed ||
+      draft.transfer_fee.min ||
+      draft.transfer_fee.max !== null,
+    ),
+  );
+  const dialog = useRef<HTMLDialogElement>(null);
+  const fixed = row !== null && isFixedAccount(row.code);
+  const drawer = row?.code === 'store_cash';
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    element.showModal();
+    return () => {
+      if (element.open) element.close();
+    };
+  }, []);
+  function update(patch: Partial<FinancialAccountInput>) {
+    setDraft((previous) => ({ ...previous, ...patch }));
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="erp-fa-dialog"
+      dir="rtl"
+      aria-labelledby="erp-fa-dialog-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy) onSave(draft);
+        }}
+      >
+        <header className="erp-fa-dialog-head">
+          <h3 id="erp-fa-dialog-title">
+            {row ? 'تعديل الحساب المالي' : 'إنشاء حساب مالي'}
+          </h3>
+          <button
+            type="button"
+            className="erp-fa-close"
+            aria-label="إغلاق"
+            disabled={busy}
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </header>
+        <div className="erp-fa-dialog-body">
+          {error && (
+            <p role="alert" className="erp-fa-error">
+              {error}
+            </p>
+          )}
+          <label>
+            اسم الحساب
+            <input
+              required
+              maxLength={60}
+              value={draft.name}
+              disabled={busy || fixed}
+              onChange={(event) => update({ name: event.target.value })}
+              placeholder="مثال: إنستا باي"
+            />
+          </label>
+          <div className="erp-fa-fields">
+            <label>
+              متاح لـ
+              <select
+                value={draft.cashier_enabled ? 'all' : 'admin'}
+                disabled={busy || fixed}
+                onChange={(event) =>
+                  update({ cashier_enabled: event.target.value === 'all' })
+                }
+              >
+                <option value="admin">المدير فقط</option>
+                <option value="all">المدير والكاشير</option>
+              </select>
+            </label>
+            {row?.code === 'store_safe' && (
+              <label>
+                الاستخدام
+                <select
+                  value={draft.payment_enabled ? 'payment' : 'ledger'}
+                  disabled={busy || drawer}
+                  onChange={(event) =>
+                    update({
+                      payment_enabled: event.target.value === 'payment',
+                    })
+                  }
+                >
+                  <option value="payment">الدفع والخزنة</option>
+                  <option value="ledger">الخزنة فقط</option>
+                </select>
+              </label>
+            )}
+          </div>
+          <section className="erp-fa-fees">
+            <div className="erp-fa-fee-heading">
+              <strong>رسوم التحويل</strong>
+              <span>{feeSummary(draft.transfer_fee)}</span>
+            </div>
+            <div
+              className="erp-fa-fee-switch"
+              role="group"
+              aria-label="رسوم التحويل"
+            >
+              <button
+                type="button"
+                aria-pressed={!feesEnabled}
+                disabled={busy}
+                onClick={() => {
+                  update({ transfer_fee: { ...EMPTY_TRANSFER_FEE_RULE } });
+                  setFeesEnabled(false);
+                }}
+              >
+                بدون رسوم
+              </button>
+              <button
+                type="button"
+                aria-pressed={feesEnabled}
+                disabled={busy}
+                onClick={() => setFeesEnabled(true)}
+              >
+                إضافة رسوم
+              </button>
+            </div>
+            {feesEnabled && (
+              <div className="erp-fa-fields erp-fa-fee-fields">
+                {feeFields.map(([key, label]) => (
+                  <label key={key}>
+                    {label}
+                    <input
+                      type="number"
+                      min={0}
+                      max={key === 'percent' ? 100 : undefined}
+                      step={key === 'percent' ? '0.001' : '0.01'}
+                      disabled={busy}
+                      value={draft.transfer_fee[key] ?? ''}
+                      placeholder={key === 'max' ? 'بدون حد' : '0'}
+                      onChange={(event) => {
+                        const raw = event.target.value;
+                        setDraft((previous) => ({
+                          ...previous,
+                          transfer_fee: {
+                            ...previous.transfer_fee,
+                            [key]:
+                              key === 'max' && raw === ''
+                                ? null
+                                : Number(raw || 0),
+                          },
+                        }));
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+        <footer className="erp-fa-actions">
+          <button type="button" disabled={busy} onClick={onClose}>
+            إلغاء
+          </button>
+          <button
+            type="submit"
+            className="erp-fa-primary"
+            disabled={busy || !draft.name.trim()}
+          >
+            {busy ? 'جاري الحفظ...' : 'حفظ الحساب'}
+          </button>
+        </footer>
+      </form>
+    </dialog>
+  );
+}
+
+export default function FinancialAccountRegistryPanel() {
   const [rows, setRows] = useState<FinancialAccount[]>([]);
-  const [form, setForm] = useState<FinancialAccountInput | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editor, setEditor] = useState<{ row: FinancialAccount | null } | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [dialogError, setDialogError] = useState('');
   const [message, setMessage] = useState('');
+  const [search, setSearch] = useState('');
+  const saving = useRef(false);
+  useEffect(() => {
+    let active = true;
+    void window.api
+      .listFinancialAccounts()
+      .then((value) => {
+        if (active) setRows(value);
+      })
+      .catch((failure) => {
+        if (active) setError(errorText(failure));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   async function reload() {
     setLoading(true);
     setError('');
     try {
       setRows(await window.api.listFinancialAccounts());
-    } catch (error) {
-      setError(errorText(error));
+    } catch (failure) {
+      setError(errorText(failure));
     } finally {
       setLoading(false);
     }
   }
-  useEffect(() => {
-    if (active) void reload();
-  }, [active]);
-  function begin(row?: FinancialAccount) {
-    setEditing(row?.code ?? null);
-    setForm(
-      row
-        ? {
-            name: row.name,
-            kind: row.kind,
-            payment_enabled: row.payment_enabled === true,
-            cashier_enabled: row.cashier_enabled === true,
-            transfer_fee: { ...(row.transfer_fee ?? EMPTY_TRANSFER_FEE_RULE) },
-          }
-        : blank(),
-    );
+  function begin(row: FinancialAccount | null) {
+    setDialogError('');
+    setMessage('');
+    setEditor({ row });
+  }
+  async function save(value: FinancialAccountInput, target?: FinancialAccount) {
+    if ((!editor && !target) || saving.current || (target && editor)) return;
+    if (target && isFixedAccount(target.code)) return;
+    saving.current = true;
+    setBusy(true);
     setError('');
     setMessage('');
+    setDialogError('');
+    try {
+      const draft = normalizeFinancialAccountInput(value);
+      const row = target ?? editor?.row ?? null;
+      let saved: FinancialAccount;
+      if (row?.is_system) {
+        // Preserve current settings of all other accounts, including legacy codes.
+        const settings = await window.api.getPaymentMethodSettings();
+        const updated = await window.api.savePaymentMethodSettings(
+          updateBuiltInAccountSettings(settings, row.code, draft),
+        );
+        const preference = updated[row.code as keyof typeof updated];
+        saved = {
+          ...row,
+          name: configuredAccountLabel(updated, row.code) ?? row.name,
+          payment_enabled: preference.enabled,
+          cashier_enabled: cashierCanUsePaymentAccount(updated, row.code),
+          transfer_fee: preference.transfer_fee ?? null,
+        };
+      } else {
+        saved = row
+          ? await window.api.updateFinancialAccount({
+              code: row.code,
+              account: draft,
+            })
+          : await window.api.createFinancialAccount(draft);
+      }
+      setRows((previous) =>
+        previous.some((item) => item.code === saved.code)
+          ? previous.map((item) => (item.code === saved.code ? saved : item))
+          : [...previous, saved],
+      );
+      if (!target) setEditor(null);
+      setMessage(
+        target
+          ? saved.payment_enabled
+            ? 'تم تفعيل الدفع بالحساب'
+            : 'تم تعطيل الدفع بالحساب'
+          : 'تم حفظ الحساب',
+      );
+    } catch (failure) {
+      if (target) setError(errorText(failure));
+      else setDialogError(errorText(failure));
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
   }
-  async function save() {
-    if (!form || busy) return;
+  // ERP_FINANCE_LIFECYCLE_V23C
+  async function removeAccount(row: FinancialAccount) {
+    if (row.is_system || busy || editor || saving.current) return;
+    if (
+      !window.confirm(
+        'حذف حساب «' +
+          row.name +
+          '» نهائيًا؟ يسمح بالحذف فقط إذا لم يستخدم من قبل.',
+      )
+    )
+      return;
+    saving.current = true;
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      const saved = editing
-        ? await window.api.updateFinancialAccount({
-            code: editing,
-            account: form,
-          })
-        : await window.api.createFinancialAccount(form);
-      setRows((prev) =>
-        prev.some((row) => row.code === saved.code)
-          ? prev.map((row) => (row.code === saved.code ? saved : row))
-          : [...prev, saved],
-      );
-      setForm(null);
-      setEditing(null);
-      setMessage('تم حفظ تعريف الحساب المالي');
-    } catch (error) {
-      setError(errorText(error));
+      await window.api.deleteFinancialAccount(row.code);
+      setRows((previous) => previous.filter((item) => item.code !== row.code));
+      setMessage('تم حذف الحساب المالي');
+    } catch (failure) {
+      setError(errorText(failure));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
+  const visible = rows
+    .filter((row) =>
+      row.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+    )
+    .sort(
+      (a, b) =>
+        Number(isFixedAccount(b.code)) - Number(isFixedAccount(a.code)) ||
+        Number(b.payment_enabled) - Number(a.payment_enabled) ||
+        a.id - b.id,
+    );
   return (
     <section className="glass-card settings-tab-panel erp-fa" dir="rtl">
       <header className="erp-fa-heading">
         <div>
           <h3>الحسابات المالية</h3>
-          <p>سجل الحسابات المستقلة وإعداداتها</p>
+          <small>
+            {rows.length} حساب ·{' '}
+            {rows.filter((row) => row.payment_enabled).length} متاح للدفع
+          </small>
         </div>
         <button
           type="button"
           className="erp-fa-primary"
-          disabled={busy || loading || form !== null}
-          onClick={() => begin()}
+          disabled={loading || busy || editor !== null}
+          onClick={() => begin(null)}
         >
           + إنشاء حساب مالي
         </button>
       </header>
-      <p className="erp-fa-note">
-        كل حساب له رصيد مستقل في الخزنة. تفعيل الدفع يجعله متاحًا للعمليات حسب
-        الصلاحية المحددة. تعطيل الدفع لا يحذف الحساب أو حركاته.
-      </p>
       {error && (
         <p role="alert" className="erp-fa-error">
           {error}
@@ -130,155 +407,16 @@ export default function FinancialAccountRegistryPanel({
           {message}
         </p>
       )}
-      {form && (
-        <form
-          className="erp-fa-editor"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <h4>{editing ? 'تعديل الحساب' : 'تعريف حساب مالي جديد'}</h4>
-          <div className="erp-fa-fields">
-            <label>
-              اسم الحساب
-              <input
-                required
-                maxLength={60}
-                disabled={busy}
-                value={form.name}
-                onChange={(e) =>
-                  setForm((prev) => prev && { ...prev, name: e.target.value })
-                }
-                placeholder="مثال: حساب البنك التجاري"
-              />
-            </label>
-            <label>
-              نوع الحساب
-              <select
-                disabled={busy}
-                value={form.kind}
-                onChange={(e) =>
-                  setForm(
-                    (prev) =>
-                      prev && {
-                        ...prev,
-                        kind: e.target.value as FinancialAccountKind,
-                      },
-                  )
-                }
-              >
-                {FINANCIAL_ACCOUNT_KINDS.map((kind) => (
-                  <option key={kind} value={kind}>
-                    {FINANCIAL_ACCOUNT_KIND_LABELS[kind]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="erp-fa-fields">
-            <label>
-              الاستخدام في وسائل الدفع
-              <select
-                disabled={busy}
-                value={form.payment_enabled ? 'yes' : 'no'}
-                onChange={(e) =>
-                  setForm(
-                    (prev) =>
-                      prev && {
-                        ...prev,
-                        payment_enabled: e.target.value === 'yes',
-                      },
-                  )
-                }
-              >
-                <option value="yes">متاح للدفع</option>
-                <option value="no">الخزنة فقط</option>
-              </select>
-            </label>
-            <label>
-              الصلاحية
-              <select
-                disabled={busy}
-                value={form.cashier_enabled ? 'all' : 'admin'}
-                onChange={(e) =>
-                  setForm(
-                    (prev) =>
-                      prev && {
-                        ...prev,
-                        cashier_enabled: e.target.value === 'all',
-                      },
-                  )
-                }
-              >
-                <option value="admin">المدير فقط</option>
-                <option value="all">المدير والكاشير</option>
-              </select>
-            </label>
-          </div>
-          <h4>إعداد رسوم مدفوعات الموردين</h4>
-          <div className="erp-fa-fields">
-            {feeFields.map(([key, label]) => (
-              <label key={key}>
-                {label}
-                <input
-                  type="number"
-                  min={0}
-                  max={key === 'percent' ? 100 : undefined}
-                  step={key === 'percent' ? '0.001' : '0.01'}
-                  disabled={busy}
-                  value={form.transfer_fee[key] ?? ''}
-                  placeholder={key === 'max' ? 'بدون حد' : '0'}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setForm(
-                      (prev) =>
-                        prev && {
-                          ...prev,
-                          transfer_fee: {
-                            ...prev.transfer_fee,
-                            [key]:
-                              key === 'max' && raw === ''
-                                ? null
-                                : Number(raw || 0),
-                          },
-                        },
-                    );
-                  }}
-                />
-              </label>
-            ))}
-          </div>
-          <div className="erp-fa-actions">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setForm(null);
-                setEditing(null);
-                setError('');
-              }}
-            >
-              إلغاء
-            </button>
-            <button
-              type="submit"
-              className="erp-fa-primary"
-              disabled={busy || !form.name.trim()}
-            >
-              {busy ? 'جاري الحفظ...' : 'حفظ الحساب'}
-            </button>
-          </div>
-        </form>
-      )}
-      <div className="erp-fa-heading">
-        <small>
-          {rows.filter((r) => r.is_system).length} حساب أساسي ·{' '}
-          {rows.filter((r) => !r.is_system).length} حساب إضافي
-        </small>
+      <div className="erp-fa-toolbar">
+        <input
+          aria-label="بحث الحسابات"
+          placeholder="بحث باسم الحساب..."
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
         <button
           type="button"
-          disabled={loading || busy}
+          disabled={loading || busy || editor !== null}
           onClick={() => void reload()}
         >
           تحديث
@@ -288,35 +426,94 @@ export default function FinancialAccountRegistryPanel({
         <p role="status">جاري التحميل...</p>
       ) : (
         <div className="erp-fa-list">
-          {rows.map((row) => (
-            <article key={row.code} className="erp-fa-row">
-              <div>
+          {visible.map((row) => (
+            <article className="erp-fa-row" key={row.code}>
+              <div className="erp-fa-identity">
                 <strong>{row.name}</strong>
-                <small>{FINANCIAL_ACCOUNT_KIND_LABELS[row.kind]}</small>
+                {isFixedAccount(row.code) && <small>حساب ثابت</small>}
+              </div>
+              <div className="erp-fa-cell">
+                <small>الصلاحية</small>
+                <span>
+                  {row.cashier_enabled ? 'المدير والكاشير' : 'المدير فقط'}
+                </span>
+              </div>
+              <div className="erp-fa-cell">
+                <small>الرسوم</small>
+                <span>{feeSummary(row.transfer_fee)}</span>
               </div>
               <span
-                className={
-                  row.is_system ? 'erp-fa-status system' : 'erp-fa-status'
-                }
+                className={`erp-fa-status${row.payment_enabled ? ' is-enabled' : ''}`}
               >
-                {row.is_system
-                  ? 'حساب قائم'
+                {isFixedAccount(row.code)
+                  ? row.payment_enabled
+                    ? 'حساب ثابت'
+                    : 'الخزنة فقط'
                   : row.payment_enabled
-                    ? 'متاح للدفع'
-                    : 'الخزنة فقط'}
+                    ? 'مفعل'
+                    : 'معطل'}
               </span>
-              <button
-                type="button"
-                disabled={busy || form !== null}
-                onClick={() =>
-                  row.is_system ? onSystemSettings() : begin(row)
-                }
-              >
-                {row.is_system ? 'إعدادات الدفع' : 'تعديل'}
-              </button>
+              <div className="erp-fa-row-actions">
+                <button
+                  type="button"
+                  disabled={busy || editor !== null}
+                  onClick={() => begin(row)}
+                >
+                  تعديل
+                </button>
+                {!isFixedAccount(row.code) && (
+                  <button
+                    type="button"
+                    className={
+                      row.payment_enabled ? 'erp-fa-disable' : 'erp-fa-enable'
+                    }
+                    disabled={busy || editor !== null}
+                    title={
+                      row.payment_enabled
+                        ? 'تعطيل الدفع مع الاحتفاظ بالحساب ورصيده'
+                        : 'إعادة إتاحة الحساب للدفع'
+                    }
+                    onClick={() =>
+                      void save(
+                        {
+                          ...accountEditorDraft(row),
+                          payment_enabled: !row.payment_enabled,
+                        },
+                        row,
+                      )
+                    }
+                  >
+                    {row.payment_enabled ? 'تعطيل' : 'تفعيل'}
+                  </button>
+                )}
+                {!row.is_system && (
+                  <button
+                    type="button"
+                    className="erp-fa-delete"
+                    disabled={busy || editor !== null}
+                    onClick={() => void removeAccount(row)}
+                  >
+                    حذف
+                  </button>
+                )}
+              </div>
             </article>
           ))}
+          {visible.length === 0 && (
+            <p className="erp-fa-empty">لا توجد حسابات مطابقة</p>
+          )}
         </div>
+      )}
+      {editor && (
+        <AccountDialog
+          row={editor.row}
+          busy={busy}
+          error={dialogError}
+          onClose={() => {
+            if (!saving.current) setEditor(null);
+          }}
+          onSave={(draft) => void save(draft)}
+        />
       )}
     </section>
   );

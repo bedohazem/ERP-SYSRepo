@@ -1,59 +1,71 @@
-.erp-fa-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 14px;
+/* ERP_FINANCE_UNIFIED_V23A */
+.erp-fa {
+  padding: clamp(12px, 2vw, 22px);
+  display: grid;
+  gap: 12px;
 }
-.erp-fa-tabs button,
-.erp-fa button {
+.erp-fa button,
+.erp-fa-dialog button {
   font: inherit;
   color: var(--text);
   background: transparent;
   border: 1px solid var(--border);
   border-radius: 9px;
-  padding: 8px 14px;
+  padding: 9px 15px;
   cursor: pointer;
+  font-weight: 600;
 }
-.erp-fa-tabs button[aria-selected='true'] {
-  border-color: var(--primary);
-  color: var(--primary);
-  font-weight: 700;
-}
-.erp-fa button.erp-fa-primary {
-  background: var(--primary, #2563eb);
-  border-color: var(--primary, #2563eb);
-  color: #fff;
-  font-weight: 700;
-}
-.erp-fa button:disabled {
+.erp-fa button:disabled,
+.erp-fa-dialog button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.erp-fa-heading {
+.erp-fa button.erp-fa-primary,
+.erp-fa-dialog button.erp-fa-primary {
+  color: #fff;
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.erp-fa-heading,
+.erp-fa-toolbar,
+.erp-fa-dialog-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
 }
 .erp-fa-heading h3,
-.erp-fa-heading p,
-.erp-fa-editor h4 {
-  margin: 0;
+.erp-fa-dialog h3 {
+  margin: 0 0 4px;
+  font-size: 1.1rem;
 }
-.erp-fa-heading p,
-.erp-fa small {
+.erp-fa small,
+.erp-fa-dialog small {
+  font-size: 0.8rem;
   color: var(--muted);
-  font-size: 0.82rem;
 }
-.erp-fa-note {
+.erp-fa-toolbar input {
+  width: min(100%, 340px);
+  flex: 1;
+}
+.erp-fa input,
+.erp-fa-dialog input,
+.erp-fa-dialog select {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px;
-  font-size: 0.85rem;
-  line-height: 1.8;
-  color: var(--muted);
+  border-radius: 9px;
+  background: var(--bg-soft);
+  color: var(--text);
+  padding: 10px 12px;
+  font: inherit;
+}
+.erp-fa input:focus-visible,
+.erp-fa-dialog :is(input, select, button, summary):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .erp-fa-list {
   display: grid;
@@ -61,78 +73,221 @@
 }
 .erp-fa-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns:
+    minmax(150px, 1.4fr) minmax(115px, 1fr) minmax(120px, 1fr)
+    auto auto;
   align-items: center;
-  gap: 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px;
-}
-.erp-fa-row strong {
-  display: block;
-  overflow-wrap: anywhere;
-}
-.erp-fa-row small {
-  display: block;
-  margin-top: 4px;
-}
-.erp-fa-status {
-  color: var(--muted);
-  font-size: 0.8rem;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  white-space: nowrap;
-}
-.erp-fa-status.system {
-  color: var(--success, #16a34a);
-}
-.erp-fa-editor {
+  gap: 14px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 14px;
+  background: var(--panel-2);
+  padding: 12px 14px;
+}
+.erp-fa-identity,
+.erp-fa-cell {
+  min-width: 0;
   display: grid;
-  gap: 14px;
-  margin: 14px 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.erp-fa-cell span {
+  font-size: 0.86rem;
+}
+.erp-fa-status {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.erp-fa-status.is-enabled {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
+  background: color-mix(in srgb, var(--success) 8%, transparent);
+}
+.erp-fa-error {
+  color: var(--danger);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.erp-fa-success {
+  color: var(--success);
+  margin: 0;
+}
+.erp-fa-empty {
+  color: var(--muted);
+  text-align: center;
+  padding: 14px;
+}
+.erp-fa-dialog {
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--bg-soft);
+  color: var(--text);
+  padding: 0;
+  width: min(540px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  box-shadow: var(--shadow-lg);
+  overflow: auto;
+}
+.erp-fa-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+.erp-fa-dialog form {
+  display: grid;
+  gap: 0;
+}
+.erp-fa-dialog-head,
+.erp-fa-dialog-body,
+.erp-fa-actions {
+  padding: 16px 20px;
+}
+.erp-fa-dialog-head {
+  border-bottom: 1px solid var(--border);
+}
+.erp-fa-dialog-head h3 {
+  margin: 0;
+}
+.erp-fa-dialog .erp-fa-close {
+  padding: 2px 11px;
+  font-size: 1.4rem;
+}
+.erp-fa-dialog-body {
+  display: grid;
+  gap: 15px;
+}
+.erp-fa-dialog label {
+  display: grid;
+  gap: 6px;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 600;
+  min-width: 0;
 }
 .erp-fa-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
-.erp-fa-fields label {
-  display: grid;
-  gap: 6px;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-.erp-fa-fields input,
-.erp-fa-fields select {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 10px;
+.erp-fa-fees {
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface, transparent);
-  color: var(--text);
-  font: inherit;
+  border-radius: 12px;
+  padding: 12px;
+}
+.erp-fa-fees summary {
+  cursor: pointer;
+}
+.erp-fa-fees summary span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  padding-top: 5px;
+  overflow-wrap: anywhere;
+}
+.erp-fa-fees .erp-fa-fee-fields {
+  margin: 12px 0;
 }
 .erp-fa-actions {
+  border-top: 1px solid var(--border);
   display: flex;
-  gap: 8px;
   justify-content: flex-end;
+  gap: 8px;
 }
-.erp-fa-error {
-  color: var(--danger, #ef4444);
-}
-.erp-fa-success {
-  color: var(--success, #16a34a);
-}
-@media (max-width: 560px) {
+@media (max-width: 900px) {
   .erp-fa-row {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   }
-  .erp-fa-row button {
+  .erp-fa-identity {
+    grid-column: span 2;
+  }
+  .erp-fa-row > .erp-fa-row-actions {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .erp-fa-status {
+    justify-self: end;
+  }
+}
+@media (max-width: 520px) {
+  .erp-fa-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .erp-fa-identity {
+    grid-column: 1;
+  }
+  .erp-fa-row > .erp-fa-row-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .erp-fa-status {
     grid-column: 1/-1;
+    justify-self: start;
   }
+  .erp-fa-fields {
+    grid-template-columns: 1fr;
+  }
+  .erp-fa-dialog-head,
+  .erp-fa-dialog-body,
+  .erp-fa-actions {
+    padding: 12px;
+  }
+}
+
+/* ERP_FINANCE_FEE_TOGGLE_V23B */
+.erp-fa-fee-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.erp-fa-fee-heading span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.erp-fa-fee-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.erp-fa-dialog .erp-fa-fee-switch button[aria-pressed='true'] {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.erp-fa-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.erp-fa .erp-fa-row-actions button {
+  white-space: nowrap;
+  padding: 7px 10px;
+}
+.erp-fa .erp-fa-row-actions .erp-fa-disable {
+  color: var(--danger, #ef4444);
+  border-color: color-mix(in srgb, var(--danger, #ef4444) 35%, transparent);
+}
+.erp-fa .erp-fa-row-actions .erp-fa-enable {
+  color: var(--success, #16a34a);
+  border-color: color-mix(in srgb, var(--success, #16a34a) 35%, transparent);
+}
+@media (max-width: 520px) {
+  .erp-fa-row > .erp-fa-row-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ERP_FINANCE_LIFECYCLE_V23C */
+.erp-fa .erp-fa-row-actions .erp-fa-delete {
+  color: var(--danger, #ef4444);
+  border-color: color-mix(in srgb, var(--danger, #ef4444) 35%, transparent);
 }

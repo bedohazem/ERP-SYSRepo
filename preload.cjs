@@ -175,6 +175,9 @@ contextBridge.exposeInMainWorld('api', {
     invokeMain('settings:create-financial-account', input),
   updateFinancialAccount: (input) =>
     invokeMain('settings:update-financial-account', input),
+  // ERP_FINANCE_LIFECYCLE_V23C
+  deleteFinancialAccount: (code) =>
+    invokeMain('settings:delete-financial-account', code),
   getSessionSettings: () => invokeMain('settings:get-session'),
 
   saveSessionSettings: (input) => invokeMain('settings:save-session', input),
@@ -394,6 +397,7 @@ contextBridge.exposeInMainWorld('api', {
   getSupplierStatement: (supplierId) =>
     invokeMain('suppliers:statement', supplierId),
 
+  getCashAccountBalances: () => invokeMain('cash:account-balances'),
   getCashSummary: (input) => invokeMain('cash:summary', input),
   getCashShiftDaySummary: (input) =>
     invokeMain('cash-shifts:day-summary', input),

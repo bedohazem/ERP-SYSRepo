@@ -6,6 +6,7 @@ import {
   createCashMovement,
   createCashTransfer,
   getCashSummary,
+  getCashAccountBalances,
   cancelCashMovement,
   updateCashMovement,
   getCashMovementMutationContext,
@@ -251,6 +252,10 @@ function getCashierShiftView(shift: any) {
 }
 
 export function registerCashIpc(): void {
+  ipcMain.handle('cash:account-balances', (event) => {
+    const actor = requirePermission(event, 'cash.manage');
+    return getCashAccountBalances(actor.role);
+  });
   ipcMain.handle('cash:summary', (event, input) => {
     const user = requireAuthenticatedUser(event);
 
@@ -265,7 +270,12 @@ export function registerCashIpc(): void {
       exclude_payment_methods:
         user.role === 'admin'
           ? filter.exclude_payment_methods
-          : privateCashAccounts(),
+          : [
+              ...new Set([
+                ...(filter.exclude_payment_methods ?? []),
+                ...privateCashAccounts(),
+              ]),
+            ],
 
       created_by: canManageCash ? filter.created_by : user.id,
     });
@@ -325,7 +335,12 @@ export function registerCashIpc(): void {
       exclude_payment_methods:
         actor.role === 'admin'
           ? filter.exclude_payment_methods
-          : privateCashAccounts(),
+          : [
+              ...new Set([
+                ...(filter.exclude_payment_methods ?? []),
+                ...privateCashAccounts(),
+              ]),
+            ],
     });
   });
   ipcMain.handle('cash:create-movement', (event, input) => {

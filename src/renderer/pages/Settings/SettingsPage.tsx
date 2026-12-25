@@ -1346,7 +1346,7 @@ export default function SettingsPage() {
           onClick={() => setActiveTab('paymentMethods')}
           style={tabButtonStyle(activeTab === 'paymentMethods')}
         >
-          وسائل الدفع
+          الحسابات المالية
         </button>
         <button
           type="button"

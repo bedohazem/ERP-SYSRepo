@@ -1,5 +1,9 @@
 import { getDb } from '../db';
 import {
+  CASH_ACCOUNT_KEYS,
+  CASH_ACCOUNT_LABELS,
+} from '../../../shared/cash-accounts';
+import {
   defaultPaymentMethodSettings,
   normalizePaymentMethodSettings,
   isConfiguredPaymentMethodEnabled,
@@ -44,6 +48,34 @@ export function savePaymentMethodSettings(
   input: unknown,
 ): PaymentMethodSettings {
   const settings = normalizePaymentMethodSettings(input);
+  const before = getPaymentMethodSettings();
+  const normalizeName = (value: string) =>
+    value.trim().normalize('NFC').toLowerCase();
+  const oldNames = new Map(
+    CASH_ACCOUNT_KEYS.map((code) => [
+      code,
+      normalizeName(before[code].label || CASH_ACCOUNT_LABELS[code]),
+    ]),
+  );
+  const names = CASH_ACCOUNT_KEYS.map((code) => ({
+    code,
+    name: normalizeName(settings[code].label || CASH_ACCOUNT_LABELS[code]),
+  }));
+  const custom = getDb()
+    .prepare('SELECT code,name FROM financial_accounts WHERE is_system=0')
+    .all() as Array<{ code: string; name: string }>;
+  // Existing legacy duplicates are not silently renamed, but new conflicts are rejected.
+  for (const row of names) {
+    if (row.name === oldNames.get(row.code)) continue;
+    if (
+      names.some(
+        (other) => other.code !== row.code && other.name === row.name,
+      ) ||
+      custom.some((other) => normalizeName(other.name) === row.name)
+    ) {
+      throw new Error('اسم الحساب المالي موجود بالفعل');
+    }
+  }
   getDb()
     .prepare(
       'INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',

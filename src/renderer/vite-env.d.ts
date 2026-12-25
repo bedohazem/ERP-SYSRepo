@@ -416,6 +416,12 @@ declare global {
       }) => Promise<
         import('../shared/financial-account-registry').FinancialAccount
       >;
+      // ERP_FINANCE_LIFECYCLE_V23C
+      deleteFinancialAccount: (
+        code: string,
+      ) => Promise<
+        import('../shared/financial-account-registry').FinancialAccount
+      >;
       getPaymentMethodCatalog: () => Promise<
         import('../shared/payment-method-settings').PaymentMethodCatalog
       >;
@@ -3434,6 +3440,16 @@ declare global {
       // Cash Movements
       // =========================
 
+      getCashAccountBalances: () => Promise<
+        Array<{
+          value: string;
+          label: string;
+          balance: number;
+          total_in: number;
+          total_out: number;
+          movements_count: number;
+        }>
+      >;
       getCashSummary: (input?: {
         date_from?: string;
         date_to?: string;

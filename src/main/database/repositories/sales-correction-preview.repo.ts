@@ -1,9 +1,7 @@
-import { listCustomFinancialAccountCodes } from './financial-accounts.repo';
-import { restrictedCashAccountCodes } from './payment-method-settings.repo';
 import { getDb } from '../db';
 import { listSaleExchanges } from './sales-exchange.repo';
 
-import { getCashSummary } from './cash.repo';
+import { getCashAccountBalances } from './cash.repo';
 
 import { getVariantStock } from './inventory.repo';
 
@@ -15,15 +13,6 @@ import {
 } from './sales-corrections.repo';
 
 import { roundMoney } from '../../../shared/money';
-
-const ACCOUNTS = [
-  'store_cash',
-  'store_safe',
-  'owner_cash',
-  'owner_bank',
-  'owner_vodafone',
-  'fawry_machine',
-] as const;
 
 type Kind = 'return' | 'exchange';
 
@@ -93,21 +82,12 @@ export type SaleCorrectionPreview = {
 
 function readAccounts(actorId: number) {
   const actor = getDb()
-    .prepare('SELECT role FROM users WHERE id=?')
+    .prepare('SELECT role FROM users WHERE id=? AND is_active=1')
     .get(actorId) as { role: string } | undefined;
-  const privateCodes =
-    actor?.role === 'admin' ? [] : restrictedCashAccountCodes();
-  return [
-    ...ACCOUNTS,
-    ...listCustomFinancialAccountCodes().filter(
-      (code) => !privateCodes.includes(code),
-    ),
-  ].map((account) => ({
-    account,
-
-    balance: getCashSummary({
-      payment_method: account,
-    }).balance,
+  if (!actor) throw new Error('المستخدم غير موجود أو غير مفعل');
+  return getCashAccountBalances(actor.role).map(({ value, balance }) => ({
+    account: value,
+    balance,
   }));
 }
 
@@ -340,8 +320,11 @@ function runPreview(
           debt_reduction: roundMoney(Number(result.debt_reduction_amount || 0)),
         },
 
-        cash_accounts: accountsBefore.map((before, index) => {
-          const after = accountsAfter[index];
+        cash_accounts: accountsBefore.map((before) => {
+          const after = accountsAfter.find(
+            (row) => row.account === before.account,
+          );
+          if (!after) throw new Error('تغيرت الحسابات أثناء المعاينة');
 
           return {
             account: before.account,

@@ -2,6 +2,7 @@ import { getPaymentMethodCatalog } from '../database/repositories/payment-method
 import {
   createPendingFinancialAccount,
   updatePendingFinancialAccount,
+  deleteUnusedFinancialAccount,
   getFinancialAccount,
   listFinancialAccounts,
 } from '../database/repositories/financial-accounts.repo';
@@ -511,6 +512,17 @@ function notifyPaymentCatalogChanged() {
     console.error('Payment catalogue notification failed:', error);
   }
 }
+// ERP_FINANCE_LIFECYCLE_V23C
+function financialAccountUpdateAction(
+  before: ReturnType<typeof getFinancialAccount> | null,
+  after: ReturnType<typeof getFinancialAccount>,
+) {
+  if (before && before.payment_enabled !== after.payment_enabled)
+    return after.payment_enabled
+      ? 'financial_account_enabled'
+      : 'financial_account_disabled';
+  return 'financial_account_updated';
+}
 export function registerSettingsIpc(): void {
   ipcMain.handle('settings:get-payment-catalog', (event) => {
     requireAuthenticatedUser(event);
@@ -559,7 +571,7 @@ export function registerSettingsIpc(): void {
         },
         (saved) => ({
           actor_id: actorId,
-          action: 'financial_account_updated',
+          action: financialAccountUpdateAction(before, saved),
           entity: 'financial_accounts',
           entity_id: saved.id,
           details: { before, after: saved },
@@ -567,6 +579,24 @@ export function registerSettingsIpc(): void {
       );
       notifyPaymentCatalogChanged();
       return saved;
+    },
+  );
+  ipcMain.handle(
+    'settings:delete-financial-account',
+    (event, code: unknown) => {
+      const actorId = requireAuthenticatedAdmin(event);
+      const removed = runCriticalActionWithAudit(
+        () => deleteUnusedFinancialAccount(code),
+        (before) => ({
+          actor_id: actorId,
+          action: 'financial_account_deleted',
+          entity: 'financial_accounts',
+          entity_id: before.id,
+          details: { before },
+        }),
+      );
+      notifyPaymentCatalogChanged();
+      return removed;
     },
   );
   // ERP_PAYMENT_METHOD_SETTINGS_V19
@@ -577,14 +607,38 @@ export function registerSettingsIpc(): void {
   ipcMain.handle('settings:save-payment-methods', (event, input: unknown) => {
     const actorId = requireAuthenticatedAdmin(event);
     const before = getPaymentMethodSettings();
+    const oldAccounts = listFinancialAccounts().filter((row) => row.is_system);
     const saved = runCriticalActionWithAudit(
       () => savePaymentMethodSettings(input),
-      (after) => ({
-        actor_id: actorId,
-        action: 'payment_method_settings_updated',
-        entity: 'settings',
-        details: { before, after },
-      }),
+      (after) => {
+        const logs: import('./activity-helper').ActionLogInput[] =
+          listFinancialAccounts()
+            .filter((row) => row.is_system)
+            .flatMap((row) => {
+              const old = oldAccounts.find((item) => item.code === row.code);
+              if (!old || JSON.stringify(old) === JSON.stringify(row))
+                return [];
+              return [
+                {
+                  actor_id: actorId,
+                  action: financialAccountUpdateAction(old, row),
+                  entity: 'financial_accounts',
+                  entity_id: row.id,
+                  details: { before: old, after: row },
+                },
+              ];
+            });
+        return logs.length
+          ? logs
+          : [
+              {
+                actor_id: actorId,
+                action: 'payment_method_settings_updated',
+                entity: 'settings',
+                details: { before, after },
+              },
+            ];
+      },
     );
     try {
       for (const target of BrowserWindow.getAllWindows()) {

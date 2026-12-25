@@ -1,8 +1,12 @@
 import {
   assertCashierAccountAccess,
   getPaymentMethodSettings,
+  getPaymentMethodCatalog,
 } from './payment-method-settings.repo';
-import { configuredAccountLabel } from '../../../shared/payment-method-settings';
+import {
+  configuredAccountLabel,
+  paymentAccountOptions,
+} from '../../../shared/payment-method-settings';
 import {
   isRegisteredCustomFinancialAccount,
   getFinancialAccount,
@@ -515,6 +519,56 @@ export function getCashSummary(input?: CashFilterInput) {
 
     movements_count: Number(row.movements_count || 0),
   };
+}
+
+// ERP_FINANCIAL_HARDENING_V22E
+// Ledger visibility is independent of payment enablement. Zero-balance accounts remain visible.
+export function getCashAccountBalances(role: string) {
+  const settings = getPaymentMethodCatalog();
+  const options = paymentAccountOptions(settings, role, 'cash');
+  if (options.length === 0) return [];
+  const codes = options.map((option) => option.value);
+  // Normalize the same legacy aliases used by getCashSummary, without writing on this read path.
+  const rows = getDb()
+    .prepare(
+      `
+    SELECT account,
+      IFNULL(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS total_in,
+      IFNULL(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS total_out,
+      COUNT(*) AS movements_count
+    FROM (
+      SELECT CASE
+        WHEN payment_method IS NULL OR TRIM(payment_method) = '' THEN 'store_cash'
+        WHEN payment_method = 'cash' THEN 'store_cash'
+        WHEN payment_method = 'card' THEN 'fawry_machine'
+        WHEN payment_method = 'wallet' THEN 'owner_vodafone'
+        WHEN payment_method IN ('bank', 'bank_transfer') THEN 'owner_bank'
+        ELSE payment_method END AS account, direction, amount
+      FROM cash_movements WHERE cancelled_at IS NULL
+    ) ledger
+    WHERE account IN (${codes.map(() => '?').join(',')})
+    GROUP BY account
+  `,
+    )
+    .all(...codes) as Array<{
+    account: string;
+    total_in: number;
+    total_out: number;
+    movements_count: number;
+  }>;
+  const byCode = new Map(rows.map((row) => [row.account, row]));
+  return options.map((option) => {
+    const row = byCode.get(option.value);
+    const rawIn = Number(row?.total_in ?? 0);
+    const rawOut = Number(row?.total_out ?? 0);
+    return {
+      ...option,
+      total_in: roundFinancial(rawIn),
+      total_out: roundFinancial(rawOut),
+      balance: roundFinancial(rawIn - rawOut),
+      movements_count: Number(row?.movements_count ?? 0),
+    };
+  });
 }
 
 export function listCashMovements(input?: CashFilterInput) {

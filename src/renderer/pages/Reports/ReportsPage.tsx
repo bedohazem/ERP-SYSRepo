@@ -581,7 +581,7 @@ export default function ReportsPage() {
         }}
       >
         <StatCard
-          title="إجمالي أرصدة الحسابات المالية"
+          title="إجمالي أرصدة الحسابات المالية المتاحة"
           value={money(data.cashAccountsTotalBalance)}
           highlight
         />
@@ -795,7 +795,7 @@ export default function ReportsPage() {
           />
 
           <ReportTable
-            title="أرصدة الحسابات المالية الحالية"
+            title="أرصدة الحسابات المالية المتاحة حاليًا"
             emptyText="لا توجد حركات مالية"
             columns={[
               'الحساب المالي',

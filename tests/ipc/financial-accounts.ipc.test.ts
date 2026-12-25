@@ -1,4 +1,5 @@
 import { registerCashIpc } from '../../src/main/ipc/cash.ipc';
+import { registerReportsIpc } from '../../src/main/ipc/reports.ipc';
 import { EventEmitter } from 'node:events';
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import {
@@ -14,6 +15,7 @@ import { closeDb, getDb, resetDatabaseData } from '../../src/main/database/db';
 import {
   createUser,
   findUserByUsername,
+  setUserPermissions,
 } from '../../src/main/database/repositories/user.repo';
 import { startAuthSession } from '../../src/main/auth-session';
 import { registerSettingsIpc } from '../../src/main/ipc/settings.ipc';
@@ -89,6 +91,7 @@ describe('financial account registry V22B', () => {
     });
     registerSettingsIpc();
     registerCashIpc();
+    registerReportsIpc();
   });
   beforeEach(() => {
     closeDb();
@@ -193,16 +196,29 @@ describe('financial account registry V22B', () => {
         .run(saved.code),
     ).toThrow();
     expect(snapshot()).toEqual(before);
+    // ERP_FINANCE_REGRESSION_V23E: editing a built-in account now produces a dedicated audit entry.
+    const accountLogs = getDb()
+      .prepare(
+        "SELECT action, entity_id, details FROM activity_logs WHERE entity='financial_accounts' ORDER BY id",
+      )
+      .all() as Array<{ action: string; entity_id: number; details: string }>;
+    const bank = rows.find((row) => row.code === 'owner_bank')!;
     expect(
-      getDb()
-        .prepare(
-          "SELECT action FROM activity_logs WHERE entity='financial_accounts' ORDER BY id",
-        )
-        .all(),
+      accountLogs.map(({ action, entity_id }) => ({ action, entity_id })),
     ).toEqual([
-      { action: 'financial_account_created' },
-      { action: 'financial_account_updated' },
+      { action: 'financial_account_updated', entity_id: bank.id },
+      { action: 'financial_account_created', entity_id: saved.id },
+      { action: 'financial_account_updated', entity_id: saved.id },
     ]);
+    expect(JSON.parse(accountLogs[0].details)).toMatchObject({
+      before: { code: 'owner_bank', payment_enabled: true },
+      after: bank,
+    });
+    expect(JSON.parse(accountLogs[1].details)).toMatchObject({ after: saved });
+    expect(JSON.parse(accountLogs[2].details)).toMatchObject({
+      before: saved,
+      after: updated,
+    });
   });
   it('rejects unauthenticated and cashier requests and rolls back on audit failure', async () => {
     const admin = client(findUserByUsername('admin')!.id);
@@ -303,6 +319,171 @@ describe('financial account registry V22B', () => {
       findUserByUsername('admin')!.id,
     );
     expect(listFinancialAccounts()).toHaveLength(6);
+  });
+
+  // ERP_FINANCE_LIFECYCLE_V23C
+  it('deletes only unused custom accounts, keeps audit snapshots, and protects historical movements', async () => {
+    const admin = client(findUserByUsername('admin')!.id);
+    const unused = await invoke<FinancialAccount>(
+      admin,
+      'settings:create-financial-account',
+      { ...account, name: 'Unused V23C' },
+    );
+    await expect(
+      invoke(client(), 'settings:delete-financial-account', unused.code),
+    ).rejects.toThrow();
+    await invoke(admin, 'settings:delete-financial-account', unused.code);
+    expect(
+      listFinancialAccounts().some((row) => row.code === unused.code),
+    ).toBe(false);
+    const audit = getDb()
+      .prepare(
+        "SELECT details FROM activity_logs WHERE action='financial_account_deleted' AND entity_id=?",
+      )
+      .get(unused.id) as { details: string };
+    expect(JSON.parse(audit.details).before.name).toBe('Unused V23C');
+    await expect(
+      invoke(admin, 'settings:delete-financial-account', 'store_cash'),
+    ).rejects.toThrow();
+    const used = await invoke<FinancialAccount>(
+      admin,
+      'settings:create-financial-account',
+      { ...account, name: 'Used V23C', payment_enabled: true },
+    );
+    await invoke(admin, 'cash:create-movement', {
+      type: 'deposit',
+      amount: 10,
+      payment_method: used.code,
+    });
+    await invoke(admin, 'cash:create-movement', {
+      type: 'withdraw',
+      amount: 10,
+      payment_method: used.code,
+    });
+    await expect(
+      invoke(admin, 'settings:delete-financial-account', used.code),
+    ).rejects.toThrow();
+    expect(listFinancialAccounts().some((row) => row.code === used.code)).toBe(
+      true,
+    );
+  });
+  it('returns all permitted ledger balances in one request and keeps disabled accounts and private balances separate', async () => {
+    const adminId = findUserByUsername('admin')!.id;
+    const admin = client(adminId);
+    const cashierUser = createUser(
+      'V22E Cashier',
+      'v22e_cashier',
+      'Cashier1234',
+      'cashier',
+    );
+    setUserPermissions(cashierUser.id, [
+      'cash.manage',
+      'reports.view',
+      'costs.view',
+    ]);
+    const cashier = client(cashierUser.id);
+    const visible = await invoke<FinancialAccount>(
+      admin,
+      'settings:create-financial-account',
+      {
+        ...account,
+        name: 'Visible Bank',
+        payment_enabled: false,
+        cashier_enabled: true,
+      },
+    );
+    const hidden = await invoke<FinancialAccount>(
+      admin,
+      'settings:create-financial-account',
+      {
+        ...account,
+        name: 'Private Bank',
+        payment_enabled: true,
+        cashier_enabled: false,
+      },
+    );
+    const methods = defaultPaymentMethodSettings();
+    methods.owner_bank = {
+      enabled: true,
+      label: 'Private system bank',
+      cashier_enabled: false,
+    };
+    await invoke(admin, 'settings:save-payment-methods', methods);
+    for (const [payment_method, amount] of [
+      [visible.code, 100.25],
+      [hidden.code, 222],
+      ['owner_bank', 333],
+      ['store_safe', 444],
+      ['fawry_machine', 5.1],
+    ] as const) {
+      await invoke(admin, 'cash:create-movement', {
+        type: 'deposit',
+        amount,
+        payment_method,
+      });
+    }
+    await invoke(admin, 'cash:create-movement', {
+      type: 'withdraw',
+      amount: 0.25,
+      payment_method: visible.code,
+    });
+    type Balance = { value: string; label: string; balance: number };
+    const all = await invoke<Balance[]>(admin, 'cash:account-balances');
+    expect(all).toHaveLength(8);
+    expect(all.find((row) => row.value === visible.code)).toMatchObject({
+      label: 'Visible Bank',
+      balance: 100,
+    });
+    expect(all.find((row) => row.value === 'store_cash')?.balance).toBe(0);
+    for (const row of all) {
+      const one = await invoke<{ balance: number }>(admin, 'cash:summary', {
+        payment_method: row.value,
+      });
+      expect(row.balance).toBe(one.balance);
+    }
+    const accessible = await invoke<Balance[]>(
+      cashier,
+      'cash:account-balances',
+    );
+    expect(accessible.map((row) => row.value)).not.toContain(hidden.code);
+    expect(accessible.map((row) => row.value)).not.toContain('store_safe');
+    expect(accessible.map((row) => row.value)).not.toContain('owner_bank');
+    expect(accessible.find((row) => row.value === visible.code)?.balance).toBe(
+      100,
+    );
+    await expect(invoke(client(), 'cash:account-balances')).rejects.toThrow();
+    const report = await invoke<{
+      cashAccounts: Array<{ payment_method: string; balance: number }>;
+      cashAccountsTotalBalance: number;
+    }>(cashier, 'reports:summary', {});
+    expect(report.cashAccounts.map((row) => row.payment_method)).not.toContain(
+      hidden.code,
+    );
+    expect(report.cashAccounts.map((row) => row.payment_method)).not.toContain(
+      'store_safe',
+    );
+    expect(report.cashAccounts.map((row) => row.payment_method)).not.toContain(
+      'owner_bank',
+    );
+    expect(report.cashAccountsTotalBalance).toBe(105.1);
+    const next = {
+      ...methods,
+      owner_cash: { ...methods.owner_cash, label: ' visible bank ' },
+    };
+    await expect(
+      invoke(admin, 'settings:save-payment-methods', next),
+    ).rejects.toThrow('اسم الحساب المالي موجود بالفعل');
+    await expect(
+      invoke(admin, 'settings:save-payment-methods', {
+        ...methods,
+        owner_cash: { ...methods.owner_cash, label: 'Private system bank' },
+      }),
+    ).rejects.toThrow('اسم الحساب المالي موجود بالفعل');
+    expect(
+      (await invoke<Balance[]>(admin, 'cash:account-balances')).find(
+        (row) => row.value === 'owner_cash',
+      )?.label,
+    ).not.toBe('visible bank');
   });
 
   it('exposes custom ledger movements only through the permitted administrative cash flow', async () => {

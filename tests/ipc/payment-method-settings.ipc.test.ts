@@ -88,6 +88,16 @@ describe('payment method settings IPC', () => {
       createUser('Payment Cashier', 'payment_cashier', 'Cashier1234', 'cashier')
         .id,
     );
+    // ERP_FINANCE_REGRESSION_V23E: capture real account snapshots before saving settings.
+    type FinancialAccount =
+      import('../../src/shared/financial-account-registry').FinancialAccount;
+    const oldBank = (
+      await invoke<FinancialAccount[]>(
+        admin,
+        'settings:list-financial-accounts',
+      )
+    ).find((row) => row.code === 'owner_bank');
+    expect(oldBank).toBeDefined();
     const defaults = defaultPaymentMethodSettings();
     const next = {
       ...defaults,
@@ -113,23 +123,53 @@ describe('payment method settings IPC', () => {
     );
     expect(await invoke(cashier, 'settings:get-payment-methods')).toEqual(next);
     const db = getDb();
-    const log = db
-      .prepare(
-        "SELECT details FROM activity_logs WHERE action = 'payment_method_settings_updated' ORDER BY id DESC LIMIT 1",
+    const newBank = (
+      await invoke<FinancialAccount[]>(
+        admin,
+        'settings:list-financial-accounts',
       )
-      .get() as { details: string };
-    expect(JSON.parse(log.details)).toMatchObject({
-      before: defaults,
-      after: next,
+    ).find((row) => row.code === 'owner_bank');
+    expect(newBank).toMatchObject({
+      code: 'owner_bank',
+      name: 'InstaPay',
+      payment_enabled: false,
+    });
+    const logs = db
+      .prepare(
+        "SELECT action, entity_id, details FROM activity_logs WHERE entity='financial_accounts' ORDER BY id",
+      )
+      .all() as Array<{ action: string; entity_id: number; details: string }>;
+    expect(
+      logs.map(({ action, entity_id }) => ({ action, entity_id })),
+    ).toEqual([
+      { action: 'financial_account_disabled', entity_id: oldBank!.id },
+    ]);
+    expect(JSON.parse(logs[0].details)).toMatchObject({
+      before: oldBank,
+      after: newBank,
     });
     db.exec(
-      "CREATE TRIGGER fail_payment_settings_audit BEFORE INSERT ON activity_logs WHEN NEW.action = 'payment_method_settings_updated' BEGIN SELECT RAISE(ABORT, 'Audit failed'); END;",
+      "CREATE TRIGGER fail_payment_settings_audit BEFORE INSERT ON activity_logs WHEN NEW.action = 'financial_account_enabled' BEGIN SELECT RAISE(ABORT, 'Audit failed'); END;",
     );
     try {
       await expect(
         invoke(admin, 'settings:save-payment-methods', defaults),
       ).rejects.toThrow();
       expect(await invoke(admin, 'settings:get-payment-methods')).toEqual(next);
+      const persistedBank = (
+        await invoke<FinancialAccount[]>(
+          admin,
+          'settings:list-financial-accounts',
+        )
+      ).find((row) => row.code === 'owner_bank');
+      expect(persistedBank).toEqual(newBank);
+      expect(
+        db
+          .prepare(
+            "SELECT action, entity_id, details FROM activity_logs WHERE entity='financial_accounts' ORDER BY id",
+          )
+          .all(),
+      ).toEqual(logs);
     } finally {
       db.exec('DROP TRIGGER IF EXISTS fail_payment_settings_audit');
     }

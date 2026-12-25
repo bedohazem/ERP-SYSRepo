@@ -18,6 +18,7 @@ export function readPaymentMethodCatalog() {
   return snapshot;
 }
 function publish(value: PaymentMethodCatalog) {
+  if (JSON.stringify(snapshot) === JSON.stringify(value)) return;
   snapshot = value;
   for (const listener of listeners) listener();
 }

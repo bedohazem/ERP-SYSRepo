@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron';
+import { restrictedCashAccountCodes } from '../database/repositories/payment-method-settings.repo';
+import { roundFinancial } from '../../shared/money';
 
 import {
   getAdminCashFlowAlerts,
@@ -17,11 +19,11 @@ import { getDailyProductSummary } from '../database/repositories/sales-history-r
 
 export function registerReportsIpc(): void {
   ipcMain.handle('reports:summary', (event, input) => {
-    requirePermission(event, 'reports.view');
+    const actor = requirePermission(event, 'reports.view');
 
     const payload = requireObjectInput(input ?? {}, 'فلتر التقارير');
 
-    return getReportsSummary({
+    const report = getReportsSummary({
       date_from:
         optionalDateOnly(payload.date_from, 'تاريخ بداية التقرير') ?? undefined,
 
@@ -31,6 +33,18 @@ export function registerReportsIpc(): void {
       user_id:
         optionalPositiveInteger(payload.user_id, 'رقم المستخدم') ?? undefined,
     });
+    if (actor.role === 'admin') return report;
+    const restricted = new Set(restrictedCashAccountCodes());
+    const cashAccounts = report.cashAccounts.filter(
+      (row) => !restricted.has(row.payment_method),
+    );
+    return {
+      ...report,
+      cashAccounts,
+      cashAccountsTotalBalance: roundFinancial(
+        cashAccounts.reduce((sum, row) => sum + row.balance, 0),
+      ),
+    };
   });
 
   ipcMain.handle('reports:daily-products', (event, input) => {

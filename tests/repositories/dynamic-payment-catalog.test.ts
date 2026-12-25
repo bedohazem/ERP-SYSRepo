@@ -32,8 +32,10 @@ import {
   cancelSaleInvoice,
   listSales,
   getSaleReceipt,
+  createSaleReturn,
 } from '../../src/main/database/repositories/sales.repo';
 import { buildSelectiveBackupPackage } from '../../src/main/database/selective-backup';
+import { previewSaleReturnCorrection } from '../../src/main/database/repositories/sales-correction-preview.repo';
 import { restoreSelectiveBackupPackage } from '../../src/main/database/selective-restore';
 import {
   EMPTY_TRANSFER_FEE_RULE,
@@ -131,6 +133,105 @@ describe('V22D dynamic financial payments', () => {
     });
     expect(balance(account.code)).toBe(0);
     expect(balance('fawry_machine')).toBe(0);
+  });
+  it('never exposes restricted system or custom balances in cashier correction previews', () => {
+    const cashier = createUser(
+      'Preview Cashier',
+      'v22e_preview_cashier',
+      'Cashier1234',
+      'cashier',
+    );
+    const privateAccount = createPendingFinancialAccount(input);
+    const methods = defaultPaymentMethodSettings();
+    methods.owner_bank.cashier_enabled = false;
+    savePaymentMethodSettings(methods);
+    for (const payment_method of [
+      'store_safe',
+      'owner_bank',
+      privateAccount.code,
+    ]) {
+      // Seed balances using the same audited manual-deposit reference as the real cash IPC.
+      createCashMovement({
+        type: 'deposit',
+        direction: 'in',
+        amount: 999,
+        payment_method,
+        created_by: admin(),
+        reference_type: 'manual',
+      });
+      expect(balance(payment_method)).toBe(999);
+    }
+    openCashShift({ opening_counted_amount: 0, opened_by: cashier.id });
+    createProduct({
+      name: 'Preview privacy product',
+      category_id: null,
+      variants: [
+        {
+          barcode: 'V22E-PREVIEW',
+          size: 'M',
+          color: 'Black',
+          buy_price: 80,
+          sell_price: 150,
+          min_stock: 0,
+          opening_qty: 2,
+        },
+      ],
+    });
+    const variant = getVariantByBarcode('V22E-PREVIEW')!;
+    const sale = createSale({
+      user_id: cashier.id,
+      customer_id: null,
+      sub_total: 300,
+      discount_value: 0,
+      grand_total: 300,
+      change_amount: 0,
+      payment_method: 'cash',
+      paid: 300,
+      items: [
+        {
+          variant_id: Number(variant.variant_id),
+          product_name: String(variant.product_name),
+          barcode: 'V22E-PREVIEW',
+          size: 'M',
+          color: 'Black',
+          quantity: 2,
+          unit_price: 150,
+        },
+      ],
+    });
+    const receipt = getSaleReceipt(sale.saleId)!;
+    const item = {
+      sale_item_id: Number((receipt.items[0] as { id: number }).id),
+      variant_id: Number(variant.variant_id),
+      quantity: 1,
+    };
+    const original = createSaleReturn({
+      original_sale_id: sale.saleId,
+      user_id: cashier.id,
+      refund_payment_method: 'store_cash',
+      items: [item],
+    });
+    const before = getDb()
+      .prepare('SELECT * FROM cash_movements ORDER BY id')
+      .all();
+    const preview = previewSaleReturnCorrection({
+      return_id: original.returnId,
+      actor_id: cashier.id,
+      edit_reason: 'Preview privacy regression',
+      refund_payment_method: 'store_cash',
+      items: [{ ...item, quantity: 2 }],
+    });
+    const codes = preview.cash_accounts.map((row) => row.account);
+    expect(codes).toContain('store_cash');
+    expect(codes).not.toContain('store_safe');
+    expect(codes).not.toContain('owner_bank');
+    expect(codes).not.toContain(privateAccount.code);
+    expect(
+      preview.cash_accounts.find((row) => row.account === 'store_cash')?.delta,
+    ).toBe(-150);
+    expect(
+      getDb().prepare('SELECT * FROM cash_movements ORDER BY id').all(),
+    ).toEqual(before);
   });
   it('allows cashier use only with explicit access and an open shift; preserves settings and balances in portable backups', () => {
     const cashier = createUser(

@@ -2,7 +2,8 @@ import {
   useFinancialAccountOptions,
   usePaymentMethodSettings,
 } from '../../utils/use-payment-method-settings';
-import { useEffect, useState } from 'react';
+import { getPaymentPreference } from '../../../shared/payment-method-settings';
+import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../../store/auth.store';
 import { getPaymentMethodLabel } from '../../utils/payment-method';
 import FinancialCancelModal from '../../components/FinancialCancelModal';
@@ -10,7 +11,7 @@ import MultiSelectFilter from '../../components/MultiSelectFilter';
 import PaginationBar, {
   SYSTEM_PAGE_SIZE,
 } from '../../components/PaginationBar';
-import { formatMoney } from '../../../shared/money';
+import { formatMoney, roundFinancial } from '../../../shared/money';
 import {
   getStoreDateKey,
   getStoreTimeKey,
@@ -106,6 +107,13 @@ export default function CashPage() {
   const { CASH_ACCOUNT_OPTIONS: cashSummaryAccountOptions } =
     useFinancialAccountOptions();
   const cashEntryAccountOptions = cashSummaryAccountOptions;
+  const loadSequence = useRef(0);
+  useEffect(
+    () => () => {
+      loadSequence.current++;
+    },
+    [],
+  );
   const [summary, setSummary] = useState<CashSummary | null>(null);
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [movementsTotal, setMovementsTotal] = useState(0);
@@ -165,6 +173,24 @@ export default function CashPage() {
   const [drawerBalance, setDrawerBalance] = useState(0);
   const [accountBalances, setAccountBalances] = useState<CashAccountBalance[]>(
     [],
+  );
+  // ERP_FINANCE_LIFECYCLE_V23C
+  const [showDisabledAccounts, setShowDisabledAccounts] = useState(false);
+  function isDisabledAccount(code: string) {
+    return (
+      code !== 'store_cash' &&
+      code !== 'store_safe' &&
+      getPaymentPreference(paymentCatalog, code)?.enabled === false
+    );
+  }
+  const hiddenDisabledCount = accountBalances.filter(
+    (account) => isDisabledAccount(account.value) && account.balance === 0,
+  ).length;
+  const visibleAccountBalances = accountBalances.filter(
+    (account) =>
+      showDisabledAccounts ||
+      !isDisabledAccount(account.value) ||
+      account.balance !== 0,
   );
   const [totalAccountBalance, setTotalAccountBalance] = useState(0);
   const [notes, setNotes] = useState('');
@@ -226,6 +252,7 @@ export default function CashPage() {
     page = movementsPage,
     includeCorrected = showCorrectedMovements,
   ) {
+    const request = ++loadSequence.current;
     setLoading(true);
     const safePage = Math.max(1, Number(page || 1));
     const filters = {
@@ -252,31 +279,15 @@ export default function CashPage() {
       offset: (safePage - 1) * SYSTEM_PAGE_SIZE,
     };
     try {
-      const availableAccounts = cashSummaryAccountOptions;
-      const accountSummariesPromise = Promise.all(
-        availableAccounts.map(async (option) => {
-          const accountSummary = await window.api.getCashSummary({
-            payment_method: option.value,
-          });
-
-          return {
-            value: option.value,
-            label: option.label,
-            balance: Number(accountSummary?.balance || 0),
-          };
-        }),
-      );
-
       const [summaryData, movementsData, accountSummaryRows] =
         await Promise.all([
           window.api.getCashSummary(filters),
           window.api.getCashMovements(movementFilters),
-          accountSummariesPromise,
+          window.api.getCashAccountBalances(),
         ]);
-
-      const totalBalance = accountSummaryRows.reduce(
-        (sum, account) => sum + Number(account.balance || 0),
-        0,
+      if (request !== loadSequence.current) return;
+      const totalBalance = roundFinancial(
+        accountSummaryRows.reduce((sum, account) => sum + account.balance, 0),
       );
 
       const drawerAccount = accountSummaryRows.find(
@@ -292,10 +303,11 @@ export default function CashPage() {
       setMovementsTotal(Number(movementsData.total || 0));
       setMovementsPage(safePage);
     } catch (error) {
+      if (request !== loadSequence.current) return;
       console.error(error);
       showMessage('error', 'حدث خطأ أثناء تحميل بيانات الخزنة');
     } finally {
-      setLoading(false);
+      if (request === loadSequence.current) setLoading(false);
     }
   }
 
@@ -611,6 +623,7 @@ export default function CashPage() {
 
     return () => {
       window.clearTimeout(handle);
+      loadSequence.current++;
     };
   }, [
     paymentCatalog,
@@ -1158,16 +1171,21 @@ export default function CashPage() {
         }}
       >
         <SummaryCard
-          title="إجمالي أرصدة الحسابات"
+          title={
+            isAdmin ? 'إجمالي أرصدة الحسابات' : 'إجمالي أرصدة الحسابات المتاحة'
+          }
           value={money(totalAccountBalance)}
           color="#facc15"
           border="rgba(250,204,21,0.35)"
         />
 
-        {accountBalances.map((account) => (
+        {visibleAccountBalances.map((account) => (
           <SummaryCard
             key={account.value}
-            title={account.label}
+            title={
+              account.label +
+              (isDisabledAccount(account.value) ? ' (معطل)' : '')
+            }
             value={money(account.balance)}
             color={account.balance >= 0 ? '#34d399' : '#f87171'}
             border={
@@ -1178,6 +1196,35 @@ export default function CashPage() {
           />
         ))}
       </div>
+
+      {/* ERP_FINANCE_REGRESSION_V23E */}
+      {hiddenDisabledCount > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-start',
+            direction: 'rtl',
+          }}
+        >
+          <button
+            type="button"
+            aria-pressed={showDisabledAccounts}
+            onClick={() => setShowDisabledAccounts((previous) => !previous)}
+            style={{
+              ...secondaryButtonStyle,
+              height: '30px',
+              padding: '0 12px',
+              fontSize: '12px',
+              color: 'var(--text)',
+              background: 'var(--bg-soft)',
+              border: '1px solid var(--border)',
+            }}
+          >
+            {showDisabledAccounts ? 'إخفاء' : 'إظهار'} الحسابات المعطلة بدون
+            رصيد ({hiddenDisabledCount})
+          </button>
+        </div>
+      )}
 
       <div
         className="cash-summary-toolbar"
