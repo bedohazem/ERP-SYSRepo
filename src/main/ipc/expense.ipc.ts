@@ -52,6 +52,18 @@ function assertExpenseAccountAccess(role: string, paymentMethod?: string) {
   }
 }
 
+function optionalExpenseTransferFee(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new Error('Invalid transfer fee');
+  }
+
+  if (value === 0) return 0;
+
+  return requirePositiveFinancialMoney(value, 'Transfer fee');
+}
+
 export function registerExpenseIpc(): void {
   ipcMain.handle('expenses:create', (event, input) => {
     const user = requirePermission(event, 'expenses.manage');
@@ -73,6 +85,7 @@ export function registerExpenseIpc(): void {
       category: optionalTrimmedString(payload.category, 'تصنيف المصروف', 500),
 
       amount: requirePositiveFinancialMoney(payload.amount, 'قيمة المصروف'),
+      transfer_fee: optionalExpenseTransferFee(payload.transfer_fee),
 
       payment_method: paymentMethod,
 
@@ -194,6 +207,7 @@ export function registerExpenseIpc(): void {
         category: optionalTrimmedString(payload.category, 'تصنيف المصروف', 500),
 
         amount: requirePositiveFinancialMoney(payload.amount, 'قيمة المصروف'),
+        transfer_fee: optionalExpenseTransferFee(payload.transfer_fee),
 
         payment_method: paymentMethod,
 

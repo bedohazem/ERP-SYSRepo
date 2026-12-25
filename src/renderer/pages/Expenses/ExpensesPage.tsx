@@ -1,3 +1,4 @@
+import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
 import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
 import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
 import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
@@ -152,6 +153,8 @@ export default function ExpensesPage() {
 
   const [category, setCategory] = useState('');
   const [amount, setAmount] = useState('');
+  // ERP_EXPENSE_FEE_UI
+  const [feeDraft, setFeeDraft] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('store_cash');
   const [notes, setNotes] = useState('');
   const [cancelExpenseTarget, setCancelExpenseTarget] =
@@ -287,6 +290,12 @@ export default function ExpensesPage() {
         title: title.trim(),
         category: category.trim() || null,
         amount: parsedAmount,
+        transfer_fee: transferFeeFromDraft(
+          paymentMethodSettings,
+          paymentMethod,
+          parsedAmount,
+          feeDraft,
+        ),
         payment_method: paymentMethod,
         notes: notes.trim() || null,
       });
@@ -294,6 +303,7 @@ export default function ExpensesPage() {
       setTitle('');
       setCategory('');
       setAmount('');
+      setFeeDraft('');
       setPaymentMethod('store_cash');
       setNotes('');
 
@@ -931,7 +941,10 @@ export default function ExpensesPage() {
             <label style={labelStyle}>الحساب المالي</label>
             <select
               value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
+              onChange={(e) => {
+                setPaymentMethod(e.target.value);
+                setFeeDraft('');
+              }}
               style={inputStyle}
             >
               {configuredPaymentOptions(
@@ -948,6 +961,54 @@ export default function ExpensesPage() {
                 </option>
               ))}
             </select>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+            gap: 12,
+            alignItems: 'end',
+          }}
+        >
+          <div>
+            <label style={labelStyle}>{'رسوم التحويل'}</label>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={feeDraft}
+              onChange={(e) => setFeeDraft(e.target.value)}
+              placeholder={String(
+                transferFeeFromDraft(
+                  paymentMethodSettings,
+                  paymentMethod,
+                  Math.max(0, Number(amount) || 0),
+                  '',
+                ),
+              )}
+              style={inputStyle}
+            />
+          </div>
+          <div>
+            <label style={labelStyle}>{'إجمالي الخصم'}</label>
+            <div style={{ ...inputStyle, fontWeight: 700 }}>
+              {formatMoney(
+                (Number(amount) || 0) +
+                  Math.max(
+                    0,
+                    feeDraft === ''
+                      ? transferFeeFromDraft(
+                          paymentMethodSettings,
+                          paymentMethod,
+                          Math.max(0, Number(amount) || 0),
+                          '',
+                        )
+                      : Number(feeDraft) || 0,
+                  ),
+              )}
+            </div>
           </div>
         </div>
 
