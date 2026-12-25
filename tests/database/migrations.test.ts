@@ -506,6 +506,7 @@ describe('database migrations', () => {
       { name: 'financial-account-registry', version: 50 },
       { name: 'financial-account-cash-ledger', version: 51 },
       { name: 'financial-account-payment-catalog', version: 52 },
+      { name: 'expense-transfer-fee-links', version: 53 },
     ]);
 
     const expectedColumns = [
@@ -518,6 +519,7 @@ describe('database migrations', () => {
       ['supplier_payment_batches', 'transfer_fee_expense_id'],
       ['purchase_invoices', 'transfer_fee_expense_id'],
       ['supplier_account_credits', 'transfer_fee_expense_id'],
+      ['expenses', 'transfer_fee_expense_id'],
       ['purchase_returns', 'cost_adjustment'],
       ['purchase_return_items', 'inventory_cost'],
       ['stock_movements', 'reversal_cost_adjustment'],

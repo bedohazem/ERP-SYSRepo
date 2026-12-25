@@ -4794,6 +4794,25 @@ export function getDb(): Database.Database {
         name: 'financial-account-payment-catalog',
         up: (database) => enableFinancialAccountPayments(database),
       },
+      {
+        version: 53,
+        name: 'expense-transfer-fee-links',
+        up: (database) => {
+          safeAddColumn(
+            database,
+            'expenses',
+            'transfer_fee_expense_id',
+            'INTEGER',
+          );
+
+          database.exec(`
+            CREATE UNIQUE INDEX IF NOT EXISTS
+              idx_expenses_transfer_fee_expense_id
+            ON expenses(transfer_fee_expense_id)
+            WHERE transfer_fee_expense_id IS NOT NULL;
+          `);
+        },
+      },
     ]);
 
     seedTestAdminUser(db);

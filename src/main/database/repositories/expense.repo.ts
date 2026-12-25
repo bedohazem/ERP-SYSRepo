@@ -1,4 +1,7 @@
 import { getDb } from '../db';
+import { resolveOutgoingTransferFee } from './supplier-transfer-fees.repo';
+
+// ERP_EXPENSE_TRANSFER_FEE_V24A2
 import type { OperationDateFilter } from '../operation-date-sql';
 import { createCashMovement, resolveCashAccount } from './cash.repo';
 import { createCriticalActivityLog } from './activity.repo';
@@ -37,6 +40,11 @@ const REAL_EXPENSE_UPDATE_SQL = `
         json_extract(al.details, '$.after.payment_method'), ''
       )
       OR COALESCE(
+        CAST(json_extract(al.details, '$.before.transfer_fee') AS REAL), 0
+      ) <> COALESCE(
+        CAST(json_extract(al.details, '$.after.transfer_fee') AS REAL), 0
+      )
+      OR COALESCE(
         json_extract(al.details, '$.before.notes'), ''
       ) <> COALESCE(
         json_extract(al.details, '$.after.notes'), ''
@@ -47,6 +55,7 @@ const REAL_EXPENSE_UPDATE_SQL = `
 `;
 
 export type CreateExpenseInput = {
+  transfer_fee?: number;
   title: string;
   category?: string | null;
   amount: number;
@@ -64,6 +73,7 @@ export type CancelExpenseInput = {
 };
 
 export type UpdateExpenseInput = {
+  transfer_fee?: number;
   id: number;
   title: string;
   category?: string | null;
@@ -124,7 +134,16 @@ function isExpenseAdmin(actorId: number) {
   return actor?.role === 'admin' && Number(actor.is_active) === 1;
 }
 
-export function createExpense(input: CreateExpenseInput) {
+export type CreateExpenseResult = {
+  id: number;
+  success: boolean;
+  shift_id: number | null;
+  transfer_fee: number;
+  transfer_fee_expense_id: number | null;
+  cash_total: number;
+};
+
+export function createExpense(input: CreateExpenseInput): CreateExpenseResult {
   const db = getDb();
 
   const title = input.title?.trim();
@@ -142,6 +161,11 @@ export function createExpense(input: CreateExpenseInput) {
   const actorId = Number(input.created_by || 0);
 
   const paymentMethod = resolveCashAccount(input.payment_method || 'cash');
+
+  const transferFee =
+    input.transfer_fee === undefined
+      ? 0
+      : resolveOutgoingTransferFee(paymentMethod, amount, input.transfer_fee);
 
   const financialShift = resolveFinancialOperationShift(
     actorId,
@@ -231,12 +255,33 @@ export function createExpense(input: CreateExpenseInput) {
       shift_id: openShift?.id ?? null,
     });
 
+    let transferFeeExpenseId: number | null = null;
+
+    if (transferFee > 0) {
+      const feeExpense = createExpense({
+        title: 'رسوم تحويل مصروف #' + expenseId,
+        category:
+          '\u0631\u0633\u0648\u0645 \u0627\u0644\u062a\u062d\u0648\u064a\u0644',
+        amount: transferFee,
+        payment_method: paymentMethod,
+        created_by: actorId,
+        transfer_fee: 0,
+      });
+
+      transferFeeExpenseId = feeExpense.id;
+
+      db.prepare(
+        'UPDATE expenses SET transfer_fee_expense_id = ? WHERE id = ?',
+      ).run(transferFeeExpenseId, expenseId);
+    }
+
     return {
       id: expenseId,
-
       success: true,
-
       shift_id: openShift?.id ?? null,
+      transfer_fee: transferFee,
+      transfer_fee_expense_id: transferFeeExpenseId,
+      cash_total: roundFinancial(amount + transferFee),
     };
   });
 
@@ -597,6 +642,18 @@ export function updateExpense(input: UpdateExpenseInput) {
     throw new Error('غير مصرح لك بتعديل هذا المصروف');
   }
 
+  if (
+    db
+      .prepare(
+        'SELECT id FROM expenses WHERE transfer_fee_expense_id = ? LIMIT 1',
+      )
+      .get(expenseId)
+  ) {
+    throw new Error(
+      'Linked transfer fee must be managed through its source expense',
+    );
+  }
+
   if (expense.cancelled_at) {
     throw new Error('لا يمكن تعديل مصروف ملغي');
   }
@@ -683,7 +740,41 @@ export function updateExpense(input: UpdateExpenseInput) {
     input.payment_method || expense.payment_method || 'store_cash',
   );
 
+  const previousFeeId = Number(expense.transfer_fee_expense_id || 0);
+
+  const previousFee = previousFeeId
+    ? (db
+        .prepare(
+          'SELECT id, amount, payment_method, cancelled_at FROM expenses WHERE id = ?',
+        )
+        .get(previousFeeId) as
+        | {
+            id: number;
+            amount: number;
+            payment_method: string;
+            cancelled_at: string | null;
+          }
+        | undefined)
+    : undefined;
+
+  if (previousFeeId && (!previousFee || previousFee.cancelled_at)) {
+    throw new Error('Invalid linked expense fee');
+  }
+
+  const oldFeeAmount = Number(previousFee?.amount || 0);
+
+  const nextFeeAmount =
+    input.transfer_fee === undefined
+      ? oldFeeAmount
+      : resolveOutgoingTransferFee(paymentMethod, amount, input.transfer_fee);
+
+  const feeChanged =
+    oldFeeAmount !== nextFeeAmount ||
+    (oldFeeAmount > 0 &&
+      resolveCashAccount(expense.payment_method) !== paymentMethod);
+
   const hasActualChanges =
+    feeChanged ||
     title !== String(expense.title || '').trim() ||
     category !== (String(expense.category || '').trim() || null) ||
     amount !== roundFinancial(Number(expense.amount || 0)) ||
@@ -696,6 +787,7 @@ export function updateExpense(input: UpdateExpenseInput) {
   }
 
   const hasFinancialChanges =
+    feeChanged ||
     amount !== roundFinancial(Number(expense.amount || 0)) ||
     paymentMethod !==
       resolveCashAccount(expense.payment_method || 'store_cash');
@@ -737,6 +829,43 @@ export function updateExpense(input: UpdateExpenseInput) {
       openShift?.id ?? null,
       expenseId,
     );
+
+    if (feeChanged) {
+      if (previousFeeId) {
+        cancelExpenseInternal(
+          {
+            id: previousFeeId,
+            actor_id: actorId,
+            can_manage_all: input.can_manage_all,
+            approved_by: input.approved_by,
+            reason: 'Transfer fee correction',
+          },
+          true,
+        );
+      }
+
+      let nextFeeId: number | null = null;
+
+      if (nextFeeAmount > 0) {
+        const fee = createExpense({
+          title:
+            '\u0631\u0633\u0648\u0645 \u062a\u062d\u0648\u064a\u0644 \u0645\u0635\u0631\u0648\u0641 #' +
+            expenseId,
+          category:
+            '\u0631\u0633\u0648\u0645 \u0627\u0644\u062a\u062d\u0648\u064a\u0644',
+          amount: nextFeeAmount,
+          payment_method: paymentMethod,
+          created_by: actorId,
+          transfer_fee: 0,
+        });
+
+        nextFeeId = fee.id;
+      }
+
+      db.prepare(
+        'UPDATE expenses SET transfer_fee_expense_id = ? WHERE id = ?',
+      ).run(nextFeeId, expenseId);
+    }
 
     let reverseCashMovementId: number | null = null;
     let newCashMovementId = Number(cashMovement.id);
@@ -827,6 +956,7 @@ export function updateExpense(input: UpdateExpenseInput) {
 
           category: expense.category,
 
+          transfer_fee: oldFeeAmount,
           amount: Number(expense.amount || 0),
 
           payment_method: expense.payment_method,
@@ -847,6 +977,7 @@ export function updateExpense(input: UpdateExpenseInput) {
 
           notes,
 
+          transfer_fee: nextFeeAmount,
           cash_movement_id: newCashMovementId,
 
           reverse_cash_movement_id: reverseCashMovementId,
@@ -875,6 +1006,11 @@ export function updateExpense(input: UpdateExpenseInput) {
 }
 
 export function cancelExpense(input: CancelExpenseInput) {
+  return cancelExpenseInternal(input, false);
+}
+
+// ERP_EXPENSE_FEE_LIFECYCLE_V24A3
+function cancelExpenseInternal(input: CancelExpenseInput, linkedFee: boolean) {
   const db = getDb();
 
   const expenseId = Number(input.id);
@@ -911,6 +1047,19 @@ export function cancelExpense(input: CancelExpenseInput) {
     (!actorId || Number(expense.created_by || 0) !== actorId)
   ) {
     throw new Error('غير مصرح لك بإلغاء هذا المصروف');
+  }
+
+  if (
+    !linkedFee &&
+    db
+      .prepare(
+        'SELECT id FROM expenses WHERE transfer_fee_expense_id = ? LIMIT 1',
+      )
+      .get(expenseId)
+  ) {
+    throw new Error(
+      'Linked transfer fee must be managed through its source expense',
+    );
   }
 
   if (expense.cancelled_at) {
@@ -991,6 +1140,19 @@ export function cancelExpense(input: CancelExpenseInput) {
   const reason = String(input.reason || '').trim() || 'إلغاء مصروف';
 
   const tx = db.transaction(() => {
+    if (expense.transfer_fee_expense_id != null) {
+      cancelExpenseInternal(
+        {
+          id: Number(expense.transfer_fee_expense_id),
+          actor_id: actorId,
+          can_manage_all: input.can_manage_all,
+          approved_by: input.approved_by,
+          reason,
+        },
+        true,
+      );
+    }
+
     db.prepare(
       `
       UPDATE expenses
