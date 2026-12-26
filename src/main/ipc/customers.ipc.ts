@@ -354,6 +354,11 @@ export function registerCustomersIpc(): void {
           500,
         ),
 
+        charge_transfer_fee: optionalBooleanValue(
+          payload.charge_transfer_fee,
+          'تسجيل رسوم تحويل المبلغ المردود',
+        ),
+
         admin_username: optionalTrimmedString(
           payload.admin_username,
           'اسم مستخدم المدير',
@@ -400,6 +405,8 @@ export function registerCustomersIpc(): void {
 
             reason: input?.reason,
 
+            charge_transfer_fee: input.charge_transfer_fee,
+
             actor_id: actorId,
           });
         },
@@ -421,6 +428,8 @@ export function registerCustomersIpc(): void {
             customer_id: result.customer_id,
 
             amount: result.cancelled_amount,
+
+            transfer_fee: result.transfer_fee,
 
             reason: input?.reason,
 

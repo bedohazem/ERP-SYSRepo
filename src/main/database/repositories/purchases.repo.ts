@@ -210,6 +210,8 @@ export type UpdatePurchaseInput = {
 export type CancelPurchaseReturnInput = {
   return_id: number;
   reason?: string | null;
+  /** true لو الفلوس رجعت للمورد بتحويل عليه رسوم. */
+  charge_transfer_fee?: boolean;
   actor_id?: number | null;
 };
 
@@ -4204,6 +4206,11 @@ export function cancelPurchaseReturn(input: CancelPurchaseReturnInput) {
 
   const reason = String(input.reason || '').trim() || 'إلغاء مرتجع شراء';
 
+  const transferFee =
+    input.charge_transfer_fee === true && cashRefundAmount > 0
+      ? resolveOutgoingTransferFee(refundAccount, cashRefundAmount)
+      : 0;
+
   const tx = db.transaction(() => {
     /*
      * المرتجع أخرج بضاعة.
@@ -4238,7 +4245,7 @@ export function cancelPurchaseReturn(input: CancelPurchaseReturnInput) {
      * نفس الكاش الحقيقي فقط.
      */
     if (cashRefundAmount > 0) {
-      createCashMovement({
+      const refundMovement = createCashMovement({
         type: 'purchase_return',
 
         direction: 'out',
@@ -4258,6 +4265,19 @@ export function cancelPurchaseReturn(input: CancelPurchaseReturnInput) {
         business_date: cancellationBusinessDate,
 
         shift_id: openShift?.id ?? null,
+      });
+
+      recordLinkedTransferFee({
+        source: 'purchase_return',
+        sourceId: Number(refundMovement.lastInsertRowid),
+        reference: `#${returnId}`,
+        supplierId: Number(purchaseReturn.supplier_id),
+        cashAmount: cashRefundAmount,
+        fee: transferFee,
+        account: refundAccount,
+        actorId,
+        businessDate: cancellationBusinessDate,
+        shiftId: openShift?.id ?? null,
       });
     }
 
@@ -4427,6 +4447,7 @@ export function cancelPurchaseReturn(input: CancelPurchaseReturnInput) {
        * خرج عند الإلغاء.
        */
       reversed_cash: cashRefundAmount,
+      transfer_fee: transferFee,
 
       /*
        * فرق التسوية الذي لم

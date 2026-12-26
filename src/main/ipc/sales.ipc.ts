@@ -721,6 +721,11 @@ function normalizeSaleExchangeCancellationInput(input: unknown) {
       'استرداد رسوم التحويل',
     ),
 
+    charge_transfer_fee: optionalBooleanValue(
+      payload.charge_transfer_fee,
+      'تسجيل رسوم تحويل المبلغ المردود',
+    ),
+
     admin_username: optionalStringValue(
       payload.admin_username,
       'اسم مستخدم المدير',
@@ -1700,6 +1705,8 @@ export function registerSalesIpc(): void {
 
             refund_transfer_fee: input.refund_transfer_fee,
 
+            charge_transfer_fee: input.charge_transfer_fee,
+
             reason: input.reason,
 
             actor_id: actorId,
@@ -1728,6 +1735,8 @@ export function registerSalesIpc(): void {
             cash_collected: result.cash_collected,
 
             transfer_fee_refunded: result.transfer_fee_refunded,
+
+            transfer_fee: result.transfer_fee,
 
             debt_restored: result.debt_restored,
 

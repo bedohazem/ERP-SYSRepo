@@ -757,6 +757,7 @@ export default function InvoicesPage() {
 
   // الافتراضي بدون رسوم: أغلب الإلغاء لعمليات اتسجلت بالغلط.
   const [cancelSaleFee, setCancelSaleFee] = useState('0');
+  const [cancelExchangeFee, setCancelExchangeFee] = useState('0');
 
   // مبالغ الدفع الأصلية التي سترد للعميل عند الإلغاء.
   const [cancelSalePayments, setCancelSalePayments] = useState<
@@ -1593,6 +1594,8 @@ export default function InvoicesPage() {
         exchange_id: cancelExchangeTarget.id,
 
         refund_transfer_fee: refundCancelFee,
+
+        charge_transfer_fee: cancelExchangeFee !== '0',
 
         reason:
           cancelExchangeReason.trim() ||
@@ -3082,6 +3085,11 @@ export default function InvoicesPage() {
                           {money(ret.cash_refund_amount)}
                         </span>
                       )}
+                      {Number(ret.transfer_fee?.amount || 0) > 0 && (
+                        <span style={{ color: '#fbbf24', fontSize: '12px' }}>
+                          رسوم التحويل: {money(ret.transfer_fee?.amount)}
+                        </span>
+                      )}
                       <span style={{ color: '#94a3b8', fontSize: '12px' }}>
                         {ret.reason || '—'}
                       </span>
@@ -3528,6 +3536,12 @@ export default function InvoicesPage() {
                         </span>
                       )}
 
+                      {Number(exchange.transfer_fee?.amount || 0) > 0 && (
+                        <span style={{ color: '#fbbf24', fontSize: '11px' }}>
+                          رسوم التحويل: {money(exchange.transfer_fee?.amount)}
+                        </span>
+                      )}
+
                       {Number(exchange.debt_reduction_amount || 0) > 0 && (
                         <span
                           style={{
@@ -3756,6 +3770,7 @@ export default function InvoicesPage() {
                             type="button"
                             onClick={() => {
                               setRefundCancelFee(false);
+                              setCancelExchangeFee('0');
                               setCancelExchangeTarget(exchange);
 
                               setCancelExchangeReason(
@@ -4049,6 +4064,13 @@ export default function InvoicesPage() {
                 label="رد كاش"
                 value={money(selectedExchange.cash_refund_amount)}
               />
+
+              {Number(selectedExchange.transfer_fee?.amount || 0) > 0 && (
+                <SummaryLine
+                  label="رسوم التحويل"
+                  value={money(selectedExchange.transfer_fee?.amount)}
+                />
+              )}
 
               <SummaryLine
                 label="خفض مديونية"
@@ -4545,6 +4567,12 @@ export default function InvoicesPage() {
                             : ''}
                         </>
                       )}
+                      {Number(exchange.transfer_fee?.amount || 0) > 0 && (
+                        <>
+                          {' | '}
+                          رسوم التحويل: {money(exchange.transfer_fee.amount)}
+                        </>
+                      )}
                     </div>
 
                     {(exchange.items || []).map((item: any) => (
@@ -4806,6 +4834,12 @@ export default function InvoicesPage() {
                       السبب: {ret.return_reason || '—'} | المستخدم:{' '}
                       {ret.cashier_name || '—'}
                     </div>
+
+                    {Number(ret.transfer_fee?.amount || 0) > 0 && (
+                      <div style={{ color: '#fbbf24', fontWeight: 700 }}>
+                        رسوم التحويل: {money(ret.transfer_fee.amount)}
+                      </div>
+                    )}
 
                     <div style={{ display: 'grid', gap: '6px' }}>
                       {(ret.items || []).map((item: any) => (
@@ -5283,6 +5317,12 @@ export default function InvoicesPage() {
                           المبلغ المردود: {money(details.refunded_amount || 0)}
                           {' • '}
                           المديونية الملغاة: {money(details.removed_debt || 0)}
+                          {Number(details.transfer_fee || 0) > 0 && (
+                            <>
+                              {' • '}
+                              رسوم التحويل: {money(details.transfer_fee)}
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
@@ -6035,6 +6075,23 @@ export default function InvoicesPage() {
           onChange={setRefundCancelFee}
           disabled={cancellingExchange}
         />
+
+        {cancelExchangeTarget && (
+          <CustomerRefundFeeField
+            payments={[
+              {
+                method: cancelExchangeTarget.payment_method,
+                amount: Number(cancelExchangeTarget.cash_collection_amount),
+              },
+            ]}
+            value={cancelExchangeFee}
+            onChange={setCancelExchangeFee}
+            settings={paymentMethodSettings}
+            allowManual={false}
+            inputStyle={inputStyle}
+            disabled={cancellingExchange}
+          />
+        )}
       </FinancialCancelModal>
     </div>
   );

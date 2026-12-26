@@ -16,6 +16,8 @@ export const FEE_SOURCE_TABLE = {
   transfer: 'cash_movements',
   // حركة رد فلوس لعميل: مرتجع أو استبدال أو إلغاء فاتورة بيع.
   refund: 'cash_movements',
+  // حركة إرجاع فلوس لمورد بسبب إلغاء مرتجع شراء.
+  purchase_return: 'cash_movements',
 } as const;
 export type FeeSource = keyof typeof FEE_SOURCE_TABLE;
 type FeeInput = {
@@ -57,6 +59,7 @@ export function recordLinkedTransferFee(
     liability: `دفعة التزام #${input.sourceId}`,
     transfer: `بين الحسابات #${input.sourceId}`,
     refund: `رد مبلغ لعميل ${input.reference}`,
+    purchase_return: `إلغاء مرتجع شراء ${input.reference}`,
   }[input.source];
   return db.transaction(() => {
     const title = 'رسوم تحويل ' + label;
@@ -68,7 +71,9 @@ export function recordLinkedTransferFee(
           ? 'رسوم مستقلة عن أصل التحويل #' + input.sourceId
           : input.source === 'refund'
             ? 'رسوم مستقلة عن المبلغ المردود للعميل ' + input.reference
-            : 'رسوم مستقلة عن أصل دفعة المورد #' + input.supplierId;
+            : input.source === 'purchase_return'
+              ? 'رسوم مستقلة عن المبلغ المرجع للمورد #' + input.supplierId
+              : 'رسوم مستقلة عن أصل دفعة المورد #' + input.supplierId;
     const result = db
       .prepare(
         'INSERT INTO expenses (title, category, amount, payment_method, notes, created_by, business_date, shift_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',

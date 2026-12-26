@@ -1,3 +1,4 @@
+import { getCustomerRefundFee } from './customer-refund-fees.repo';
 import { getDb } from '../db';
 import { roundMoney } from '../../../shared/money';
 import { getRetainedOriginalNormalDiscount } from './sales-normal-discount.repo';
@@ -955,6 +956,7 @@ export function getSaleCurrentState(saleIdInput: number) {
 
   const exchangeHistory = exchanges.map((exchange) => ({
     ...exchange,
+    transfer_fee: getCustomerRefundFee('sale_exchange', Number(exchange.id)),
 
     code: `EXC-${String(exchange.id).padStart(5, '0')}`,
 

@@ -4412,6 +4412,7 @@ export function getSaleReturnHistory(originalSaleId: number) {
     ...item,
     code: `RET-${String(item.id).padStart(5, '0')}`,
     grand_total: item.refund_amount,
+    transfer_fee: getCustomerRefundFee('sale_return', Number(item.id)),
     items: getItems.all(item.id),
   }));
 }

@@ -696,6 +696,10 @@ export function registerPurchasesIpc(): void {
       'سبب إلغاء مرتجع الشراء',
       500,
     );
+    const chargeTransferFee = optionalBooleanValue(
+      payload.charge_transfer_fee,
+      'تسجيل رسوم تحويل المبلغ المرجع للمورد',
+    );
     const approval = requireAdminPassword(actorId, adminPassword);
 
     const before = getPurchaseReturn(returnId);
@@ -706,6 +710,8 @@ export function registerPurchasesIpc(): void {
           return_id: returnId,
 
           reason: reason,
+
+          charge_transfer_fee: chargeTransferFee,
 
           actor_id: actorId,
         }),
@@ -731,6 +737,7 @@ export function registerPurchasesIpc(): void {
           restored_debt: result.restored_debt,
 
           reversed_cash: result.reversed_cash,
+          transfer_fee: result.transfer_fee,
           reversed_credit: result.reversed_credit,
 
           reversed_rounding_adjustment: result.reversed_rounding_adjustment,

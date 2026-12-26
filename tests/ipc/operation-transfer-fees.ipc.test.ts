@@ -35,19 +35,23 @@ import { getReportsSummary } from '../../src/main/database/repositories/reports.
 import {
   createSale,
   getSaleReceipt,
+  getSaleReturnHistory,
   listSaleReturns,
 } from '../../src/main/database/repositories/sales.repo';
 import {
   getSaleExchangeState,
   listSaleExchanges,
 } from '../../src/main/database/repositories/sales-exchange.repo';
+import { getSaleCurrentState } from '../../src/main/database/repositories/sales-current-state.repo';
 import { getLinkedTransferFee } from '../../src/main/database/repositories/supplier-transfer-fees.repo';
+import { createCustomer } from '../../src/main/database/repositories/customers.repo';
 import { createSupplier } from '../../src/main/database/repositories/suppliers.repo';
 import {
   createUser,
   findUserByUsername,
 } from '../../src/main/database/repositories/user.repo';
 import { registerCashIpc } from '../../src/main/ipc/cash.ipc';
+import { registerCustomersIpc } from '../../src/main/ipc/customers.ipc';
 import { registerPurchasesIpc } from '../../src/main/ipc/purchases.ipc';
 import { registerSalesIpc } from '../../src/main/ipc/sales.ipc';
 import { registerSuppliersIpc } from '../../src/main/ipc/suppliers.ipc';
@@ -162,6 +166,7 @@ describe('transfer fees on corrections and customer refunds', () => {
     registerSalesIpc();
     registerPurchasesIpc();
     registerSuppliersIpc();
+    registerCustomersIpc();
   });
 
   beforeEach(() => {
@@ -403,6 +408,7 @@ describe('transfer fees on corrections and customer refunds', () => {
         ...returnInput(saleId, 1),
       });
       const originalFee = getCustomerRefundFee('sale_return', returnId)!;
+      expect(getSaleReturnHistory(saleId)[0].transfer_fee).toEqual(originalFee);
 
       const same = await invoke('sales:update-return', {
         return_id: returnId,
@@ -452,6 +458,9 @@ describe('transfer fees on corrections and customer refunds', () => {
         listSaleExchanges({}).rows.find(
           (row: { id: number }) => row.id === exchange.exchangeId,
         ).transfer_fee,
+      ).toMatchObject({ amount: 2 });
+      expect(
+        getSaleCurrentState(saleId).exchanges[0].transfer_fee,
       ).toMatchObject({ amount: 2 });
 
       const edited = await invoke('sales:update-exchange', {
@@ -534,6 +543,133 @@ describe('transfer fees on corrections and customer refunds', () => {
       );
       expect(expenses()).toBe(0);
       expect((await refund(0)).transfer_fee).toBe(0);
+    });
+  });
+
+  describe('money given back when an operation is cancelled', () => {
+    /** يلغي نفس العملية مرة بدون رسوم ومرة برسوم على فودافون. */
+    async function cancelBothWays(
+      channel: string,
+      createInput: () => Promise<Record<string, unknown>>,
+      fee: number,
+    ) {
+      const mistaken = await invoke(channel, await createInput());
+      expect(mistaken.transfer_fee).toBe(0);
+      expect(expenses()).toBe(0);
+
+      const input = await createInput();
+      const before = balance('owner_vodafone');
+      const paid = await invoke(channel, {
+        ...input,
+        charge_transfer_fee: true,
+      });
+      expect(paid.transfer_fee).toBe(fee);
+      expect(expenses()).toBe(fee);
+      expect(before - balance('owner_vodafone')).toBe(fee * 100 + fee);
+
+      const row = (
+        listExpensesPage({}).rows as Array<{
+          id: number;
+          title: string;
+          fee_source: { kind: string } | null;
+        }>
+      )[0];
+      expect(row.fee_source?.kind).toBe('refund');
+      cancelExpense({ id: row.id, actor_id: adminId, can_manage_all: true });
+      expect(expenses()).toBe(0);
+      return row.title;
+    }
+
+    it('covers a customer debt payment', async () => {
+      const customerId = Number(
+        (createCustomer({ name: 'عميل رسوم' }) as { id: number }).id,
+      );
+      createSale({
+        user_id: adminId,
+        customer_id: customerId,
+        sub_total: 1000,
+        discount_value: 0,
+        grand_total: 1000,
+        paid: 0,
+        change_amount: 0,
+        remaining_amount: 1000,
+        payment_status: 'unpaid',
+        payment_method: 'owner_vodafone',
+        payments: [],
+        items: [
+          {
+            variant_id: expensive,
+            quantity: 2,
+            unit_price: 500,
+            total: 1000,
+          },
+        ],
+      } as unknown as Parameters<typeof createSale>[0]);
+
+      const title = await cancelBothWays(
+        'customers:cancel-payment',
+        async () => ({
+          batch_id: (
+            await invoke('customers:record-payment', {
+              customer_id: customerId,
+              amount: 400,
+              payment_method: 'owner_vodafone',
+            })
+          ).payment_batch_id,
+          reason: 'x',
+        }),
+        4,
+      );
+      expect(title).toContain('عن إلغاء دفعة عميل #');
+    });
+
+    it('covers the difference collected by an exchange', async () => {
+      const dearer = variant('FEE-DEARER', 800);
+      const title = await cancelBothWays(
+        'sales:cancel-exchange',
+        async () => {
+          const saleId = sell(vodafone(1000));
+          const unit = getSaleExchangeState(saleId).groups[0].units[0];
+          const exchange = await invoke('sales:exchange', {
+            original_sale_id: saleId,
+            payment_method: 'owner_vodafone',
+            items: [{ promotion_unit_id: unit.id, new_variant_id: dearer }],
+          });
+          return { exchange_id: exchange.exchangeId, reason: 'x' };
+        },
+        3,
+      );
+      expect(title).toContain('عن إلغاء استبدال EXC-');
+    });
+
+    it('covers the refund received for a purchase return', async () => {
+      const supplier = (
+        createSupplier({ name: 'مورد مرتجع' }) as { id: number }
+      ).id;
+      const { purchaseId } = await invoke('purchases:create', {
+        supplier_id: supplier,
+        paid_amount: 1000,
+        payment_method: 'owner_bank',
+        transfer_fee: 0,
+        items: [{ variant_id: cheap, quantity: 10, unit_cost: 100 }],
+      });
+      const title = await cancelBothWays(
+        'purchases:returns:cancel',
+        async () => ({
+          return_id: (
+            await invoke('purchases:returns:create', {
+              purchase_id: purchaseId,
+              refund_mode: 'cash',
+              refund_payment_method: 'owner_vodafone',
+              items: [{ variant_id: cheap, quantity: 2 }],
+            })
+          ).return_id,
+          reason: 'x',
+          admin_password: PASSWORD,
+        }),
+        2,
+      );
+      expect(title).toContain('إلغاء مرتجع شراء #');
     });
   });
 

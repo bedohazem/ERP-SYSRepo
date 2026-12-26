@@ -7,7 +7,11 @@ import { refundLinkedTransferFee } from './expense.repo';
 
 /** نوع حركة رد الفلوس كما هو محفوظ في cash_movements.reference_type. */
 export type CustomerRefundKind =
-  'sale_return' | 'sale_exchange' | 'sale_cancel';
+  | 'sale_return'
+  | 'sale_exchange'
+  | 'sale_cancel'
+  | 'sale_exchange_cancel'
+  | 'customer_payment_cancel';
 
 export type CustomerRefundFee = {
   id: number;
@@ -17,16 +21,19 @@ export type CustomerRefundFee = {
   cancelled_at: string | null;
 };
 
-const REFERENCE_PREFIX: Record<CustomerRefundKind, string> = {
-  sale_return: 'RET-',
-  sale_exchange: 'EXC-',
-  sale_cancel: '#',
-};
-
 export function customerRefundReference(kind: CustomerRefundKind, id: number) {
-  return kind === 'sale_cancel'
-    ? `عن إلغاء فاتورة بيع ${REFERENCE_PREFIX[kind]}${id}`
-    : REFERENCE_PREFIX[kind] + String(id).padStart(5, '0');
+  switch (kind) {
+    case 'sale_cancel':
+      return `عن إلغاء فاتورة بيع #${id}`;
+    case 'customer_payment_cancel':
+      return `عن إلغاء دفعة عميل #${id}`;
+    case 'sale_return':
+      return `RET-${String(id).padStart(5, '0')}`;
+    case 'sale_exchange_cancel':
+      return `عن إلغاء استبدال EXC-${String(id).padStart(5, '0')}`;
+    case 'sale_exchange':
+      return `EXC-${String(id).padStart(5, '0')}`;
+  }
 }
 
 /*

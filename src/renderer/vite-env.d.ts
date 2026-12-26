@@ -1669,6 +1669,7 @@ declare global {
       cancelSaleExchange: (input: {
         exchange_id: number;
         refund_transfer_fee?: boolean;
+        charge_transfer_fee?: boolean;
         reason: string;
         admin_username?: string;
         admin_password?: string;
@@ -1784,6 +1785,7 @@ declare global {
       cancelCustomerPayment: (input: {
         batch_id: number;
         reason: string;
+        charge_transfer_fee?: boolean;
         admin_username?: string;
         admin_password?: string;
       }) => Promise<{
@@ -1794,6 +1796,7 @@ declare global {
         customer_id?: number;
 
         cancelled_amount?: number;
+        transfer_fee?: number;
         cancelled_shift_id?: number;
         allocations?: Array<{
           sale_id: number;
@@ -3248,6 +3251,7 @@ declare global {
         return_id: number;
 
         reason?: string;
+        charge_transfer_fee?: boolean;
         admin_password: string;
       }) => Promise<{
         ok: boolean;
@@ -3259,6 +3263,7 @@ declare global {
         restored_total: number;
         restored_debt: number;
         reversed_cash: number;
+        transfer_fee?: number;
         reversed_credit?: number;
 
         reversed_rounding_adjustment?: number;

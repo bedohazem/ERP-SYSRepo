@@ -60,6 +60,9 @@ export type CancelSaleExchangeInput = {
   /** true لو الرسوم رجعت أو التحويل ما اتبعتش أصلًا. */
   refund_transfer_fee?: boolean;
 
+  /** true لو التحصيل رجع للعميل بتحويل عليه رسوم. */
+  charge_transfer_fee?: boolean;
+
   reason?: string | null;
 
   actor_id?: number | null;
@@ -2855,8 +2858,15 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
       openShift?.id ?? null,
     );
 
+    const transferFee = resolveCustomerRefundFee({
+      account: paymentMethod,
+      amount: cashCollectionAmount,
+      override: input.charge_transfer_fee === true ? undefined : 0,
+      isAdmin,
+    });
+
     if (cashCollectionAmount > 0) {
-      createCashMovement({
+      const refundMovement = createCashMovement({
         type: 'sale_exchange',
 
         direction: 'out',
@@ -2874,6 +2884,18 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
         created_by: input.actor_id ?? null,
 
         business_date: cancelBusinessDate,
+      });
+
+      recordCustomerRefundFee({
+        kind: 'sale_exchange_cancel',
+        sourceId: exchangeId,
+        movementId: Number(refundMovement.lastInsertRowid),
+        amount: cashCollectionAmount,
+        fee: transferFee,
+        account: paymentMethod,
+        actorId,
+        businessDate: cancelBusinessDate,
+        shiftId: openShift?.id ?? null,
       });
     }
 
@@ -3299,6 +3321,8 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
       cash_collected: cashRefundAmount,
 
       transfer_fee_refunded: transferFeeRefunded,
+
+      transfer_fee: transferFee,
 
       debt_restored: debtReductionAmount,
 

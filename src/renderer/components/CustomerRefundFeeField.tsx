@@ -22,6 +22,7 @@ export default function CustomerRefundFeeField({
   allowManual,
   inputStyle,
   disabled,
+  recipient = 'للعميل',
 }: {
   payments: RefundPayment[];
   value: string;
@@ -30,6 +31,7 @@ export default function CustomerRefundFeeField({
   allowManual: boolean;
   inputStyle: CSSProperties;
   disabled?: boolean;
+  recipient?: 'للعميل' | 'للمورد';
 }) {
   const refunds = payments.filter(
     (payment) => payment.method && payment.amount > 0,
@@ -79,7 +81,7 @@ export default function CustomerRefundFeeField({
       aria-label="رسوم تحويل المبلغ المردود"
     >
       <div className="erp-tf-heading">
-        <strong>رسوم التحويل للعميل</strong>
+        <strong>رسوم التحويل {recipient}</strong>
         <div className="erp-tf-mode" role="group" aria-label="تسجيل الرسوم">
           <button
             type="button"
@@ -103,8 +105,8 @@ export default function CustomerRefundFeeField({
       </div>
       <small>
         {withoutFee
-          ? 'مش هتتسجل رسوم. اختارها لو مفيش تحويل اتبعت للعميل.'
-          : 'هتتخصم من نفس الحساب وتتسجل مصروف، والعميل ياخد مبلغه كامل.'}
+          ? `مش هتتسجل رسوم. اختارها لو مفيش تحويل اتبعت ${recipient}.`
+          : 'هتتخصم من نفس الحساب وتتسجل مصروف، والمبلغ نفسه يوصل كامل.'}
       </small>
     </section>
   );

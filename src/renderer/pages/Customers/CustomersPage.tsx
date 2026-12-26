@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuthStore } from '../../store/auth.store';
 import { getPaymentMethodLabel } from '../../utils/payment-method';
 import { hasUserPermission } from '../../utils/permissions';
+import CustomerRefundFeeField from '../../components/CustomerRefundFeeField';
 import PaginationBar, {
   SYSTEM_PAGE_SIZE,
 } from '../../components/PaginationBar';
@@ -179,6 +180,8 @@ export default function CustomersPage() {
   const [paymentActionMethod, setPaymentActionMethod] = useState('cash');
   const [paymentActionNotes, setPaymentActionNotes] = useState('');
   const [paymentActionReason, setPaymentActionReason] = useState('');
+  // '0' = مفيش رسوم، وده الافتراضي لأن الإلغاء غالبًا تسجيل بالغلط.
+  const [paymentActionFee, setPaymentActionFee] = useState('0');
   const [paymentActionPassword, setPaymentActionPassword] = useState('');
 
   const [paymentActionAdminUsername, setPaymentActionAdminUsername] =
@@ -698,6 +701,7 @@ export default function CustomersPage() {
     setPaymentActionMethod('cash');
     setPaymentActionNotes('');
     setPaymentActionReason('');
+    setPaymentActionFee('0');
     setPaymentActionPassword('');
     setPaymentActionAdminUsername('');
 
@@ -785,6 +789,7 @@ export default function CustomersPage() {
               batch_id: batchId,
 
               reason: paymentActionReason.trim(),
+              charge_transfer_fee: paymentActionFee !== '0',
               admin_username:
                 paymentActionRequirePassword && !isAdmin
                   ? paymentActionAdminUsername
@@ -2250,6 +2255,21 @@ export default function CustomersPage() {
                     resize: 'vertical',
                     direction: 'rtl',
                   }}
+                />
+
+                <CustomerRefundFeeField
+                  payments={[
+                    {
+                      method: String(paymentAction.entry.payment_method || ''),
+                      amount: Number(paymentAction.entry.credit || 0),
+                    },
+                  ]}
+                  value={paymentActionFee}
+                  onChange={setPaymentActionFee}
+                  settings={paymentMethodSettings}
+                  allowManual={false}
+                  inputStyle={inputStyle}
+                  disabled={savingPaymentAction}
                 />
               </div>
             )}

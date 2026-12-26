@@ -3,6 +3,10 @@ import { parseStoredUtcTimestamp } from '../../../shared/business-time';
 import { getDb } from '../db';
 import { createCashMovement, resolveCashAccount } from './cash.repo';
 import {
+  recordCustomerRefundFee,
+  resolveCustomerRefundFee,
+} from './customer-refund-fees.repo';
+import {
   getAttributableOpenCashShift,
   getOpenCashShift,
   resolveFinancialOperationShift,
@@ -1699,6 +1703,8 @@ function assertCustomerPaymentBatchIsLatestMutable(
 export function cancelCustomerPaymentBatch(input: {
   batch_id: number;
   reason?: string | null;
+  /** true لو الفلوس رجعت للعميل بتحويل عليه رسوم. */
+  charge_transfer_fee?: boolean;
   actor_id?: number | null;
 }) {
   const db = getDb();
@@ -1884,6 +1890,14 @@ export function cancelCustomerPaymentBatch(input: {
       }
     | undefined;
 
+  // الافتراضي بدون رسوم لأن الإلغاء غالبًا دفعة اتسجلت بالغلط.
+  const transferFee = resolveCustomerRefundFee({
+    account: paymentAccount,
+    amount: allocationTotal,
+    override: input.charge_transfer_fee === true ? undefined : 0,
+    isAdmin,
+  });
+
   const currentCashBalance = Number(cashBalanceRow?.balance || 0);
 
   if (currentCashBalance + 0.0001 < allocationTotal) {
@@ -1955,7 +1969,7 @@ export function cancelCustomerPaymentBatch(input: {
       `,
     ).run(actorId, openShift?.id ?? null, reason, batchId);
 
-    createCashMovement({
+    const refundMovement = createCashMovement({
       type: 'customer_payment',
 
       direction: 'out',
@@ -1978,6 +1992,18 @@ export function cancelCustomerPaymentBatch(input: {
       shift_id: openShift?.id ?? null,
     });
 
+    recordCustomerRefundFee({
+      kind: 'customer_payment_cancel',
+      sourceId: batchId,
+      movementId: Number(refundMovement.lastInsertRowid),
+      amount: allocationTotal,
+      fee: transferFee,
+      account: paymentAccount,
+      actorId,
+      businessDate: cancellationBusinessDate,
+      shiftId: openShift?.id ?? null,
+    });
+
     return {
       success: true,
 
@@ -1986,6 +2012,8 @@ export function cancelCustomerPaymentBatch(input: {
       customer_id: Number(batch.customer_id),
 
       cancelled_amount: allocationTotal,
+
+      transfer_fee: transferFee,
 
       cancelled_shift_id: openShift?.id ?? null,
 

@@ -1,5 +1,6 @@
 import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
 import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
+import CustomerRefundFeeField from '../../components/CustomerRefundFeeField';
 import TransferFeeRefundQuestion from '../../components/TransferFeeRefundQuestion';
 import SupplierTransferFeeField from '../../components/SupplierTransferFeeField';
 import { supplierTransferCashTotal } from '../../../shared/supplier-transfer-fee';
@@ -124,6 +125,7 @@ type PurchaseReturnRow = {
   replacement_return_id?: number | null;
   refund_mode?: string | null;
   refund_payment_method?: string | null;
+  cash_refund_amount?: number | null;
   is_latest_active_return?: number;
 };
 
@@ -217,6 +219,9 @@ export default function PurchaseHistoryPage() {
 
   const [cancelReturnAdminPassword, setCancelReturnAdminPassword] =
     useState('');
+
+  // '0' = مفيش رسوم، وده الافتراضي لأن الإلغاء غالبًا تسجيل بالغلط.
+  const [cancelReturnFee, setCancelReturnFee] = useState('0');
 
   const [cancellingReturn, setCancellingReturn] = useState(false);
 
@@ -2037,6 +2042,7 @@ export default function PurchaseHistoryPage() {
                                 type="button"
                                 onClick={() => {
                                   setCancelReturnTarget(row);
+                                  setCancelReturnFee('0');
                                   setCancelReturnReason('إلغاء مرتجع شراء');
                                   setCancelReturnAdminPassword('');
                                 }}
@@ -3861,6 +3867,24 @@ export default function PurchaseHistoryPage() {
                   style={inputStyle}
                 />
               </div>
+
+              <CustomerRefundFeeField
+                payments={[
+                  {
+                    method: String(
+                      cancelReturnTarget.refund_payment_method || '',
+                    ),
+                    amount: Number(cancelReturnTarget.cash_refund_amount || 0),
+                  },
+                ]}
+                value={cancelReturnFee}
+                onChange={setCancelReturnFee}
+                settings={paymentMethodSettings}
+                allowManual={false}
+                inputStyle={inputStyle}
+                disabled={cancellingReturn}
+                recipient="للمورد"
+              />
             </div>
 
             <div
@@ -3893,6 +3917,8 @@ export default function PurchaseHistoryPage() {
                       return_id: target.id,
 
                       reason: cancelReturnReason.trim() || 'إلغاء مرتجع شراء',
+
+                      charge_transfer_fee: cancelReturnFee !== '0',
 
                       admin_password: cancelReturnAdminPassword,
                     });
