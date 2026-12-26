@@ -125,6 +125,33 @@ describe('system clock guard', () => {
     },
   );
 
+  it('notices a jump that Date.now has not caught up with yet', async () => {
+    const start = Date.parse('2026-12-10T12:00:00Z');
+    let deviceClock = start;
+
+    vi.doMock('../../src/main/database/system-clock', () => ({
+      readSystemClockMs: () => deviceClock,
+    }));
+
+    try {
+      const { clock } = await loadGuard(start);
+
+      expect(() => clock.assertRuntimeSystemClockStable()).not.toThrow();
+
+      deviceClock = start + 60 * 60 * 1000;
+      expect(() => clock.assertRuntimeSystemClockStable()).toThrow(
+        'تم اكتشاف تغيير',
+      );
+
+      deviceClock = start;
+      expect(() => clock.assertRuntimeSystemClockStable()).not.toThrow();
+    } finally {
+      vi.doMock('../../src/main/database/system-clock', () => ({
+        readSystemClockMs: () => Date.now(),
+      }));
+    }
+  });
+
   it('unlocks by itself only once a jumped clock is put back', async () => {
     const start = Date.parse('2026-12-10T12:00:00Z');
     const { now, clock } = await loadGuard(start);

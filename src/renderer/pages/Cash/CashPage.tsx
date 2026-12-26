@@ -1,3 +1,4 @@
+import { getExecutionTimeParts } from '../../utils/store-time-display';
 import {
   useFinancialAccountOptions,
   usePaymentMethodSettings,
@@ -19,10 +20,10 @@ import PaginationBar, {
 } from '../../components/PaginationBar';
 import { formatMoney, roundFinancial } from '../../../shared/money';
 import {
+  formatStoreDateTime,
   getStoreDateKey,
-  getStoreTimeKey,
-  parseStoredUtcTimestamp,
   isValidBusinessDate,
+  parseStoredUtcTimestamp,
 } from '../../../shared/business-time';
 
 type CashSummary = {
@@ -780,9 +781,7 @@ export default function CashPage() {
       return '—';
     }
 
-    const date = getStoreDateKey(timestamp).split('-').reverse().join('/');
-
-    return date + ' ' + getStoreTimeKey(timestamp);
+    return formatStoreDateTime(timestamp);
   }
 
   function formatAccountingDate(item: CashMovement) {
@@ -1779,11 +1778,11 @@ export default function CashPage() {
 
                         <span className="invoice-operation-created">
                           <bdi dir="ltr">
-                            {formatDate(item.created_at).split(' ')[0] || '—'}
+                            {getExecutionTimeParts(item.created_at).date}
                           </bdi>
 
                           <bdi dir="ltr">
-                            {formatDate(item.created_at).split(' ')[1] || '—'}
+                            {getExecutionTimeParts(item.created_at).time}
                           </bdi>
                         </span>
 

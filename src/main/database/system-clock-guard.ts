@@ -2,6 +2,7 @@ import os from 'node:os';
 import { createCriticalActivityLog } from './repositories/activity.repo';
 import { parseStoredUtcTimestamp } from '../../shared/business-time';
 import { getDb } from './db';
+import { readSystemClockMs } from './system-clock';
 import { getStoreDateKey } from '../../shared/business-time';
 
 /*
@@ -23,7 +24,7 @@ const MAX_OPEN_SHIFT_FORWARD_STEP_MS = 24 * 60 * 60 * 1000;
  */
 export { BUSINESS_TIME_ZONE } from '../../shared/business-time';
 
-let runtimeWallAnchorMs = Date.now();
+let runtimeWallAnchorMs = readSystemClockMs();
 
 let runtimeMonotonicAnchorNs = process.hrtime.bigint();
 
@@ -64,7 +65,7 @@ function getExpectedWallMs() {
 }
 
 function isBehindReference(referenceMs: number) {
-  return Date.now() + MAX_BACKWARD_MS < referenceMs;
+  return readSystemClockMs() + MAX_BACKWARD_MS < referenceMs;
 }
 
 function lockBehindReference(referenceMs: number): never {
@@ -96,7 +97,9 @@ function reviewRuntimeClock(lockMessage: string) {
     return;
   }
 
-  if (Math.abs(Date.now() - getExpectedWallMs()) <= MAX_RUNTIME_DRIFT_MS) {
+  if (
+    Math.abs(readSystemClockMs() - getExpectedWallMs()) <= MAX_RUNTIME_DRIFT_MS
+  ) {
     clockLock = null;
 
     resetSystemClockRuntimeAnchor();
@@ -137,11 +140,11 @@ export function markSystemClockChangedByWindows() {
 }
 
 export function getLocalBusinessDate() {
-  return getStoreDateKey(Date.now());
+  return getStoreDateKey(readSystemClockMs());
 }
 
 export function resetSystemClockRuntimeAnchor() {
-  runtimeWallAnchorMs = Date.now();
+  runtimeWallAnchorMs = readSystemClockMs();
 
   runtimeMonotonicAnchorNs = process.hrtime.bigint();
 }
@@ -234,7 +237,7 @@ export function confirmSystemClockReference() {
     return;
   }
 
-  saveSystemClockReference(Date.now());
+  saveSystemClockReference(readSystemClockMs());
 }
 
 export function assertRuntimeSystemClockStable() {
@@ -310,7 +313,7 @@ export function getOpenShiftClockApproval(): OpenShiftClockApproval | null {
   assertRuntimeSystemClockStable();
 
   const db = getDb();
-  const now = Date.now();
+  const now = readSystemClockMs();
 
   const shift = db
     .prepare(
@@ -444,7 +447,7 @@ export function assertSystemClockStable() {
     );
   }
 
-  const nowMs = Date.now();
+  const nowMs = readSystemClockMs();
 
   const db = getDb();
 

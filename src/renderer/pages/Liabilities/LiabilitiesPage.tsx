@@ -14,10 +14,9 @@ import TransferFeeRefundQuestion from '../../components/TransferFeeRefundQuestio
 import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
 import { formatMoney, roundFinancial } from '../../../shared/money';
 import {
-  getStoreDateKey,
-  getStoreTimeKey,
-  parseStoredUtcTimestamp,
+  formatStoreDateTime,
   isValidBusinessDate,
+  parseStoredUtcTimestamp,
 } from '../../../shared/business-time';
 
 type Liability = {
@@ -81,11 +80,7 @@ function formatDate(value?: string | null) {
 
   if (timestamp === null) return '—';
 
-  return (
-    getStoreDateKey(timestamp).split('-').reverse().join('/') +
-    ' ' +
-    getStoreTimeKey(timestamp)
-  );
+  return formatStoreDateTime(timestamp);
 }
 
 function formatLiabilityBusinessDate(payment: LiabilityPayment) {

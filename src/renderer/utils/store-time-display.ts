@@ -1,7 +1,8 @@
 import {
+  formatStoreTime,
   getStoreDateKey,
-  getStoreTimeKey,
   isValidBusinessDate,
+  keepLeftToRight,
   parseStoredUtcTimestamp,
 } from '../../shared/business-time';
 
@@ -24,7 +25,7 @@ export function getExecutionTimeParts(value?: string | null) {
 
   return {
     date: formatCalendarDate(getStoreDateKey(timestamp)),
-    time: getStoreTimeKey(timestamp),
+    time: formatStoreTime(timestamp),
     utc: new Date(timestamp).toISOString(),
   };
 }
@@ -32,5 +33,5 @@ export function getExecutionTimeParts(value?: string | null) {
 export function formatStoreExecutionTime(value?: string | null) {
   const parts = getExecutionTimeParts(value);
 
-  return parts.utc ? parts.date + ' ' + parts.time : '—';
+  return parts.utc ? keepLeftToRight(parts.date + ' ' + parts.time) : '—';
 }

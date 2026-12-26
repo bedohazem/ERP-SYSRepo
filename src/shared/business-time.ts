@@ -75,6 +75,30 @@ export function getStoreTimeKey(epochMs: number = Date.now()): string {
 }
 
 /**
+ * علامة اتجاه غير مرئية (LRM): من غيرها "09:28 PM" بيتقلب
+ * لـ "PM 09:28" لما يتكتب جوه جملة عربي.
+ */
+export function keepLeftToRight(text: string): string {
+  return '\u200e' + text;
+}
+
+/** وقت العرض للمستخدم: 12 ساعة، مثل "09:28 PM". */
+export function formatStoreTime(epochMs: number): string {
+  const [hour, minute] = getStoreTimeKey(epochMs).split(':');
+  const hour24 = Number(hour);
+  const hour12 = String(hour24 % 12 || 12).padStart(2, '0');
+
+  return `${hour12}:${minute} ${hour24 < 12 ? 'AM' : 'PM'}`;
+}
+
+/** تاريخ ووقت العرض للمستخدم، مثل "26/12/2026 09:28 PM". */
+export function formatStoreDateTime(epochMs: number): string {
+  const date = getStoreDateKey(epochMs).split('-').reverse().join('/');
+
+  return keepLeftToRight(`${date} ${formatStoreTime(epochMs)}`);
+}
+
+/**
  * SQLite CURRENT_TIMESTAMP produces UTC timestamps
  * without an explicit timezone suffix.
  *

@@ -34,10 +34,11 @@ import {
 } from '../../utils/promotion-display';
 import { formatMoney, roundMoney } from '../../../shared/money';
 import {
+  formatStoreDateTime,
+  formatStoreTime,
   getStoreDateKey,
-  getStoreTimeKey,
-  parseStoredUtcTimestamp,
   isValidBusinessDate,
+  parseStoredUtcTimestamp,
 } from '../../../shared/business-time';
 import { canUseRecordAction } from '../../utils/action-visibility';
 import { useOpenShiftId } from '../../utils/use-open-shift-id';
@@ -6249,11 +6250,7 @@ function formatDate(value?: string) {
     return '—';
   }
 
-  const date = getStoreDateKey(timestamp).split('-').reverse().join('/');
-
-  const time = getStoreTimeKey(timestamp);
-
-  return date + ' ' + time.slice(0, 5);
+  return formatStoreDateTime(timestamp);
 }
 
 function OperationTimeDetails({
@@ -6272,7 +6269,7 @@ function OperationTimeDetails({
       ? '—'
       : getStoreDateKey(timestamp).split('-').reverse().join('/');
 
-  const actualTime = timestamp === null ? '—' : getStoreTimeKey(timestamp);
+  const actualTime = timestamp === null ? '—' : formatStoreTime(timestamp);
 
   const businessDate = isValidBusinessDate(accountingDate)
     ? accountingDate.split('-').reverse().join('/')
@@ -6291,7 +6288,7 @@ function OperationTimeDetails({
         }
       >
         <bdi>{actualDate}</bdi>
-        <bdi>{actualTime}</bdi>
+        <bdi dir="ltr">{actualTime}</bdi>
       </span>
 
       <span className="invoice-operation-shift" data-has-shift={hasShift}>

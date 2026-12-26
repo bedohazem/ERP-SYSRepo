@@ -8,10 +8,11 @@ import { usePaymentMethodSettings } from '../../utils/use-payment-method-setting
 import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
 import { useEffect, useState } from 'react';
 import {
+  formatStoreDateTime,
+  formatStoreTime,
   getStoreDateKey,
-  getStoreTimeKey,
-  parseStoredUtcTimestamp,
   isValidBusinessDate,
+  parseStoredUtcTimestamp,
 } from '../../../shared/business-time';
 import { calculateInventoryCostReversal } from '../../../shared/inventory-reversal-financials';
 import {
@@ -4211,9 +4212,7 @@ function formatDate(value?: string) {
     return '—';
   }
 
-  const date = getStoreDateKey(timestamp).split('-').reverse().join('/');
-
-  return date + ' ' + getStoreTimeKey(timestamp).slice(0, 5);
+  return formatStoreDateTime(timestamp);
 }
 
 function PurchaseOperationTime({
@@ -4232,7 +4231,7 @@ function PurchaseOperationTime({
       ? '—'
       : getStoreDateKey(timestamp).split('-').reverse().join('/');
 
-  const actualTime = timestamp === null ? '—' : getStoreTimeKey(timestamp);
+  const actualTime = timestamp === null ? '—' : formatStoreTime(timestamp);
 
   const businessDate = isValidBusinessDate(accountingDate)
     ? accountingDate.split('-').reverse().join('/')
@@ -4251,7 +4250,7 @@ function PurchaseOperationTime({
         }
       >
         <bdi>{actualDate}</bdi>
-        <bdi>{actualTime}</bdi>
+        <bdi dir="ltr">{actualTime}</bdi>
       </span>
 
       <span className="invoice-operation-shift" data-has-shift={hasShift}>

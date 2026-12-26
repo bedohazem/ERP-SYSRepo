@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  formatStoreDateTime,
+  formatStoreTime,
   BUSINESS_TIME_ZONE,
   getStoreDateKey,
   getStoreTimeKey,
@@ -208,4 +210,16 @@ it('calculates calendar month boundaries independently of DST', () => {
   expect(getCalendarMonthRange('2026-13')).toBeNull();
   expect(getCalendarMonthRange('invalid')).toBeNull();
   expect(getCalendarMonthRange('')).toBeNull();
+});
+
+it('displays 12-hour times with AM and PM', () => {
+  const at = (utc: string) => Date.parse(`2026-12-26T${utc}Z`);
+
+  // القاهرة شتاءً = UTC+2.
+  expect(formatStoreTime(at('22:05:09'))).toBe('12:05 AM');
+  expect(formatStoreTime(at('06:49:00'))).toBe('08:49 AM');
+  expect(formatStoreTime(at('10:00:00'))).toBe('12:00 PM');
+  expect(formatStoreTime(at('21:59:59'))).toBe('11:59 PM');
+  // العلامة في الأول بتمنع قلب الترتيب جوه الجمل العربي.
+  expect(formatStoreDateTime(at('19:28:00'))).toBe('\u200e26/12/2026 09:28 PM');
 });

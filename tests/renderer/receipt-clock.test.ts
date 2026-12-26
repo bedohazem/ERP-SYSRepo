@@ -10,43 +10,8 @@ import { buildSaleExchangeReceiptHtml } from '../../src/renderer/utils/exchangeR
 import {
   buildSaleReceiptHtml,
   DEFAULT_RECEIPT_PRINT_SETTINGS,
-  formatReceiptClock12,
   formatReceiptDate,
 } from '../../src/renderer/utils/receiptPrint';
-
-describe('receipt clock formatting', () => {
-  it('converts afternoon times to PM', () => {
-    expect(formatReceiptClock12('26/10/2020 16:46')).toBe(
-      '26/10/2020 04:46 PM',
-    );
-  });
-
-  it('converts morning times to AM', () => {
-    expect(formatReceiptClock12('26/10/2020 08:05')).toBe(
-      '26/10/2020 08:05 AM',
-    );
-  });
-
-  it('handles midnight and noon', () => {
-    expect(formatReceiptClock12('00:30')).toBe('12:30 AM');
-    expect(formatReceiptClock12('12:30')).toBe('12:30 PM');
-  });
-
-  it('does not duplicate an existing AM or PM suffix', () => {
-    expect(formatReceiptClock12('04:46 PM')).toBe('04:46 PM');
-    expect(formatReceiptClock12('08:05 AM')).toBe('08:05 AM');
-  });
-
-  it('keeps missing dates unchanged', () => {
-    expect(formatReceiptClock12('')).toBe('');
-  });
-
-  it('includes a 12-hour time in formatted receipt dates', () => {
-    expect(formatReceiptDate('2026-10-26T16:46:00Z')).toMatch(
-      /(?:0[1-9]|1[0-2]):[0-5][0-9] (AM|PM)/,
-    );
-  });
-});
 
 describe('compact receipt seller and fonts', () => {
   function buildReceipt(salespersonUserId: number, fontSize = 12) {

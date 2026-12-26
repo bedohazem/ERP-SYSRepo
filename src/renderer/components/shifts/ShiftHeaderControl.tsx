@@ -4,9 +4,11 @@ import {
 } from '../../utils/store-time-display';
 
 import {
+  formatStoreDateTime,
   getStoreDateKey,
   getStoredTimestampBusinessDate,
   isPreviousBusinessDate,
+  keepLeftToRight,
 } from '../../../shared/business-time';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -94,7 +96,7 @@ function formatShiftTime(value?: string | null) {
 
   const parts = getExecutionTimeParts(value);
 
-  return parts.utc ? parts.time.slice(0, 5) : '—';
+  return keepLeftToRight(parts.time);
 }
 
 export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
@@ -949,22 +951,12 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
             <div style={{ color: mutedColor }}>
               آخر وقت معتمد:{' '}
               <bdi dir="ltr">
-                {new Date(clockApproval.previous_reference_ms).toLocaleString(
-                  'en-GB',
-                  {
-                    timeZone: 'Africa/Cairo',
-                  },
-                )}
+                {formatStoreDateTime(clockApproval.previous_reference_ms)}
               </bdi>
               <br />
               الوقت المطلوب اعتماده:{' '}
               <bdi dir="ltr">
-                {new Date(clockApproval.current_epoch_ms).toLocaleString(
-                  'en-GB',
-                  {
-                    timeZone: 'Africa/Cairo',
-                  },
-                )}
+                {formatStoreDateTime(clockApproval.current_epoch_ms)}
               </bdi>
             </div>
 

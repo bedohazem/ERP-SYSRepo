@@ -1,10 +1,11 @@
 import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
 import { useEffect, useRef, useState } from 'react';
 import {
+  formatStoreTime,
   getStoreDateKey,
-  getStoreTimeKey,
-  parseStoredUtcTimestamp,
   isValidBusinessDate,
+  keepLeftToRight,
+  parseStoredUtcTimestamp,
 } from '../../../shared/business-time';
 import { formatCalendarDate } from '../../utils/store-time-display';
 import type { CSSProperties, ReactNode } from 'react';
@@ -378,7 +379,7 @@ export default function DashboardPage() {
         setCashFlowAlerts(alerts);
       }
 
-      setLastUpdated(getStoreTimeKey().slice(0, 5));
+      setLastUpdated(keepLeftToRight(formatStoreTime(Date.now())));
     } catch (error) {
       console.error('Failed to load dashboard:', error);
 
@@ -1470,7 +1471,7 @@ function formatShiftTime(value?: string | null) {
     return '—';
   }
 
-  return getStoreTimeKey(timestamp).slice(0, 5);
+  return keepLeftToRight(formatStoreTime(timestamp));
 }
 
 function formatDateOnly(value?: string) {

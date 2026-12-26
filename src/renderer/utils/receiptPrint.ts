@@ -80,16 +80,6 @@ export function getPaymentStatusLabel(status?: string | null) {
   return status || '—';
 }
 
-function formatReceiptDateOriginal(value?: string | null): string {
-  const parts = getExecutionTimeParts(value);
-
-  if (!parts.utc) {
-    return '—';
-  }
-
-  return parts.date + '  ' + parts.time.slice(0, 5);
-}
-
 function normalizeReceiptName(value: unknown): string {
   return String(value ?? '')
     .trim()
@@ -169,24 +159,6 @@ function renderSaleInfoItems(
   `;
 }
 
-export function formatReceiptClock12(value: string): string {
-  return value.replace(
-    /(^|[^0-9])([01]?\d|2[0-4]):([0-5]\d)(?::[0-5]\d)?(?:\s*(AM|PM))?(?!\d)/i,
-    (_, prefix, hours, minutes, existingPeriod) => {
-      const hour = Number(hours);
-      const period = existingPeriod
-        ? existingPeriod.toUpperCase()
-        : hour % 24 >= 12
-          ? 'PM'
-          : 'AM';
-
-      const displayHour = String(hour % 12 || 12).padStart(2, '0');
-
-      return prefix + displayHour + ':' + minutes + ' ' + period;
-    },
-  );
-}
-
 /**
  * Receipt dates always represent the actual execution
  * timestamp in the store timezone.
@@ -198,7 +170,9 @@ export function formatReceiptDate(
   value?: string | null,
   _businessDate?: string | null,
 ): string {
-  return formatReceiptClock12(formatReceiptDateOriginal(value));
+  const parts = getExecutionTimeParts(value);
+
+  return parts.utc ? parts.date + '  ' + parts.time : '—';
 }
 
 export async function loadReceiptStoreInfo(): Promise<StoreReceiptInfo> {

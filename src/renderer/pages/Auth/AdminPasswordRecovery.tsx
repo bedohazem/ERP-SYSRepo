@@ -1,4 +1,4 @@
-import { BUSINESS_TIME_ZONE } from '../../../shared/business-time';
+import { formatStoreDateTime } from '../../../shared/business-time';
 import { useEffect, useRef, useState } from 'react';
 
 import { getPasswordPolicyError } from '../../../shared/password-policy';
@@ -431,9 +431,7 @@ export default function AdminPasswordRecovery({ appTheme, onClose }: Props) {
                   }}
                 >
                   ينتهي الطلب:{' '}
-                  {new Date(request.expires_at).toLocaleString('ar-EG', {
-                    timeZone: BUSINESS_TIME_ZONE,
-                  })}
+                  {formatStoreDateTime(new Date(request.expires_at).getTime())}
                 </div>
               </div>
             ) : null}

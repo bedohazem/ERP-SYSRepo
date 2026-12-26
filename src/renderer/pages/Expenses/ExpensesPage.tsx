@@ -1,3 +1,4 @@
+import { getExecutionTimeParts } from '../../utils/store-time-display';
 import SupplierTransferFeeField from '../../components/SupplierTransferFeeField';
 import TransferFeeRefundQuestion from '../../components/TransferFeeRefundQuestion';
 import { transferFeeFromDraft } from '../../../shared/transfer-fee-rules';
@@ -14,10 +15,9 @@ import FinancialCancelModal from '../../components/FinancialCancelModal';
 import { hasUserPermission } from '../../utils/permissions';
 import { formatMoney } from '../../../shared/money';
 import {
-  getStoreDateKey,
-  getStoreTimeKey,
-  parseStoredUtcTimestamp,
+  formatStoreDateTime,
   isValidBusinessDate,
+  parseStoredUtcTimestamp,
 } from '../../../shared/business-time';
 import { canUseRecordAction } from '../../utils/action-visibility';
 import { useOpenShiftId } from '../../utils/use-open-shift-id';
@@ -514,11 +514,7 @@ export default function ExpensesPage() {
 
     if (timestamp === null) return '—';
 
-    return (
-      getStoreDateKey(timestamp).split('-').reverse().join('/') +
-      ' ' +
-      getStoreTimeKey(timestamp)
-    );
+    return formatStoreDateTime(timestamp);
   }
 
   function formatExpenseBusinessDate(expense: Expense) {
@@ -1355,13 +1351,11 @@ export default function ExpensesPage() {
 
                         <span className="invoice-operation-created">
                           <bdi dir="ltr">
-                            {formatDate(expense.created_at).split(' ')[0] ||
-                              '—'}
+                            {getExecutionTimeParts(expense.created_at).date}
                           </bdi>
 
                           <bdi dir="ltr">
-                            {formatDate(expense.created_at).split(' ')[1] ||
-                              '—'}
+                            {getExecutionTimeParts(expense.created_at).time}
                           </bdi>
                         </span>
 

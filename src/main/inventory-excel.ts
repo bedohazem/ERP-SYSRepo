@@ -1,4 +1,4 @@
-import { BUSINESS_TIME_ZONE } from '../shared/business-time';
+import { formatStoreDateTime } from '../shared/business-time';
 import ExcelJS from '@ayocore/exceljs';
 
 export type InventoryExcelRow = {
@@ -95,9 +95,8 @@ export function buildInventoryWorkbook(
 
   const subtitle = sheet.getCell('A2');
   subtitle.value =
-    `تاريخ التصدير: ${new Date().toLocaleString('ar-EG', {
-      timeZone: BUSINESS_TIME_ZONE,
-    })}` + `     |     عدد الأصناف: ${items.length}`;
+    `تاريخ التصدير: ${formatStoreDateTime(Date.now())}` +
+    `     |     عدد الأصناف: ${items.length}`;
 
   subtitle.font = {
     name: 'Arial',
