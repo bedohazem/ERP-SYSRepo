@@ -1048,7 +1048,8 @@ export function updateExpense(input: UpdateExpenseInput) {
 function assertFeeNotManagedBySource(
   source: ReturnType<typeof findTransferFeeSource>,
 ) {
-  if (!source?.active || source.kind === 'supplier') return;
+  // رسوم المورد ورد فلوس العميل يمكن تصحيح مبلغها من المصروف نفسه.
+  if (!source?.active || ['supplier', 'refund'].includes(source.kind)) return;
 
   throw new Error(
     source.kind === 'expense'

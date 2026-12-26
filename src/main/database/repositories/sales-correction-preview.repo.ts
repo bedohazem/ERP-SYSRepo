@@ -2,6 +2,7 @@ import { getDb } from '../db';
 import { listSaleExchanges } from './sales-exchange.repo';
 
 import { getCashAccountBalances } from './cash.repo';
+import { getCustomerRefundFee } from './customer-refund-fees.repo';
 
 import { getVariantStock } from './inventory.repo';
 
@@ -43,6 +44,7 @@ export type SaleCorrectionPreview = {
     value: number;
     cash_collection: number;
     cash_refund: number;
+    transfer_fee: number;
     debt_reduction: number;
   };
 
@@ -52,6 +54,7 @@ export type SaleCorrectionPreview = {
     value: number;
     cash_collection: number;
     cash_refund: number;
+    transfer_fee: number;
     debt_reduction: number;
   };
 
@@ -229,6 +232,12 @@ function runPreview(
     db.transaction(() => {
       const original = readOriginal(kind, operationId);
 
+      const previousFee =
+        getCustomerRefundFee(
+          kind === 'return' ? 'sale_return' : 'sale_exchange',
+          operationId,
+        )?.amount ?? 0;
+
       const accountsBefore = readAccounts(actorId);
 
       const inventoryBefore = readInventory(affectedVariants);
@@ -301,6 +310,8 @@ function runPreview(
 
           cash_refund: roundMoney(Number(original.cash_refund_amount || 0)),
 
+          transfer_fee: previousFee,
+
           debt_reduction: roundMoney(
             Number(original.debt_reduction_amount || 0),
           ),
@@ -316,6 +327,8 @@ function runPreview(
           cash_collection: roundMoney(collection),
 
           cash_refund: roundMoney(refund),
+
+          transfer_fee: result.transfer_fee,
 
           debt_reduction: roundMoney(Number(result.debt_reduction_amount || 0)),
         },

@@ -40,9 +40,17 @@
   cursor: pointer;
   padding: 4px 10px;
 }
-.erp-tf-mode button[aria-pressed='true'] {
-  background: var(--primary);
-  color: #fff;
+/* !important: قواعد أزرار النوافذ في globals.css بتخفي الاختيار الحالي. */
+html[data-theme] .erp-transfer-fee .erp-tf-mode button[aria-pressed='false'] {
+  border-color: transparent !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  box-shadow: none !important;
+}
+html[data-theme] .erp-transfer-fee .erp-tf-mode button[aria-pressed='true'] {
+  border-color: var(--primary) !important;
+  background: var(--primary) !important;
+  color: #fff !important;
 }
 .erp-tf-mode button:disabled {
   opacity: 0.55;

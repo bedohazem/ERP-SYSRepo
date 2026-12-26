@@ -117,6 +117,7 @@ describe('supplier financial lifecycle and unified trace', () => {
     const updated = updateSupplierPaymentBatch({
       batch_id: payment.payment_batch_id,
       amount: 600,
+      transfer_fee: 5.25,
       payment_method: 'owner_cash',
       actor_id: 1,
     });
@@ -305,6 +306,7 @@ describe('supplier financial lifecycle and unified trace', () => {
       const changed = updateSupplierAdvancePayment({
         advance_id: advance.id,
         amount: 400,
+        transfer_fee: 5,
         payment_method: 'owner_cash',
         reason: 'Correct principal',
         actor_id: 1,

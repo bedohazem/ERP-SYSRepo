@@ -11,6 +11,12 @@ import {
   getSaleCurrentState,
 } from './sales-current-state.repo';
 import { ensureRegularSaleUnits, syncCustomerTotalSpent } from './sales.repo';
+import {
+  getCustomerRefundFee,
+  recordCustomerRefundFee,
+  refundCustomerRefundFee,
+  resolveCustomerRefundFee,
+} from './customer-refund-fees.repo';
 import { getRetainedOriginalNormalDiscount } from './sales-normal-discount.repo';
 import {
   getAttributableOpenCashShift,
@@ -33,6 +39,9 @@ export type CreateSaleExchangeInput = {
   user_id: number;
   payment_method?: string | null;
 
+  /** رسوم رد الفرق للعميل؛ undefined = المحسوبة من إعدادات الحساب. */
+  transfer_fee?: number;
+
   /** حساب العملية قبل التعديل؛ يظل مقبولًا حتى لو تعطل. */
   previous_account?: string | null;
   reason?: string | null;
@@ -47,6 +56,9 @@ export type CreateSaleExchangeInput = {
 
 export type CancelSaleExchangeInput = {
   exchange_id: number;
+
+  /** true لو الرسوم رجعت أو التحويل ما اتبعتش أصلًا. */
+  refund_transfer_fee?: boolean;
 
   reason?: string | null;
 
@@ -1329,6 +1341,13 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
       assertPaymentMethodChange(paymentMethod, [input.previous_account]);
     }
 
+    const transferFee = resolveCustomerRefundFee({
+      account: paymentMethod,
+      amount: cashRefundAmount,
+      override: input.transfer_fee,
+      isAdmin: isSaleExchangeAdmin(userId),
+    });
+
     const financialShift = resolveFinancialOperationShift(
       userId,
       [paymentMethod],
@@ -1512,7 +1531,7 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
     }
 
     if (cashRefundAmount > 0) {
-      createCashMovement({
+      const refundMovement = createCashMovement({
         type: 'sale_exchange',
         direction: 'out',
         amount: cashRefundAmount,
@@ -1523,6 +1542,18 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
         created_by: userId,
         business_date: businessDate,
         shift_id: openShift?.id ?? null,
+      });
+
+      recordCustomerRefundFee({
+        kind: 'sale_exchange',
+        sourceId: exchangeId,
+        movementId: Number(refundMovement.lastInsertRowid),
+        amount: cashRefundAmount,
+        fee: transferFee,
+        account: paymentMethod,
+        actorId: userId,
+        businessDate,
+        shiftId: openShift?.id ?? null,
       });
     }
 
@@ -1956,6 +1987,8 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
       amount_to_collect: cashCollectionAmount,
 
       amount_to_refund: cashRefundAmount,
+
+      transfer_fee: transferFee,
 
       debt_reduction_amount: debtReductionAmount,
 
@@ -2423,6 +2456,8 @@ export function listSaleExchanges(input?: ListSaleExchangesInput) {
 
       code: `EXC-${String(row.id).padStart(5, '0')}`,
 
+      transfer_fee: getCustomerRefundFee('sale_exchange', Number(row.id)),
+
       can_cancel: cancelBlockReason === null,
 
       cancel_block_reason: cancelBlockReason,
@@ -2871,6 +2906,15 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
       });
     }
 
+    const transferFeeRefunded =
+      input.refund_transfer_fee === true &&
+      refundCustomerRefundFee({
+        kind: 'sale_exchange',
+        sourceId: exchangeId,
+        actorId,
+        reason,
+      });
+
     /*
      * الإلغاء يعكس الاستبدال حرفيًا:
      *
@@ -3253,6 +3297,8 @@ export function cancelSaleExchange(input: CancelSaleExchangeInput) {
       cash_refunded: cashCollectionAmount,
 
       cash_collected: cashRefundAmount,
+
+      transfer_fee_refunded: transferFeeRefunded,
 
       debt_restored: debtReductionAmount,
 

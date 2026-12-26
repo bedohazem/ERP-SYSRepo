@@ -87,6 +87,30 @@ export function configuredTransferFee(
   supplierTransferCashTotal(amount, fee);
   return fee;
 }
+/*
+ * قيمة خانة الرسوم عند فتح عملية للتعديل:
+ * فارغة (تلقائي) لو الرسوم المسجلة هي نفس المحسوب، وإلا القيمة المسجلة.
+ */
+export function transferFeeToDraft(
+  settings: PaymentMethodSettings,
+  method: string,
+  amount: number,
+  currentFee: number,
+): string {
+  if (amount <= 0) return '';
+  try {
+    if (configuredTransferFee(settings, method, amount) === currentFee) {
+      return '';
+    }
+  } catch {
+    // حساب غير معروف في الإعدادات الحالية: نعرض القيمة المسجلة.
+  }
+  return String(currentFee);
+}
+/** undefined يترك حساب الرسوم لإعدادات الحساب وقت الحفظ. */
+export function transferFeeOverride(draft: string): number | undefined {
+  return draft.trim() === '' ? undefined : Number(draft);
+}
 export function transferFeeFromDraft(
   settings: PaymentMethodSettings,
   method: string,

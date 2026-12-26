@@ -169,6 +169,10 @@ export function registerSuppliersIpc(): void {
       ),
       amount: requirePositiveFinancialMoney(payload.amount, 'المبلغ الجديد'),
       payment_method: resolveCashAccount(method),
+      transfer_fee:
+        payload.transfer_fee === undefined
+          ? undefined
+          : normalizeSupplierTransferFee(payload.transfer_fee),
       notes: optionalTrimmedString(
         payload.notes,
         'ملاحظات الدفعة المقدمة',

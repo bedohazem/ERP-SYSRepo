@@ -2,25 +2,20 @@ import { getDb } from '../db';
 import { resolveCashAccount } from './cash.repo';
 import { refundLinkedTransferFee } from './expense.repo';
 import {
+  FEE_SOURCE_TABLE,
   getLinkedTransferFee,
   recordLinkedTransferFee,
   resolveOutgoingTransferFee,
+  type FeeSource,
 } from './supplier-transfer-fees.repo';
 
-const REPLACEABLE_TABLE = {
-  liability: 'store_liability_payments',
-  transfer: 'cash_movements',
-} as const;
-
-type Source = keyof typeof REPLACEABLE_TABLE;
-
 /*
- * رسوم عملية يتم تعديلها بصف بديل.
+ * رسوم عملية يتم تعديلها، سواء على نفس الصف أو بصف بديل.
  * لو الرسوم لم تُرسل نحتفظ بالقديمة ما دام المبلغ والحساب ثابتين،
  * وإلا نعيد حسابها من إعدادات الحساب.
  */
 export function planTransferFeeCorrection(input: {
-  source: Source;
+  source: FeeSource;
   sourceId: number;
   previousAccount: string;
   previousAmount: number;
@@ -41,7 +36,9 @@ export function planTransferFeeCorrection(input: {
 
   const fee = keep
     ? previousAmount
-    : resolveOutgoingTransferFee(input.account, input.amount, input.override);
+    : input.amount > 0
+      ? resolveOutgoingTransferFee(input.account, input.amount, input.override)
+      : 0;
 
   return {
     source: input.source,
@@ -59,22 +56,22 @@ export function applyTransferFeeCorrection(
   input: {
     newSourceId: number;
     liabilityId?: number;
+    supplierId?: number;
+    reference?: string;
     actorId: number;
     approvedBy?: number | null;
     businessDate: string;
     shiftId: number | null;
   },
 ) {
+  const link = getDb().prepare(
+    `UPDATE ${FEE_SOURCE_TABLE[plan.source]}
+     SET transfer_fee_expense_id = ? WHERE id = ?`,
+  );
+
   if (!plan.changed) {
     // العملية المصححة تحتفظ بنفس الرسوم الفعلية.
-    if (plan.previousId) {
-      getDb()
-        .prepare(
-          `UPDATE ${REPLACEABLE_TABLE[plan.source]}
-           SET transfer_fee_expense_id = ? WHERE id = ?`,
-        )
-        .run(plan.previousId, input.newSourceId);
-    }
+    if (plan.previousId) link.run(plan.previousId, input.newSourceId);
     return;
   }
 
@@ -86,10 +83,15 @@ export function applyTransferFeeCorrection(
     reason: 'تصحيح رسوم التحويل',
   });
 
+  // التعديل على نفس الصف يفك الرسوم القديمة قبل ربط الجديدة.
+  link.run(null, input.newSourceId);
+
   recordLinkedTransferFee({
     source: plan.source,
     sourceId: input.newSourceId,
     liabilityId: input.liabilityId,
+    supplierId: input.supplierId,
+    reference: input.reference,
     cashAmount: plan.cashAmount,
     fee: plan.fee,
     account: plan.account,

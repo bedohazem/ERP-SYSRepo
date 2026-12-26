@@ -1,6 +1,10 @@
 import { assertPaymentMethodChange } from './payment-method-settings.repo';
 import { refundLinkedTransferFee } from './expense.repo';
 import {
+  applyTransferFeeCorrection,
+  planTransferFeeCorrection,
+} from './transfer-fee-corrections.repo';
+import {
   recordLinkedTransferFee,
   resolveOutgoingTransferFee,
 } from './supplier-transfer-fees.repo';
@@ -223,6 +227,7 @@ export function createSupplierAdvancePayment(input: AdvanceInput) {
       remaining_credit: Math.max(0, remainingCredit),
       supplier_balance: supplierBalance,
       payment_method: paymentMethod,
+      business_date: businessDate,
       shift_id: openShift?.id ?? null,
     };
   })();
@@ -365,6 +370,8 @@ export function updateSupplierAdvancePayment(input: {
   advance_id: number;
   amount: number;
   payment_method: string;
+  /** undefined = الرسوم الحالية ما لم يتغير المبلغ أو الحساب. */
+  transfer_fee?: number;
   notes?: string | null;
   reason: string;
   actor_id: number;
@@ -423,6 +430,16 @@ export function updateSupplierAdvancePayment(input: {
       oldAdvance.payment_method,
     ]);
 
+    const feePlan = planTransferFeeCorrection({
+      source: 'advance',
+      sourceId: oldAdvance.id,
+      previousAccount: oldAdvance.payment_method,
+      previousAmount: oldAdvance.amount,
+      account: resolveCashAccount(input.payment_method),
+      amount: newAmount,
+      override: input.transfer_fee,
+    });
+
     if (allocated > PRECISE_MONEY_EPSILON) {
       if (newAmount + PRECISE_MONEY_EPSILON < allocated) {
         throw new Error(
@@ -452,7 +469,9 @@ export function updateSupplierAdvancePayment(input: {
         preciseSubtract(newAmount, oldAdvance.amount),
       );
 
-      if (Math.abs(difference) > PRECISE_MONEY_EPSILON) {
+      const amountChanged = Math.abs(difference) > PRECISE_MONEY_EPSILON;
+
+      if (amountChanged || feePlan.changed) {
         const openShift = resolveFinancialOperationShift(
           input.actor_id,
           [oldMethod],
@@ -463,17 +482,27 @@ export function updateSupplierAdvancePayment(input: {
           openShift?.id ?? null,
         );
 
-        createCashMovement({
-          type: 'supplier_payment',
-          direction: difference > 0 ? 'out' : 'in',
-          amount: Math.abs(difference),
-          payment_method: oldMethod,
-          reference_type: 'supplier_advance_adjustment',
-          reference_id: oldAdvance.id,
-          notes: `تصحيح دفعة مقدمة #${oldAdvance.id}: ${reason}`,
-          created_by: input.actor_id,
-          business_date: businessDate,
-          shift_id: openShift?.id ?? null,
+        if (amountChanged) {
+          createCashMovement({
+            type: 'supplier_payment',
+            direction: difference > 0 ? 'out' : 'in',
+            amount: Math.abs(difference),
+            payment_method: oldMethod,
+            reference_type: 'supplier_advance_adjustment',
+            reference_id: oldAdvance.id,
+            notes: `تصحيح دفعة مقدمة #${oldAdvance.id}: ${reason}`,
+            created_by: input.actor_id,
+            business_date: businessDate,
+            shift_id: openShift?.id ?? null,
+          });
+        }
+
+        applyTransferFeeCorrection(feePlan, {
+          newSourceId: oldAdvance.id,
+          supplierId: oldAdvance.supplier_id,
+          actorId: input.actor_id,
+          businessDate,
+          shiftId: openShift?.id ?? null,
         });
       }
 
@@ -497,6 +526,8 @@ export function updateSupplierAdvancePayment(input: {
         supplier_id: oldAdvance.supplier_id,
         old_amount: oldAdvance.amount,
         new_amount: newAmount,
+        old_transfer_fee: feePlan.previousAmount,
+        new_transfer_fee: feePlan.fee,
         old_payment_method: oldMethod,
         new_payment_method: newMethod,
         reason,
@@ -521,9 +552,14 @@ export function updateSupplierAdvancePayment(input: {
       actor_id: input.actor_id,
     });
 
-    db.prepare(
-      'UPDATE supplier_account_credits SET transfer_fee_expense_id = (SELECT transfer_fee_expense_id FROM supplier_account_credits WHERE id = ?) WHERE id = ?',
-    ).run(oldAdvance.id, replacement.id);
+    applyTransferFeeCorrection(feePlan, {
+      newSourceId: replacement.id,
+      supplierId: oldAdvance.supplier_id,
+      actorId: input.actor_id,
+      businessDate: replacement.business_date,
+      shiftId: replacement.shift_id,
+    });
+
     return {
       success: true,
       replaced_advance_id: oldAdvance.id,
@@ -531,6 +567,8 @@ export function updateSupplierAdvancePayment(input: {
       supplier_id: oldAdvance.supplier_id,
       old_amount: oldAdvance.amount,
       new_amount: newAmount,
+      old_transfer_fee: feePlan.previousAmount,
+      new_transfer_fee: feePlan.fee,
       old_payment_method: oldAdvance.payment_method,
       new_payment_method: replacement.payment_method,
       reason,

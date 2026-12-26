@@ -52,6 +52,12 @@ const emptyForm = {
 
 const SUPPLIER_STATEMENT_PAGE_SIZE = 20;
 
+function activeFeeDraft(
+  fee?: { amount: number; cancelled_at?: string | null } | null,
+) {
+  return Number(fee && !fee.cancelled_at ? fee.amount : 0).toFixed(2);
+}
+
 export default function SuppliersPage() {
   const { CASH_ACCOUNT_OPTIONS } = useFinancialAccountOptions();
 
@@ -140,6 +146,9 @@ export default function SuppliersPage() {
   const [paymentActionNotes, setPaymentActionNotes] = useState('');
 
   const [refundCancelFee, setRefundCancelFee] = useState(false);
+
+  // رسوم الدفعة أو المقدم أثناء التعديل.
+  const [correctionFee, setCorrectionFee] = useState('');
 
   const [paymentActionReason, setPaymentActionReason] = useState('');
 
@@ -1036,6 +1045,7 @@ export default function SuppliersPage() {
 
     setBalanceActionAmount(String(oldAmount));
     setBalanceActionMethod(String(entry.payment_method || 'store_cash'));
+    setCorrectionFee(activeFeeDraft(entry.transfer_fee));
     setBalanceActionNotes(String(entry.notes || ''));
     setBalanceActionReason('');
   }
@@ -1080,6 +1090,12 @@ export default function SuppliersPage() {
           advance_id: balanceAction.id,
           amount,
           payment_method: balanceActionMethod,
+          transfer_fee: transferFeeFromDraft(
+            paymentMethodSettings,
+            balanceActionMethod,
+            amount,
+            correctionFee,
+          ),
           notes: balanceActionNotes.trim() || null,
           reason,
         });
@@ -1195,6 +1211,7 @@ export default function SuppliersPage() {
     setPaymentActionSettleFullBalance(Boolean(entry.settle_full_balance));
 
     setPaymentActionMethod(String(entry.payment_method || 'store_cash'));
+    setCorrectionFee(activeFeeDraft(entry.transfer_fee));
 
     setPaymentActionNotes(String(entry.notes || ''));
 
@@ -1289,6 +1306,12 @@ export default function SuppliersPage() {
               amount: Number(paymentActionAmount),
               settle_full_balance: paymentActionSettleFullBalance,
               payment_method: paymentActionMethod,
+              transfer_fee: transferFeeFromDraft(
+                paymentMethodSettings,
+                paymentActionMethod,
+                roundMoney(Number(paymentActionAmount)),
+                Number(paymentActionAmount) > 0 ? correctionFee : '',
+              ),
 
               notes: paymentActionNotes.trim() || null,
               reason: paymentActionReason.trim(),
@@ -2760,7 +2783,10 @@ export default function SuppliersPage() {
 
                   <select
                     value={paymentActionMethod}
-                    onChange={(e) => setPaymentActionMethod(e.target.value)}
+                    onChange={(e) => {
+                      setPaymentActionMethod(e.target.value);
+                      setCorrectionFee('');
+                    }}
                     style={inputStyle}
                   >
                     {configuredPaymentOptions(
@@ -2782,6 +2808,16 @@ export default function SuppliersPage() {
                     ))}
                   </select>
                 </div>
+
+                <SupplierTransferFeeField
+                  settings={paymentMethodSettings}
+                  method={paymentActionMethod}
+                  value={correctionFee}
+                  onChange={setCorrectionFee}
+                  amount={paymentActionAmount}
+                  inputStyle={inputStyle}
+                  disabled={savingPaymentAction}
+                />
 
                 <div style={fieldStyle}>
                   <label style={labelStyle}>ملاحظات</label>
@@ -2843,25 +2879,6 @@ export default function SuppliersPage() {
               />
             )}
 
-            {paymentAction.mode === 'edit' &&
-              paymentAction.entry?.transfer_fee &&
-              !paymentAction.entry.transfer_fee.cancelled_at && (
-                <div
-                  style={{
-                    padding: 10,
-                    border: '1px solid var(--border)',
-                    borderRadius: 10,
-                    color: 'var(--muted)',
-                    fontSize: 12,
-                  }}
-                >
-                  رسوم التحويل الفعلية{' '}
-                  {Number(paymentAction.entry.transfer_fee.amount).toFixed(2)}{' '}
-                  ج.م (مصروف #{paymentAction.entry.transfer_fee.id}) مستقلة عن
-                  الدفعة ولن تتكرر أو تسترد تلقائيًا عند التصحيح. تصحيح خطأ
-                  تسجيل الرسوم يتم من المصروفات.
-                </div>
-              )}
             {paymentActionRequirePassword && (
               <div
                 style={{
@@ -2994,7 +3011,10 @@ export default function SuppliersPage() {
                     <label style={labelStyle}>الحساب المالي</label>
                     <select
                       value={balanceActionMethod}
-                      onChange={(e) => setBalanceActionMethod(e.target.value)}
+                      onChange={(e) => {
+                        setBalanceActionMethod(e.target.value);
+                        setCorrectionFee('');
+                      }}
                       style={inputStyle}
                     >
                       {configuredPaymentOptions(
@@ -3014,6 +3034,18 @@ export default function SuppliersPage() {
                   </div>
                 )}
 
+                {balanceAction.kind === 'advance' && (
+                  <SupplierTransferFeeField
+                    settings={paymentMethodSettings}
+                    method={balanceActionMethod}
+                    value={correctionFee}
+                    onChange={setCorrectionFee}
+                    amount={balanceActionAmount}
+                    inputStyle={inputStyle}
+                    disabled={savingBalanceAction}
+                    fractional
+                  />
+                )}
                 <div style={fieldStyle}>
                   <label style={labelStyle}>ملاحظات</label>
                   <textarea

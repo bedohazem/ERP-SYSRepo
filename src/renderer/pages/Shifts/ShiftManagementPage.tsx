@@ -1,6 +1,6 @@
 import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
 import {
-  configuredAccountLabel,
+  paymentAccountOptions,
   isFinancialAccountOpen,
 } from '../../../shared/payment-method-settings';
 import { formatStoreExecutionTime } from '../../utils/store-time-display';
@@ -88,14 +88,6 @@ type VarianceStatusFilter = 'all' | 'pending' | 'resolved';
 type ResolutionType =
   'approved' | 'rejected' | 'corrected' | 'explained' | 'other';
 
-const VARIANCE_REVERSAL_ACCOUNT_OPTIONS = [
-  { value: 'store_safe', label: 'الخزنة الآمنة' },
-  { value: 'owner_cash', label: 'كاش مع المالك' },
-  { value: 'owner_bank', label: 'حساب بنك / فيزا المالك' },
-  { value: 'owner_vodafone', label: 'فودافون كاش المالك' },
-  { value: 'fawry_machine', label: 'ماكينة فوري' },
-];
-
 type ShiftUserOption = {
   id: number;
   name: string;
@@ -104,6 +96,16 @@ type ShiftUserOption = {
 
 export default function ShiftManagementPage() {
   const paymentCatalog = usePaymentMethodSettings();
+
+  // عكس فرق شفت مغلق على أي حساب مفتوح ما عدا درج المحل نفسه.
+  const varianceReversalOptions = paymentAccountOptions(
+    paymentCatalog,
+    'admin',
+  ).filter(
+    (option) =>
+      option.value !== 'store_cash' &&
+      isFinancialAccountOpen(paymentCatalog, option.value),
+  );
   const currentUser = useAuthStore((s) => s.user);
 
   const isAdmin = currentUser?.role === 'admin';
@@ -1134,22 +1136,11 @@ export default function ShiftManagementPage() {
                     onChange={(e) => setReversalAccount(e.target.value)}
                     style={inputStyle}
                   >
-                    {VARIANCE_REVERSAL_ACCOUNT_OPTIONS.filter((option) =>
-                      isFinancialAccountOpen(paymentCatalog, option.value),
-                    )
-                      .map((option) => ({
-                        ...option,
-                        label:
-                          configuredAccountLabel(
-                            paymentCatalog,
-                            option.value,
-                          ) ?? option.label,
-                      }))
-                      .map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
+                    {varianceReversalOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
                   </select>
 
                   <div

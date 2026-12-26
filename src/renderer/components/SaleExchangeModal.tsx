@@ -1,5 +1,7 @@
 import { isCustomFinancialAccountCode } from '../../shared/financial-account-registry';
 import { configuredPaymentOptions } from '../../shared/payment-method-settings';
+import { transferFeeOverride } from '../../shared/transfer-fee-rules';
+import CustomerRefundFeeField from './CustomerRefundFeeField';
 import {
   usePaymentMethodSettings,
   useFinancialAccountOptions,
@@ -287,6 +289,7 @@ export default function SaleExchangeModal({
   const [drafts, setDrafts] = useState<ExchangeDraft[]>([]);
 
   const [paymentAccount, setPaymentAccount] = useState('');
+  const [feeDraft, setFeeDraft] = useState('');
 
   const [reason, setReason] = useState('');
 
@@ -382,6 +385,8 @@ export default function SaleExchangeModal({
         setState(nextState);
 
         setGroupId(String(activeGroups[0].promotion_group_id));
+
+        setFeeDraft('');
 
         const originalPayments = Array.isArray(result.payments)
           ? result.payments.filter(
@@ -1005,6 +1010,8 @@ export default function SaleExchangeModal({
         user_id: Number(userId),
 
         payment_method: paymentAccount,
+
+        transfer_fee: transferFeeOverride(feeDraft),
 
         reason: reason.trim() || null,
 
@@ -2078,9 +2085,10 @@ export default function SaleExchangeModal({
 
                     <select
                       value={paymentAccount}
-                      onChange={(event) =>
-                        setPaymentAccount(event.target.value)
-                      }
+                      onChange={(event) => {
+                        setPaymentAccount(event.target.value);
+                        setFeeDraft('');
+                      }}
                       style={inputStyle}
                     >
                       <option value="">اختر الحساب المالي</option>
@@ -2124,6 +2132,17 @@ export default function SaleExchangeModal({
                       style={inputStyle}
                     />
                   </div>
+                  <CustomerRefundFeeField
+                    payments={[
+                      { method: paymentAccount, amount: preview.cashRefund },
+                    ]}
+                    value={feeDraft}
+                    onChange={setFeeDraft}
+                    settings={paymentMethodSettings}
+                    allowManual={isAdmin}
+                    inputStyle={inputStyle}
+                    disabled={saving}
+                  />
                 </div>
 
                 <div

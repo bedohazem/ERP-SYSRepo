@@ -1,5 +1,8 @@
 import { isCustomFinancialAccountCode } from '../../../shared/financial-account-registry';
 import { configuredPaymentOptions } from '../../../shared/payment-method-settings';
+import { transferFeeOverride } from '../../../shared/transfer-fee-rules';
+import CustomerRefundFeeField from '../../components/CustomerRefundFeeField';
+import TransferFeeRefundQuestion from '../../components/TransferFeeRefundQuestion';
 import {
   usePaymentMethodSettings,
   useFinancialAccountOptions,
@@ -232,6 +235,7 @@ type ExchangeRow = {
   debt_reduction_amount: number;
 
   cash_refund_amount: number;
+  transfer_fee?: { id: number; amount: number } | null;
 
   loyalty_earned_points_adjustment: number;
 
@@ -289,6 +293,7 @@ type ReturnRow = {
   refund_amount: number;
   debt_reduction_amount?: number;
   cash_refund_amount?: number;
+  transfer_fee?: { id: number; amount: number } | null;
   payment_method: string;
   reason?: string | null;
   loyalty_points_reversed: number;
@@ -750,6 +755,17 @@ export default function InvoicesPage() {
 
   const [cancelSaleRefundAccount, setCancelSaleRefundAccount] = useState('');
 
+  // الافتراضي بدون رسوم: أغلب الإلغاء لعمليات اتسجلت بالغلط.
+  const [cancelSaleFee, setCancelSaleFee] = useState('0');
+
+  // مبالغ الدفع الأصلية التي سترد للعميل عند الإلغاء.
+  const [cancelSalePayments, setCancelSalePayments] = useState<
+    Array<{ method: string; amount: number }>
+  >([]);
+
+  // إجابة سؤال "الرسوم رجعت؟" عند إلغاء مرتجع أو استبدال.
+  const [refundCancelFee, setRefundCancelFee] = useState(false);
+
   const [cancelSalePassword, setCancelSalePassword] = useState('');
 
   const [cancelSaleAdminUsername, setCancelSaleAdminUsername] = useState('');
@@ -775,6 +791,7 @@ export default function InvoicesPage() {
   const [returnItems, setReturnItems] = useState<ReturnDraftItem[]>([]);
   const [returnReason, setReturnReason] = useState('');
   const [returnRefundAccount, setReturnRefundAccount] = useState('store_cash');
+  const [returnFee, setReturnFee] = useState('');
   const [savingReturn, setSavingReturn] = useState(false);
   const [exchangeSaleId, setExchangeSaleId] = useState<number | null>(null);
 
@@ -1234,6 +1251,7 @@ export default function InvoicesPage() {
       });
 
       setReturnReason('');
+      setReturnFee('');
 
       const originalPayments = Array.isArray(receipt.payments)
         ? receipt.payments.filter(
@@ -1367,6 +1385,7 @@ export default function InvoicesPage() {
         user_id: Number(user.id),
         reason: returnReason.trim() || null,
         refund_payment_method: returnRefundAccount,
+        transfer_fee: transferFeeOverride(returnFee),
         items: selectedItems,
       });
 
@@ -1404,6 +1423,60 @@ export default function InvoicesPage() {
     }
   }
 
+  function openCancelSale(sale: SaleRow) {
+    setCancelSaleTarget(sale);
+    setCancelSaleRefundAccount('');
+    setCancelSaleFee('0');
+    setCancelSalePayments([]);
+    setCancelSaleReason(`إلغاء فاتورة بيع #${sale.id}`);
+    setCancelSalePassword('');
+    setCancelSaleAdminUsername('');
+  }
+
+  const cancelSaleId = cancelSaleTarget?.id ?? null;
+
+  useEffect(() => {
+    if (!cancelSaleId) return;
+
+    let active = true;
+
+    window.api
+      .getSaleReceipt(cancelSaleId)
+      .then((receipt) => {
+        if (!active) return;
+
+        const payments = (receipt.payments ?? []).filter(
+          (payment: any) =>
+            payment.payment_method !== 'split' &&
+            Number(payment.amount || 0) > 0,
+        );
+
+        setCancelSalePayments(
+          (payments.length > 0
+            ? payments
+            : [
+                {
+                  payment_method: receipt.sale?.payment_method || 'store_cash',
+                  amount: receipt.sale?.paid,
+                },
+              ]
+          ).map((payment: any) => ({
+            method: resolveRefundAccountFromPaymentMethod(
+              payment.payment_method,
+            ),
+            amount: Number(payment.amount || 0),
+          })),
+        );
+      })
+      .catch((error) => {
+        console.error('Failed to load sale payments:', error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [cancelSaleId]);
+
   async function confirmCancelSale() {
     if (!cancelSaleTarget || cancellingSale) return;
 
@@ -1417,6 +1490,7 @@ export default function InvoicesPage() {
           isAdmin && cancelSaleRefundAccount
             ? cancelSaleRefundAccount
             : undefined,
+        charge_transfer_fee: cancelSaleFee !== '0',
         reason:
           cancelSaleReason.trim() || `إلغاء فاتورة بيع #${cancelSaleTarget.id}`,
         admin_username: cancelSaleAdminUsername || undefined,
@@ -1465,6 +1539,7 @@ export default function InvoicesPage() {
     try {
       const result = await window.api.cancelSaleReturn({
         return_id: cancelReturnTarget.id,
+        refund_transfer_fee: refundCancelFee,
         reason:
           cancelReturnReason.trim() ||
           `إلغاء المرتجع ${cancelReturnTarget.code}`,
@@ -1516,6 +1591,8 @@ export default function InvoicesPage() {
     try {
       const result = await window.api.cancelSaleExchange({
         exchange_id: cancelExchangeTarget.id,
+
+        refund_transfer_fee: refundCancelFee,
 
         reason:
           cancelExchangeReason.trim() ||
@@ -2799,13 +2876,7 @@ export default function InvoicesPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setCancelSaleTarget(sale);
-                              setCancelSaleRefundAccount('');
-                              setCancelSaleReason(
-                                `إلغاء فاتورة بيع #${sale.id}`,
-                              );
-                              setCancelSalePassword('');
-                              setCancelSaleAdminUsername('');
+                              openCancelSale(sale);
                             }}
                             style={{
                               ...smallButtonStyle,
@@ -3134,6 +3205,7 @@ export default function InvoicesPage() {
                           <button
                             type="button"
                             onClick={() => {
+                              setRefundCancelFee(false);
                               setCancelReturnTarget(ret);
                               setCancelReturnReason(
                                 `إلغاء المرتجع ${ret.code}`,
@@ -3683,6 +3755,7 @@ export default function InvoicesPage() {
                           <button
                             type="button"
                             onClick={() => {
+                              setRefundCancelFee(false);
                               setCancelExchangeTarget(exchange);
 
                               setCancelExchangeReason(
@@ -5569,7 +5642,10 @@ export default function InvoicesPage() {
               </label>
               <select
                 value={returnRefundAccount}
-                onChange={(e) => setReturnRefundAccount(e.target.value)}
+                onChange={(e) => {
+                  setReturnRefundAccount(e.target.value);
+                  setReturnFee('');
+                }}
                 style={inputStyle}
               >
                 <option value="">اختر حساب رد المرتجع</option>
@@ -5587,6 +5663,20 @@ export default function InvoicesPage() {
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div style={{ marginTop: '12px' }}>
+              <CustomerRefundFeeField
+                payments={[
+                  { method: returnRefundAccount, amount: returnCashRefund },
+                ]}
+                value={returnFee}
+                onChange={setReturnFee}
+                settings={paymentMethodSettings}
+                allowManual={isAdmin}
+                inputStyle={inputStyle}
+                disabled={savingReturn}
+              />
             </div>
 
             <div
@@ -5804,9 +5894,9 @@ export default function InvoicesPage() {
                 id="sale-cancel-refund-account"
                 value={cancelSaleRefundAccount}
                 disabled={cancellingSale}
-                onChange={(event) =>
-                  setCancelSaleRefundAccount(event.target.value)
-                }
+                onChange={(event) => {
+                  setCancelSaleRefundAccount(event.target.value);
+                }}
                 style={inputStyle}
               >
                 <option value="">
@@ -5845,6 +5935,27 @@ export default function InvoicesPage() {
               )}
             </div>
           )}
+
+        {cancelSaleTarget && (
+          <CustomerRefundFeeField
+            payments={
+              cancelSaleRefundAccount
+                ? [
+                    {
+                      method: cancelSaleRefundAccount,
+                      amount: Number(cancelSaleTarget.paid || 0),
+                    },
+                  ]
+                : cancelSalePayments
+            }
+            value={cancelSaleFee}
+            onChange={setCancelSaleFee}
+            settings={paymentMethodSettings}
+            allowManual={false}
+            inputStyle={inputStyle}
+            disabled={cancellingSale}
+          />
+        )}
       </FinancialCancelModal>
 
       <FinancialCancelModal
@@ -5875,7 +5986,14 @@ export default function InvoicesPage() {
           setCancelReturnAdminUsername('');
         }}
         onConfirm={() => void confirmCancelReturn()}
-      />
+      >
+        <TransferFeeRefundQuestion
+          fee={cancelReturnTarget?.transfer_fee}
+          value={refundCancelFee}
+          onChange={setRefundCancelFee}
+          disabled={cancellingReturn}
+        />
+      </FinancialCancelModal>
 
       <FinancialCancelModal
         open={Boolean(cancelExchangeTarget)}
@@ -5910,7 +6028,14 @@ export default function InvoicesPage() {
           setCancelExchangeAdminUsername('');
         }}
         onConfirm={() => void confirmCancelExchange()}
-      />
+      >
+        <TransferFeeRefundQuestion
+          fee={cancelExchangeTarget?.transfer_fee}
+          value={refundCancelFee}
+          onChange={setRefundCancelFee}
+          disabled={cancellingExchange}
+        />
+      </FinancialCancelModal>
     </div>
   );
 }

@@ -403,6 +403,11 @@ export function registerPurchasesIpc(): void {
     input = {
       ...normalizePurchaseWriteInput(payload),
 
+      transfer_fee:
+        payload.transfer_fee === undefined
+          ? undefined
+          : normalizeSupplierTransferFee(payload.transfer_fee),
+
       purchase_id: purchaseId,
 
       reason: optionalTrimmedString(
@@ -452,6 +457,8 @@ export function registerPurchasesIpc(): void {
             items: before.items,
 
             payments: before.payments,
+
+            transfer_fee: before.transfer_fee,
           },
 
           after: {
@@ -460,6 +467,8 @@ export function registerPurchasesIpc(): void {
             items: after.items,
 
             payments: after.payments,
+
+            transfer_fee: after.transfer_fee,
           },
         },
       }),
@@ -1173,6 +1182,11 @@ export function registerPurchasesIpc(): void {
               'طريقة دفع المورد',
             ),
 
+            transfer_fee:
+              payload.transfer_fee === undefined
+                ? undefined
+                : normalizeSupplierTransferFee(payload.transfer_fee),
+
             notes: optionalTrimmedString(
               payload.notes,
               'ملاحظات دفعة المورد',
@@ -1210,6 +1224,10 @@ export function registerPurchasesIpc(): void {
             old_cash_amount: result.old_cash_amount,
 
             new_cash_amount: result.new_cash_amount,
+
+            old_transfer_fee: result.old_transfer_fee,
+
+            new_transfer_fee: result.new_transfer_fee,
 
             rounding_adjustment: result.new_rounding_adjustment,
 

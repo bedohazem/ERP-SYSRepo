@@ -8,17 +8,21 @@ import {
   supplierTransferCashTotal,
 } from '../../../shared/supplier-transfer-fee';
 
-const SOURCE_TABLE = {
+export const FEE_SOURCE_TABLE = {
   batch: 'supplier_payment_batches',
   purchase: 'purchase_invoices',
   advance: 'supplier_account_credits',
   liability: 'store_liability_payments',
   transfer: 'cash_movements',
+  // حركة رد فلوس لعميل: مرتجع أو استبدال أو إلغاء فاتورة بيع.
+  refund: 'cash_movements',
 } as const;
-type FeeSource = keyof typeof SOURCE_TABLE;
+export type FeeSource = keyof typeof FEE_SOURCE_TABLE;
 type FeeInput = {
   supplierId?: number;
   liabilityId?: number;
+  /** رقم عملية العميل الظاهر للمستخدم، مثل RET-00001. */
+  reference?: string;
   cashAmount: number;
   fee: number;
   account: string;
@@ -45,26 +49,26 @@ export function recordLinkedTransferFee(
   supplierTransferCashTotal(input.cashAmount, fee);
   if (!fee) return null;
   const db = getDb();
-  const table = SOURCE_TABLE[input.source];
-  const sourceLabel =
-    input.source === 'batch'
-      ? 'دفعة مورد'
-      : input.source === 'purchase'
-        ? 'فاتورة شراء'
-        : input.source === 'advance'
-          ? 'دفعة مقدمة'
-          : input.source === 'liability'
-            ? 'دفعة التزام'
-            : 'بين الحسابات';
+  const table = FEE_SOURCE_TABLE[input.source];
+  const label = {
+    batch: `دفعة مورد #${input.sourceId}`,
+    purchase: `فاتورة شراء #${input.sourceId}`,
+    advance: `دفعة مقدمة #${input.sourceId}`,
+    liability: `دفعة التزام #${input.sourceId}`,
+    transfer: `بين الحسابات #${input.sourceId}`,
+    refund: `رد مبلغ لعميل ${input.reference}`,
+  }[input.source];
   return db.transaction(() => {
-    const title = 'رسوم تحويل ' + sourceLabel + ' #' + input.sourceId;
+    const title = 'رسوم تحويل ' + label;
     const category = 'رسوم التحويل';
     const notes =
       input.source === 'liability'
         ? 'رسوم مستقلة عن أصل الالتزام #' + input.liabilityId
         : input.source === 'transfer'
           ? 'رسوم مستقلة عن أصل التحويل #' + input.sourceId
-          : 'رسوم مستقلة عن أصل دفعة المورد #' + input.supplierId;
+          : input.source === 'refund'
+            ? 'رسوم مستقلة عن المبلغ المردود للعميل ' + input.reference
+            : 'رسوم مستقلة عن أصل دفعة المورد #' + input.supplierId;
     const result = db
       .prepare(
         'INSERT INTO expenses (title, category, amount, payment_method, notes, created_by, business_date, shift_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -106,7 +110,9 @@ export function recordLinkedTransferFee(
           ? { liability_id: input.liabilityId }
           : input.source === 'transfer'
             ? {}
-            : { supplier_id: input.supplierId }),
+            : input.source === 'refund'
+              ? { reference: input.reference }
+              : { supplier_id: input.supplierId }),
         source_type: table,
         source_id: input.sourceId,
         ...(input.source === 'batch'
@@ -140,7 +146,7 @@ export function getLinkedTransferFee(source: FeeSource, sourceId: number) {
   return getDb()
     .prepare(
       'SELECT e.id, e.amount, e.payment_method, e.cancelled_at FROM ' +
-        SOURCE_TABLE[source] +
+        FEE_SOURCE_TABLE[source] +
         ' b JOIN expenses e ON e.id = b.transfer_fee_expense_id WHERE b.id = ?',
     )
     .get(sourceId) as
@@ -157,7 +163,7 @@ export function getSupplierTransferFee(batchId: number) {
 }
 
 export type TransferFeeSource = {
-  kind: 'expense' | 'liability' | 'supplier' | 'transfer';
+  kind: 'expense' | 'liability' | 'supplier' | 'transfer' | 'refund';
   id: number;
   active: boolean;
 };
@@ -181,7 +187,10 @@ export function findTransferFeeSource(
         SELECT 'liability', id, cancelled_at IS NULL
         FROM store_liability_payments WHERE transfer_fee_expense_id = @id
         UNION ALL
-        SELECT 'transfer', id, cancelled_at IS NULL AND replacement_movement_id IS NULL
+        SELECT
+          CASE WHEN type = 'transfer' THEN 'transfer' ELSE 'refund' END,
+          id,
+          cancelled_at IS NULL AND replacement_movement_id IS NULL
         FROM cash_movements WHERE transfer_fee_expense_id = @id
         UNION ALL
         SELECT 'supplier', id, cancelled_at IS NULL

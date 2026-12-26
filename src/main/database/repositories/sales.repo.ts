@@ -29,6 +29,12 @@ import {
 import { roundCost, roundMoney, preciseSum } from '../../../shared/money';
 import { isCashAccountKey } from '../../../shared/cash-accounts';
 import { resolveFinancialBusinessDate } from '../financial-business-date';
+import {
+  getCustomerRefundFee,
+  recordCustomerRefundFee,
+  refundCustomerRefundFee,
+  resolveCustomerRefundFee,
+} from './customer-refund-fees.repo';
 import { getOrCreateSalespersonForUser } from './salespeople.repo';
 import { getRetainedOriginalNormalDiscount } from './sales-normal-discount.repo';
 
@@ -2743,6 +2749,9 @@ export function createSaleReturn(input: {
   reason?: string | null;
   refund_payment_method?: string | null;
 
+  /** undefined = الرسوم المحسوبة من إعدادات الحساب. */
+  transfer_fee?: number;
+
   /** حساب العملية قبل التعديل؛ يظل مقبولًا حتى لو تعطل. */
   previous_account?: string | null;
   items: Array<{
@@ -4029,6 +4038,13 @@ export function createSaleReturn(input: {
       assertPaymentMethodChange(refundPaymentMethod, [input.previous_account]);
     }
 
+    const transferFee = resolveCustomerRefundFee({
+      account: refundPaymentMethod,
+      amount: cashRefundAmount,
+      override: input.transfer_fee,
+      isAdmin: isSalesAdmin(userId),
+    });
+
     const financialShift = resolveFinancialOperationShift(
       userId,
       [refundPaymentMethod],
@@ -4096,7 +4112,7 @@ export function createSaleReturn(input: {
     ).run(returnExchangeDiscount, returnId);
 
     if (cashRefundAmount > 0) {
-      createCashMovement({
+      const refundMovement = createCashMovement({
         type: 'sale_return',
         direction: 'out',
         amount: cashRefundAmount,
@@ -4107,6 +4123,18 @@ export function createSaleReturn(input: {
         created_by: userId,
         business_date: returnBusinessDate,
         shift_id: openShift?.id ?? null,
+      });
+
+      recordCustomerRefundFee({
+        kind: 'sale_return',
+        sourceId: returnId,
+        movementId: Number(refundMovement.lastInsertRowid),
+        amount: cashRefundAmount,
+        fee: transferFee,
+        account: refundPaymentMethod,
+        actorId: userId,
+        businessDate: returnBusinessDate,
+        shiftId: openShift?.id ?? null,
       });
     }
 
@@ -4296,6 +4324,7 @@ export function createSaleReturn(input: {
       debt_reduction_amount: debtReductionAmount,
       return_value: returnValue,
       loyalty_points_reversed: loyaltyPointsToReverse,
+      transfer_fee: transferFee,
       shift_id: openShift?.id ?? null,
     };
   });
@@ -5007,6 +5036,12 @@ export function updateSaleInvoice(input: UpdateSaleInvoiceInput) {
 export function cancelSaleInvoice(input: {
   sale_id: number;
   refund_payment_method?: string | null;
+
+  /*
+   * true لو الفلوس اتبعتت للعميل بتحويل عليه رسوم.
+   * الإلغاء غالبًا لعملية اتسجلت بالغلط، فالافتراضي بدون رسوم.
+   */
+  charge_transfer_fee?: boolean;
   reason?: string | null;
   actor_id?: number | null;
 }) {
@@ -5285,12 +5320,23 @@ export function cancelSaleInvoice(input: {
      * رد المبلغ المدفوع للعميل الآن.
      * الحركة الأصلية تظل محفوظة.
      */
+    let transferFeeTotal = 0;
+
     for (const payment of refundPayments) {
       if (Number(payment.amount || 0) <= 0) {
         continue;
       }
 
-      createCashMovement({
+      const refundAccount = resolveCashAccount(payment.payment_method);
+
+      const transferFee = resolveCustomerRefundFee({
+        account: refundAccount,
+        amount: Number(payment.amount),
+        override: input.charge_transfer_fee === true ? undefined : 0,
+        isAdmin,
+      });
+
+      const refundMovement = createCashMovement({
         type: 'sale',
 
         direction: 'out',
@@ -5311,6 +5357,20 @@ export function cancelSaleInvoice(input: {
 
         shift_id: openShift?.id ?? null,
       });
+
+      recordCustomerRefundFee({
+        kind: 'sale_cancel',
+        sourceId: saleId,
+        movementId: Number(refundMovement.lastInsertRowid),
+        amount: Number(payment.amount),
+        fee: transferFee,
+        account: refundAccount,
+        actorId,
+        businessDate: cancellationBusinessDate,
+        shiftId: openShift?.id ?? null,
+      });
+
+      transferFeeTotal = preciseSum([transferFeeTotal, transferFee]);
     }
 
     for (const item of items) {
@@ -5413,6 +5473,7 @@ export function cancelSaleInvoice(input: {
         payment_method: resolveCashAccount(payment.payment_method),
         amount: Number(payment.amount),
       })),
+      transfer_fee: transferFeeTotal,
       removed_debt: remainingAmount,
       restored_items: items.length,
       cancelled_shift_id: openShift?.id ?? null,
@@ -5424,6 +5485,9 @@ export function cancelSaleInvoice(input: {
 
 export function cancelSaleReturn(input: {
   return_id: number;
+
+  /** true لو الرسوم رجعت أو التحويل ما اتبعتش أصلًا. */
+  refund_transfer_fee?: boolean;
   reason?: string | null;
   actor_id?: number | null;
 }) {
@@ -5742,6 +5806,15 @@ export function cancelSaleReturn(input: {
       });
     }
 
+    const transferFeeRefunded =
+      input.refund_transfer_fee === true &&
+      refundCustomerRefundFee({
+        kind: 'sale_return',
+        sourceId: returnId,
+        actorId,
+        reason,
+      });
+
     for (const item of items) {
       issueStockForCostReversal(db, {
         business_date: cancellationBusinessDate,
@@ -6045,6 +6118,7 @@ export function cancelSaleReturn(input: {
       return_id: returnId,
       sale_id: saleId,
       cash_restored: cashRefundAmount,
+      transfer_fee_refunded: transferFeeRefunded,
       debt_restored: debtReductionAmount,
       items_count: items.length,
       cancelled_shift_id: openShift?.id ?? null,
@@ -6201,6 +6275,7 @@ export function listSaleReturns(input?: {
     rows: (rows as any[]).map((row) => ({
       ...row,
       code: `RET-${String(row.id).padStart(5, '0')}`,
+      transfer_fee: getCustomerRefundFee('sale_return', Number(row.id)),
     })),
     total: totalRow.total,
     limit,

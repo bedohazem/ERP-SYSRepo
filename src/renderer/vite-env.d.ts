@@ -1080,6 +1080,7 @@ declare global {
         edit_reason: string;
         reason?: string | null;
         refund_payment_method?: string | null;
+        transfer_fee?: number;
         items: Array<{
           sale_item_id: number;
           variant_id: number;
@@ -1095,6 +1096,7 @@ declare global {
           value: number;
           cash_collection: number;
           cash_refund: number;
+          transfer_fee: number;
           debt_reduction: number;
         };
 
@@ -1104,6 +1106,7 @@ declare global {
           value: number;
           cash_collection: number;
           cash_refund: number;
+          transfer_fee: number;
           debt_reduction: number;
         };
 
@@ -1137,6 +1140,7 @@ declare global {
         user_id: number;
         reason?: string | null;
         refund_payment_method?: string | null;
+        transfer_fee?: number;
         items: Array<{
           sale_item_id: number;
           variant_id: number;
@@ -1192,6 +1196,7 @@ declare global {
           cancelled_shift_id?: number | null;
           debt_reduction_amount?: number;
           cash_refund_amount?: number;
+          transfer_fee?: { id: number; amount: number } | null;
         }>;
         total: number;
         limit: number;
@@ -1201,6 +1206,7 @@ declare global {
       cancelSaleInvoice: (input: {
         sale_id: number;
         refund_payment_method?: string;
+        charge_transfer_fee?: boolean;
         reason: string;
         admin_username?: string;
         admin_password?: string;
@@ -1222,6 +1228,7 @@ declare global {
         edit_reason: string;
         reason?: string | null;
         refund_payment_method?: string | null;
+        transfer_fee?: number;
         admin_username?: string;
         admin_password?: string;
         items: Array<{
@@ -1241,6 +1248,7 @@ declare global {
 
       cancelSaleReturn: (input: {
         return_id: number;
+        refund_transfer_fee?: boolean;
         reason: string;
         admin_username?: string;
         admin_password?: string;
@@ -1399,6 +1407,7 @@ declare global {
         edit_reason: string;
         reason?: string | null;
         payment_method?: string | null;
+        transfer_fee?: number;
         discount_type?: 'amount' | 'percent';
         discount_input?: number;
         items: Array<{
@@ -1421,6 +1430,7 @@ declare global {
           value: number;
           cash_collection: number;
           cash_refund: number;
+          transfer_fee: number;
           debt_reduction: number;
         };
 
@@ -1430,6 +1440,7 @@ declare global {
           value: number;
           cash_collection: number;
           cash_refund: number;
+          transfer_fee: number;
           debt_reduction: number;
         };
 
@@ -1463,6 +1474,7 @@ declare global {
         user_id: number;
 
         payment_method?: string | null;
+        transfer_fee?: number;
         reason?: string | null;
 
         discount_type?: 'amount' | 'percent';
@@ -1532,6 +1544,7 @@ declare global {
           debt_reduction_amount: number;
 
           cash_refund_amount: number;
+          transfer_fee?: { id: number; amount: number } | null;
 
           loyalty_earned_points_adjustment: number;
 
@@ -1633,6 +1646,7 @@ declare global {
         edit_reason: string;
         reason?: string | null;
         payment_method?: string | null;
+        transfer_fee?: number;
         discount_type?: 'amount' | 'percent';
         discount_input?: number;
         admin_username?: string;
@@ -1654,6 +1668,7 @@ declare global {
 
       cancelSaleExchange: (input: {
         exchange_id: number;
+        refund_transfer_fee?: boolean;
         reason: string;
         admin_username?: string;
         admin_password?: string;
@@ -2842,6 +2857,7 @@ declare global {
         advance_id: number;
         amount: number;
         payment_method: string;
+        transfer_fee?: number;
         notes?: string | null;
         reason: string;
       }) => Promise<{
@@ -3041,6 +3057,7 @@ declare global {
         paid_amount?: number;
         settle_full_balance?: boolean;
         payment_method?: string;
+        transfer_fee?: number;
 
         notes?: string | null;
         reason: string;
@@ -3334,6 +3351,7 @@ declare global {
         amount: number;
         settle_full_balance?: boolean;
         payment_method?: string;
+        transfer_fee?: number;
         notes?: string | null;
         reason: string;
         admin_password?: string;

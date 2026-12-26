@@ -1,6 +1,10 @@
 import { assertPaymentMethodChange } from './payment-method-settings.repo';
 import { refundLinkedTransferFee } from './expense.repo';
 import {
+  applyTransferFeeCorrection,
+  planTransferFeeCorrection,
+} from './transfer-fee-corrections.repo';
+import {
   recordSupplierTransferFee,
   getSupplierTransferFee,
   recordLinkedTransferFee,
@@ -196,6 +200,8 @@ export type UpdatePurchaseInput = {
   discount_value?: number;
 
   payment_method?: string;
+  /** undefined = الرسوم الحالية ما لم يتغير المبلغ أو الحساب. */
+  transfer_fee?: number;
   notes?: string | null;
 
   items: PurchaseItemInput[];
@@ -2279,6 +2285,16 @@ export function updatePurchaseInvoice(input: UpdatePurchaseInput) {
 
     assertPaymentMethodChange(newPaymentMethod, [oldPaymentMethod]);
 
+    const feePlan = planTransferFeeCorrection({
+      source: 'purchase',
+      sourceId: purchaseId,
+      previousAccount: oldPaymentMethod,
+      previousAmount: oldCashAmount,
+      account: newPaymentMethod,
+      amount: cashPaidAmount,
+      override: input.transfer_fee,
+    });
+
     const oldFinancialShift =
       oldCashAmount > 0
         ? resolveFinancialOperationShift(
@@ -2744,6 +2760,14 @@ export function updatePurchaseInvoice(input: UpdatePurchaseInput) {
       }
     }
 
+    applyTransferFeeCorrection(feePlan, {
+      newSourceId: purchaseId,
+      supplierId: nextSupplierId,
+      actorId,
+      businessDate,
+      shiftId: newFinancialShift?.id ?? null,
+    });
+
     /*
      * Last Purchase Cost
      * يتحدد بعد الصورة الجديدة
@@ -2814,6 +2838,8 @@ export function updatePurchaseInvoice(input: UpdatePurchaseInput) {
       paid_amount: preservePrecision(finalPurchaseState.paid_amount),
 
       cash_amount: cashPaidAmount,
+
+      transfer_fee: feePlan.fee,
 
       settle_full_balance: settleFullBalance,
       remaining_amount: preservePrecision(finalPurchaseState.remaining_amount),
@@ -6350,6 +6376,9 @@ export function updateSupplierPaymentBatch(input: {
 
   payment_method?: string;
 
+  /** undefined = الرسوم الحالية ما لم يتغير المبلغ أو الحساب. */
+  transfer_fee?: number;
+
   notes?: string | null;
 
   actor_id?: number | null;
@@ -6409,6 +6438,16 @@ export function updateSupplierPaymentBatch(input: {
   );
 
   assertPaymentMethodChange(newPaymentMethod, [oldPaymentMethod]);
+
+  const feePlan = planTransferFeeCorrection({
+    source: 'batch',
+    sourceId: batchId,
+    previousAccount: oldPaymentMethod,
+    previousAmount: oldCashAmount,
+    account: newPaymentMethod,
+    amount: cashAmount,
+    override: input.transfer_fee,
+  });
 
   const actorId = Number(input.actor_id || 0);
 
@@ -6669,13 +6708,6 @@ export function updateSupplierPaymentBatch(input: {
       );
 
     const newBatchId = Number(newBatchResult.lastInsertRowid);
-    // The fee is an actual independent charge. Corrections of principal do not
-    // refund or charge it again. Both historical batches retain its reference.
-    if (batch.transfer_fee_expense_id != null) {
-      db.prepare(
-        'UPDATE supplier_payment_batches SET transfer_fee_expense_id = ? WHERE id = ?',
-      ).run(batch.transfer_fee_expense_id, newBatchId);
-    }
 
     /*
      * القديمة أصبحت مستبدلة.
@@ -6917,6 +6949,14 @@ export function updateSupplierPaymentBatch(input: {
       });
     }
 
+    applyTransferFeeCorrection(feePlan, {
+      newSourceId: newBatchId,
+      supplierId,
+      actorId,
+      businessDate: correctionBusinessDate,
+      shiftId: openShift?.id ?? null,
+    });
+
     return {
       success: true,
 
@@ -6939,6 +6979,10 @@ export function updateSupplierPaymentBatch(input: {
       old_cash_amount: oldCashAmount,
 
       new_cash_amount: cashAmount,
+
+      old_transfer_fee: feePlan.previousAmount,
+
+      new_transfer_fee: feePlan.fee,
 
       new_rounding_adjustment: roundingAdjustment,
 

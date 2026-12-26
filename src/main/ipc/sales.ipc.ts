@@ -20,6 +20,7 @@ import {
   getExchangeAuditItems,
 } from '../database/repositories/financial-audit';
 import { CASH_ACCOUNT_KEYS } from '../../shared/cash-accounts';
+import { normalizeSupplierTransferFee } from '../../shared/supplier-transfer-fee';
 import {
   logAction,
   runCriticalActionWithAudit,
@@ -435,6 +436,13 @@ function normalizeHeldSaleDeleteInput(input: unknown) {
   };
 }
 
+/** رسوم رد فلوس العميل: غير مرسلة = المحسوبة من إعدادات الحساب. */
+function optionalTransferFee(value: unknown): number | undefined {
+  return value === undefined || value === null
+    ? undefined
+    : normalizeSupplierTransferFee(value);
+}
+
 function normalizeSaleReturnInput(input: unknown) {
   const payload = requireObjectInput(input, 'بيانات مرتجع البيع');
 
@@ -457,6 +465,8 @@ function normalizeSaleReturnInput(input: unknown) {
       financialAccountInputValues(SALE_PAYMENT_ENTRY_METHOD_VALUES),
       'طريقة رد قيمة المرتجع',
     ),
+
+    transfer_fee: optionalTransferFee(payload.transfer_fee),
 
     items: rawItems.map((rawItem) => {
       const item = requireObjectInput(rawItem, 'بيانات صنف المرتجع');
@@ -518,6 +528,8 @@ function normalizeSaleExchangeInput(input: unknown) {
       'طريقة دفع فرق الاستبدال',
     ),
 
+    transfer_fee: optionalTransferFee(payload.transfer_fee),
+
     reason: optionalTrimmedString(payload.reason, 'سبب الاستبدال', 500),
 
     discount_type: exchangeDiscountType,
@@ -564,6 +576,7 @@ function getReturnCorrectionInput(input: unknown) {
     edit_reason: requireTrimmedString(data.edit_reason, 'سبب التعديل', 500),
     reason: normalized.reason,
     refund_payment_method: normalized.refund_payment_method,
+    transfer_fee: normalized.transfer_fee,
     items: normalized.items,
     admin_username: optionalStringValue(
       data.admin_username,
@@ -611,6 +624,7 @@ function getExchangeCorrectionInput(input: unknown) {
     edit_reason: requireTrimmedString(data.edit_reason, 'سبب التعديل', 500),
     reason: normalized.reason,
     payment_method: normalized.payment_method,
+    transfer_fee: normalized.transfer_fee,
     discount_type: normalized.discount_type,
     discount_input: normalized.discount_input,
     items: normalized.items,
@@ -645,6 +659,11 @@ function normalizeSaleCancellationInput(input: unknown) {
       '\u062d\u0633\u0627\u0628 \u0631\u062f \u0627\u0644\u0645\u0628\u0644\u063a',
     ),
 
+    charge_transfer_fee: optionalBooleanValue(
+      payload.charge_transfer_fee,
+      'تسجيل رسوم تحويل المبلغ المردود',
+    ),
+
     admin_username: optionalStringValue(
       payload.admin_username,
       'اسم مستخدم المدير',
@@ -666,6 +685,11 @@ function normalizeSaleReturnCancellationInput(input: unknown) {
     return_id: requirePositiveInteger(payload.return_id, 'رقم مرتجع البيع'),
 
     reason: optionalTrimmedString(payload.reason, 'سبب إلغاء مرتجع البيع', 500),
+
+    refund_transfer_fee: optionalBooleanValue(
+      payload.refund_transfer_fee,
+      'استرداد رسوم التحويل',
+    ),
 
     admin_username: optionalStringValue(
       payload.admin_username,
@@ -691,6 +715,11 @@ function normalizeSaleExchangeCancellationInput(input: unknown) {
     ),
 
     reason: optionalTrimmedString(payload.reason, 'سبب إلغاء الاستبدال', 500),
+
+    refund_transfer_fee: optionalBooleanValue(
+      payload.refund_transfer_fee,
+      'استرداد رسوم التحويل',
+    ),
 
     admin_username: optionalStringValue(
       payload.admin_username,
@@ -1427,6 +1456,8 @@ export function registerSalesIpc(): void {
 
           amount_to_refund: result.amount_to_refund,
 
+          transfer_fee: result.transfer_fee,
+
           debt_reduction_amount: result.debt_reduction_amount,
 
           payment_method: result.payment_method,
@@ -1523,6 +1554,7 @@ export function registerSalesIpc(): void {
         edit_reason: input.edit_reason,
         reason: input.reason,
         payment_method: input.payment_method,
+        transfer_fee: input.transfer_fee,
         discount_type: input.discount_type,
         discount_input: input.discount_input,
         items: input.items,
@@ -1595,6 +1627,7 @@ export function registerSalesIpc(): void {
             new_collection: updated.amount_to_collect,
             previous_refund: updated.previous_cash_refund,
             new_refund: updated.amount_to_refund,
+            transfer_fee: updated.transfer_fee,
             previous_debt: updated.previous_debt_reduction,
             new_debt: updated.debt_reduction_amount,
             discount_type: updated.discount_type,
@@ -1665,6 +1698,8 @@ export function registerSalesIpc(): void {
           cancelSaleExchange({
             exchange_id: input.exchange_id,
 
+            refund_transfer_fee: input.refund_transfer_fee,
+
             reason: input.reason,
 
             actor_id: actorId,
@@ -1691,6 +1726,8 @@ export function registerSalesIpc(): void {
             cash_refunded: result.cash_refunded,
 
             cash_collected: result.cash_collected,
+
+            transfer_fee_refunded: result.transfer_fee_refunded,
 
             debt_restored: result.debt_restored,
 
@@ -1873,6 +1910,8 @@ export function registerSalesIpc(): void {
 
           refund_amount: result.refundAmount,
 
+          transfer_fee: result.transfer_fee,
+
           reason: input.reason,
 
           items_count: input.items?.length || 0,
@@ -1925,6 +1964,8 @@ export function registerSalesIpc(): void {
 
             refund_payment_method: input.refund_payment_method,
 
+            charge_transfer_fee: input.charge_transfer_fee,
+
             actor_id: actorId,
           }),
 
@@ -1948,6 +1989,8 @@ export function registerSalesIpc(): void {
             refund_payment_method: input.refund_payment_method ?? null,
 
             refund_payments: result.refund_payments,
+
+            transfer_fee: result.transfer_fee,
 
             removed_debt: result.removed_debt,
 
@@ -1987,6 +2030,7 @@ export function registerSalesIpc(): void {
       edit_reason: input.edit_reason,
       reason: input.reason,
       refund_payment_method: input.refund_payment_method,
+      transfer_fee: input.transfer_fee,
       items: input.items,
     });
     // ERP_CORRECTION_PREVIEW_REDACT_BALANCES_V9
@@ -2051,6 +2095,7 @@ export function registerSalesIpc(): void {
             new_account: updated.payment_method,
             previous_cash_refund: updated.previous_cash_refund,
             new_cash_refund: updated.refundAmount,
+            transfer_fee: updated.transfer_fee,
             previous_debt: updated.previous_debt_reduction,
             new_debt: updated.debt_reduction_amount,
             before_items: updated.beforeItems,
@@ -2101,6 +2146,8 @@ export function registerSalesIpc(): void {
           cancelSaleReturn({
             return_id: input.return_id,
 
+            refund_transfer_fee: input.refund_transfer_fee,
+
             reason: input.reason,
 
             actor_id: actorId,
@@ -2124,6 +2171,8 @@ export function registerSalesIpc(): void {
             sale_id: result.sale_id,
 
             cash_restored: result.cash_restored,
+
+            transfer_fee_refunded: result.transfer_fee_refunded,
 
             debt_restored: result.debt_restored,
 

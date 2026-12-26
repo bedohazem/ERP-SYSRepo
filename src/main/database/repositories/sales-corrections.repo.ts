@@ -17,6 +17,21 @@ import { resolveCashAccount } from './cash.repo';
 
 import { getAttributableOpenCashShift } from './cash-shifts.repo';
 
+import {
+  customerRefundReference,
+  getCustomerRefundFee,
+  getCustomerRefundMovement,
+  resolveCustomerRefundFee,
+  type CustomerRefundKind,
+} from './customer-refund-fees.repo';
+
+import {
+  applyTransferFeeCorrection,
+  planTransferFeeCorrection,
+} from './transfer-fee-corrections.repo';
+
+import { refundLinkedTransferFee } from './expense.repo';
+
 import { assertSystemClockStable } from '../system-clock-guard';
 
 type ReturnCreationInput = Parameters<typeof createSaleReturn>[0];
@@ -27,6 +42,8 @@ export type UpdateSaleReturnInput = {
   edit_reason: string;
   reason?: string | null;
   refund_payment_method?: string | null;
+  /** undefined = المحسوب من إعدادات الحساب للمبلغ الجديد. */
+  transfer_fee?: number;
   items: ReturnCreationInput['items'];
 };
 
@@ -36,6 +53,8 @@ export type UpdateSaleExchangeInput = {
   edit_reason: string;
   reason?: string | null;
   payment_method?: string | null;
+  /** undefined = المحسوب من إعدادات الحساب للمبلغ الجديد. */
+  transfer_fee?: number;
   discount_type?: CreateSaleExchangeInput['discount_type'];
   discount_input?: number;
   items: CreateSaleExchangeInput['items'];
@@ -247,6 +266,65 @@ function assertLatestCorrection(
   }
 }
 
+/*
+ * رسوم رد الفلوس بعد التعديل: لو لم تتغير تنتقل للعملية البديلة كما هي،
+ * ولو تغيرت تُعكس القديمة وتُسجل الجديدة.
+ */
+function correctRefundFee(input: {
+  kind: CustomerRefundKind;
+  previousId: number;
+  replacementId: number;
+  actor: Actor;
+  override?: number;
+}): number {
+  const previousFee = getCustomerRefundFee(input.kind, input.previousId);
+  const previous = getCustomerRefundMovement(input.kind, input.previousId);
+  const replacement = getCustomerRefundMovement(
+    input.kind,
+    input.replacementId,
+  );
+
+  if (!replacement) {
+    // العملية المعدلة لا ترد فلوس، فلا يوجد تحويل عليه رسوم.
+    refundLinkedTransferFee({
+      fee_expense_id: previousFee?.id,
+      actor_id: input.actor.id,
+      can_manage_all: true,
+      reason: 'تصحيح رسوم التحويل',
+    });
+    return 0;
+  }
+
+  const fee = resolveCustomerRefundFee({
+    account: replacement.payment_method,
+    amount: replacement.amount,
+    override: input.override,
+    isAdmin: input.actor.role === 'admin',
+    previousFee: previousFee?.amount,
+  });
+
+  applyTransferFeeCorrection(
+    planTransferFeeCorrection({
+      source: 'refund',
+      sourceId: previous?.id ?? 0,
+      previousAccount: previous?.payment_method ?? replacement.payment_method,
+      previousAmount: previous?.amount ?? 0,
+      account: replacement.payment_method,
+      amount: replacement.amount,
+      override: fee,
+    }),
+    {
+      newSourceId: replacement.id,
+      reference: customerRefundReference(input.kind, input.replacementId),
+      actorId: input.actor.id,
+      businessDate: replacement.business_date,
+      shiftId: replacement.shift_id,
+    },
+  );
+
+  return fee;
+}
+
 export function updateSaleReturn(input: UpdateSaleReturnInput) {
   const db = getDb();
 
@@ -302,6 +380,7 @@ export function updateSaleReturn(input: UpdateSaleReturnInput) {
       user_id: actor.id,
       reason: input.reason === undefined ? existing.reason : input.reason,
       refund_payment_method: account,
+      transfer_fee: 0,
       previous_account: account,
       items: input.items,
     });
@@ -322,8 +401,17 @@ export function updateSaleReturn(input: UpdateSaleReturnInput) {
       throw new Error('تعذر ربط المرتجع بالنسخة المعدلة');
     }
 
+    const transferFee = correctRefundFee({
+      kind: 'sale_return',
+      previousId: returnId,
+      replacementId: created.returnId,
+      actor,
+      override: input.transfer_fee,
+    });
+
     return {
       ...created,
+      transfer_fee: transferFee,
       edited: true,
       replaced_return_id: returnId,
       cancellation_shift_id: cancellation.cancelled_shift_id,
@@ -399,6 +487,7 @@ export function updateSaleExchange(input: UpdateSaleExchangeInput) {
       user_id: actor.id,
       reason: input.reason === undefined ? existing.reason : input.reason,
       payment_method: account,
+      transfer_fee: 0,
       previous_account: account,
       discount_type: input.discount_type ?? existing.discount_type ?? 'amount',
       discount_input: input.discount_input ?? existing.discount_input ?? 0,
@@ -421,8 +510,17 @@ export function updateSaleExchange(input: UpdateSaleExchangeInput) {
       throw new Error('تعذر ربط الاستبدال بالنسخة المعدلة');
     }
 
+    const transferFee = correctRefundFee({
+      kind: 'sale_exchange',
+      previousId: exchangeId,
+      replacementId: created.exchangeId,
+      actor,
+      override: input.transfer_fee,
+    });
+
     return {
       ...created,
+      transfer_fee: transferFee,
       edited: true,
       replaced_exchange_id: exchangeId,
       cancellation_shift_id: cancellation.cancelled_shift_id,

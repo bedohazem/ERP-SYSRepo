@@ -685,6 +685,16 @@ export default function PurchasesPage() {
         setPaymentMethod(purchase.payment_method || 'store_cash');
         setOriginalPaymentMethod(purchase.payment_method || 'store_cash');
 
+        setPurchaseFee(
+          storedPaid > 0 || hadSettlement
+            ? Number(
+                data.transfer_fee && !data.transfer_fee.cancelled_at
+                  ? data.transfer_fee.amount
+                  : 0,
+              ).toFixed(2)
+            : '',
+        );
+
         setNotes(purchase.notes || '');
 
         setDiscountType(nextDiscountType);
@@ -1225,6 +1235,12 @@ export default function PurchasesPage() {
          * المحاسبي المسدد.
          */
         paid_amount: cashPaidAmount,
+        transfer_fee: transferFeeFromDraft(
+          paymentMethodSettings,
+          paymentMethod,
+          cashPaidAmount,
+          cashPaidAmount > 0 ? purchaseFee : '',
+        ),
         overpayment_to_credit: purchaseOverpayment > 0,
         payment_method: paymentMethod,
 
@@ -1254,12 +1270,6 @@ export default function PurchasesPage() {
           })
         : await window.api.createPurchaseInvoice({
             ...purchaseInput,
-            transfer_fee: transferFeeFromDraft(
-              paymentMethodSettings,
-              paymentMethod,
-              cashPaidAmount,
-              purchaseFee,
-            ),
 
             settle_full_balance: settleFullInvoice,
           });
@@ -2174,16 +2184,14 @@ export default function PurchasesPage() {
                 ))}
               </select>
             </div>
-            {!isEditing && (
-              <SupplierTransferFeeField
-                settings={paymentMethodSettings}
-                method={paymentMethod}
-                value={purchaseFee}
-                onChange={setPurchaseFee}
-                amount={String(cashPaidAmount)}
-                inputStyle={inputStyle}
-              />
-            )}
+            <SupplierTransferFeeField
+              settings={paymentMethodSettings}
+              method={paymentMethod}
+              value={purchaseFee}
+              onChange={setPurchaseFee}
+              amount={String(cashPaidAmount)}
+              inputStyle={inputStyle}
+            />
           </div>
 
           <div style={fieldStyle}>

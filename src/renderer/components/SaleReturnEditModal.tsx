@@ -1,5 +1,10 @@
 import { configuredPaymentOptions } from '../../shared/payment-method-settings';
 import {
+  transferFeeOverride,
+  transferFeeToDraft,
+} from '../../shared/transfer-fee-rules';
+import CustomerRefundFeeField from './CustomerRefundFeeField';
+import {
   usePaymentMethodSettings,
   useFinancialAccountOptions,
 } from '../utils/use-payment-method-settings';
@@ -17,6 +22,7 @@ type Target = {
   payment_method: string;
   refund_amount: number;
   cash_refund_amount?: number;
+  transfer_fee?: { amount: number } | null;
   debt_reduction_amount?: number;
   reason?: string | null;
   requires_admin_password?: number | boolean;
@@ -118,6 +124,8 @@ export default function SaleReturnEditModal({
   const [focusedReturnLine, setFocusedReturnLine] = useState<number | null>(
     null,
   );
+  const [feeDraft, setFeeDraft] = useState('');
+  const [refundAmount, setRefundAmount] = useState(0);
   const [account, setAccount] = useState('store_cash');
   const [reason, setReason] = useState('');
   const [editReason, setEditReason] = useState('');
@@ -155,6 +163,16 @@ export default function SaleReturnEditModal({
       bank_transfer: 'owner_bank',
     };
     setAccount(legacyAccounts[previousAccount] || previousAccount);
+    const previousRefund = Number(target.cash_refund_amount || 0);
+    setRefundAmount(previousRefund);
+    setFeeDraft(
+      transferFeeToDraft(
+        paymentMethodSettings,
+        target.payment_method || 'store_cash',
+        previousRefund,
+        Number(target.transfer_fee?.amount || 0),
+      ),
+    );
     setReason(target.reason || '');
     setEditReason('');
 
@@ -315,6 +333,7 @@ export default function SaleReturnEditModal({
       edit_reason: editReason.trim(),
       reason: reason.trim() || null,
       refund_payment_method: account,
+      transfer_fee: transferFeeOverride(feeDraft),
       items,
     };
   }
@@ -331,6 +350,7 @@ export default function SaleReturnEditModal({
       const data = await window.api.previewSaleReturnUpdate(payload);
       if (version === revision.current) {
         setPreview({ signature: JSON.stringify(payload), data });
+        setRefundAmount(data.proposed.cash_refund);
       }
     } catch (cause) {
       if (version === revision.current) setError(errorMessage(cause));
@@ -650,6 +670,7 @@ export default function SaleReturnEditModal({
                   onChange={(event) => {
                     invalidatePreview();
                     setAccount(event.target.value);
+                    setFeeDraft('');
                   }}
                   style={inputStyle}
                 >
@@ -678,6 +699,18 @@ export default function SaleReturnEditModal({
               </label>
             </div>
 
+            <CustomerRefundFeeField
+              payments={[{ method: account, amount: refundAmount }]}
+              value={feeDraft}
+              onChange={(value) => {
+                invalidatePreview();
+                setFeeDraft(value);
+              }}
+              settings={paymentMethodSettings}
+              allowManual={isAdmin}
+              inputStyle={inputStyle}
+              disabled={working}
+            />
             <label style={{ display: 'grid', gap: 7 }}>
               <strong>سبب التعديل (إجباري)</strong>
               <textarea

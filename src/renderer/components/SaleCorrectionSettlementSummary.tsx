@@ -6,6 +6,7 @@ type Snapshot = {
   value: number;
   cash_collection: number;
   cash_refund: number;
+  transfer_fee: number;
   debt_reduction: number;
 };
 type Settlement = {
@@ -45,9 +46,14 @@ export default function SaleCorrectionSettlementSummary({
   usePaymentMethodSettings();
 
   const cashAccounts = data.cash_accounts.filter((a) => nonzero(a.delta));
+  // الرسوم مصروف على المحل، فلا تدخل في تسوية العميل.
+  const feeDelta =
+    Number(data.proposed.transfer_fee || 0) -
+    Number(data.previous.transfer_fee || 0);
   const cashDelta =
     Math.round(
-      data.cash_accounts.reduce((sum, a) => sum + Number(a.delta || 0), 0) *
+      (data.cash_accounts.reduce((sum, a) => sum + Number(a.delta || 0), 0) +
+        feeDelta) *
         100,
     ) / 100;
   const debtDelta = Number(data.customer?.balance_delta || 0);
@@ -89,7 +95,7 @@ export default function SaleCorrectionSettlementSummary({
           <small>
             {cashAccounts.length > 1 && !nonzero(cashDelta)
               ? 'قد توجد حركة بين حسابات مختلفة؛ التفاصيل بالأسفل.'
-              : 'الأثر الصافي على الحسابات المالية.'}
+              : 'صافي التسوية مع العميل.'}
           </small>
         </div>
         {data.customer && (
@@ -119,6 +125,13 @@ export default function SaleCorrectionSettlementSummary({
             رد للعميل: {money(data.previous.cash_refund)} ←{' '}
             {money(data.proposed.cash_refund)}
           </div>
+          {(nonzero(data.previous.transfer_fee) ||
+            nonzero(data.proposed.transfer_fee)) && (
+            <div>
+              رسوم التحويل (مصروف): {money(data.previous.transfer_fee)} ←{' '}
+              {money(data.proposed.transfer_fee)}
+            </div>
+          )}
           <div>
             خفض المديونية: {money(data.previous.debt_reduction)} ←{' '}
             {money(data.proposed.debt_reduction)}

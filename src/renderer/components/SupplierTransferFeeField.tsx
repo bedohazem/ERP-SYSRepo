@@ -15,6 +15,7 @@ export default function SupplierTransferFeeField({
   settings,
   method,
   fractional = false,
+  principalLabel = 'أصل الدفعة',
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -24,6 +25,7 @@ export default function SupplierTransferFeeField({
   settings: PaymentMethodSettings;
   method: string;
   fractional?: boolean;
+  principalLabel?: string;
 }) {
   const raw = Number(amount || 0);
   const cashAmount = fractional ? roundFinancial(raw) : roundMoney(raw);
@@ -107,7 +109,7 @@ export default function SupplierTransferFeeField({
       ) : (
         <div className="erp-tf-summary" aria-live="polite">
           <div>
-            <span>أصل الدفعة</span>
+            <span>{principalLabel}</span>
             <strong>{money(cashAmount)}</strong>
           </div>
           <div>

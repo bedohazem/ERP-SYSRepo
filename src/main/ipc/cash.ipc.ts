@@ -699,7 +699,7 @@ export function registerCashIpc(): void {
 
       const reversalAccount = optionalEnumValue(
         payload.reversal_account,
-        CASH_ACCOUNT_INPUT_VALUES,
+        cashLedgerAccounts(),
         'حساب عكس فرق الشفت',
       );
 

@@ -1,5 +1,10 @@
 import { configuredPaymentOptions } from '../../shared/payment-method-settings';
 import {
+  transferFeeOverride,
+  transferFeeToDraft,
+} from '../../shared/transfer-fee-rules';
+import CustomerRefundFeeField from './CustomerRefundFeeField';
+import {
   usePaymentMethodSettings,
   useFinancialAccountOptions,
 } from '../utils/use-payment-method-settings';
@@ -39,6 +44,7 @@ type Target = {
   difference_amount: number;
   cash_collection_amount: number;
   cash_refund_amount: number;
+  transfer_fee?: { amount: number } | null;
   debt_reduction_amount: number;
   discount_type?: 'amount' | 'percent' | null;
   discount_input?: number | null;
@@ -164,6 +170,8 @@ export default function SaleExchangeEditModal({
   const [lines, setLines] = useState<EditableLine[]>([]);
   const [queries, setQueries] = useState<Record<number, string>>({});
   const [results, setResults] = useState<Record<number, Variant[]>>({});
+  const [feeDraft, setFeeDraft] = useState('');
+  const [refundAmount, setRefundAmount] = useState(0);
   const [account, setAccount] = useState('store_cash');
   const [reason, setReason] = useState('');
   const [editReason, setEditReason] = useState('');
@@ -223,6 +231,16 @@ export default function SaleExchangeEditModal({
       })),
     );
     setAccount(accountFromLegacy(target.payment_method));
+    const previousRefund = Number(target.cash_refund_amount || 0);
+    setRefundAmount(previousRefund);
+    setFeeDraft(
+      transferFeeToDraft(
+        paymentMethodSettings,
+        target.payment_method || 'store_cash',
+        previousRefund,
+        Number(target.transfer_fee?.amount || 0),
+      ),
+    );
     setReason(target.reason || '');
     setEditReason('');
     setDiscountType(target.discount_type === 'percent' ? 'percent' : 'amount');
@@ -353,6 +371,7 @@ export default function SaleExchangeEditModal({
       edit_reason: editReason.trim(),
       reason: reason.trim() || null,
       payment_method: account,
+      transfer_fee: transferFeeOverride(feeDraft),
       discount_type: discountType,
       discount_input: amount,
       items: selected.map((item) => ({
@@ -374,6 +393,7 @@ export default function SaleExchangeEditModal({
       const data = await window.api.previewSaleExchangeUpdate(payload);
       if (revision.current === token) {
         setPreview({ signature, data });
+        setRefundAmount(data.proposed.cash_refund);
 
         setLines((current) =>
           current.map((line) => {
@@ -740,6 +760,7 @@ export default function SaleExchangeEditModal({
               onChange={(event) => {
                 invalidate();
                 setAccount(event.target.value);
+                setFeeDraft('');
               }}
             >
               {accounts.map((option) => (
@@ -752,6 +773,18 @@ export default function SaleExchangeEditModal({
               الحساب السابق: {getPaymentMethodLabel(target.payment_method)}
             </span>
           </label>
+          <CustomerRefundFeeField
+            payments={[{ method: account, amount: refundAmount }]}
+            value={feeDraft}
+            onChange={(value) => {
+              invalidate();
+              setFeeDraft(value);
+            }}
+            settings={paymentMethodSettings}
+            allowManual={isAdmin}
+            inputStyle={fieldStyle}
+            disabled={working}
+          />
           <label style={{ display: 'grid', gap: 6 }}>
             نوع الخصم
             <select

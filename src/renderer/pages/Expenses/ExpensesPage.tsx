@@ -41,7 +41,7 @@ type Expense = {
   cancel_reason?: string | null;
   transfer_fee?: number | null;
   fee_source?: {
-    kind: 'expense' | 'liability' | 'supplier' | 'transfer';
+    kind: 'expense' | 'liability' | 'supplier' | 'transfer' | 'refund';
     id: number;
     active: boolean;
   } | null;
@@ -50,7 +50,7 @@ type Expense = {
 function isFeeManagedBySource(expense: Expense) {
   return (
     expense.fee_source?.active === true &&
-    expense.fee_source.kind !== 'supplier'
+    !['supplier', 'refund'].includes(expense.fee_source.kind)
   );
 }
 
