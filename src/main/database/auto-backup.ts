@@ -1,16 +1,18 @@
-import { getStoreDateKey, getStoreTimeKey } from '../../shared/business-time';
+import { getStoreDateKey } from '../../shared/business-time';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { app } from 'electron';
-
 import { getDb } from './db';
+
+import {
+  BACKUP_SETTING_KEY,
+  getBackupTimestamp,
+  getDefaultBackupDir,
+} from './pre-update-backup';
 
 import { safeCreateActivityLog } from './repositories/activity.repo';
 
 import { runVerifiedDatabaseMaintenance } from './database-backup';
-
-const BACKUP_SETTING_KEY = 'auto_backup_dir';
 
 /*
  * Retention:
@@ -19,16 +21,18 @@ const BACKUP_SETTING_KEY = 'auto_backup_dir';
  * - Snapshot يومية لآخر 14 يوم.
  * - Snapshot أسبوعية لآخر 8 أسابيع.
  * - آخر 10 نسخ Manual.
+ * - آخر 5 نسخ قبل تحديث قاعدة البيانات.
  *
  * نفس الملف يمكن أن يحقق أكثر
  * من قاعدة، لذلك العدد النهائي
- * عادة أقل من 56.
+ * عادة أقل من 61.
  */
 const RETENTION = {
   recent: 24,
   daily: 14,
   weekly: 8,
   manual: 10,
+  update: 5,
 } as const;
 
 export type AutoBackupReason = 'startup' | 'hourly' | 'shutdown' | 'manual';
@@ -39,12 +43,8 @@ type BackupFile = {
   size: number;
   createdAt: string;
   time: number;
-  reason: AutoBackupReason | 'unknown';
+  reason: AutoBackupReason | 'update' | 'unknown';
 };
-
-function getDefaultBackupDir() {
-  return path.join(app.getPath('documents'), 'ERP-Store-Backups');
-}
 
 function readConfiguredBackupDir() {
   try {
@@ -190,12 +190,7 @@ export function setAutoBackupDir(dirPath: string) {
 }
 
 function getBackupName(reason: AutoBackupReason) {
-  const now = Date.now();
-
-  const stamp =
-    getStoreDateKey(now) + '-' + getStoreTimeKey(now).replace(/:/g, '-');
-
-  return 'erp-auto-' + reason + '-' + stamp + '.db';
+  return `erp-auto-${reason}-${getBackupTimestamp()}.db`;
 }
 
 function makeUniqueBackupPath(backupDir: string, reason: AutoBackupReason) {
@@ -217,13 +212,15 @@ function makeUniqueBackupPath(backupDir: string, reason: AutoBackupReason) {
 }
 
 function getReasonFromFileName(file: string): BackupFile['reason'] {
-  const match = /^erp-auto-(startup|hourly|shutdown|manual)-/i.exec(file);
+  const match = /^erp-auto-(startup|hourly|shutdown|manual|update)-/i.exec(
+    file,
+  );
 
   if (!match) {
     return 'unknown';
   }
 
-  return match[1].toLowerCase() as AutoBackupReason;
+  return match[1].toLowerCase() as BackupFile['reason'];
 }
 
 function listAutoBackupFiles(backupDir: string): BackupFile[] {
@@ -332,7 +329,11 @@ export function cleanupAutoBackups(backupDir: string) {
    */
   const manualFiles = files.filter((file) => file.reason === 'manual');
 
-  const automaticFiles = files.filter((file) => file.reason !== 'manual');
+  const updateFiles = files.filter((file) => file.reason === 'update');
+
+  const automaticFiles = files.filter(
+    (file) => file.reason !== 'manual' && file.reason !== 'update',
+  );
 
   /*
    * Rolling recent automatic
@@ -360,6 +361,10 @@ export function cleanupAutoBackups(backupDir: string) {
    */
   manualFiles
     .slice(0, RETENTION.manual)
+    .forEach((file) => keep.add(file.fullPath));
+
+  updateFiles
+    .slice(0, RETENTION.update)
     .forEach((file) => keep.add(file.fullPath));
 
   const deleted: string[] = [];
@@ -404,7 +409,11 @@ export function getAutoBackupInfo() {
     },
 
     maxBackups:
-      RETENTION.recent + RETENTION.daily + RETENTION.weekly + RETENTION.manual,
+      RETENTION.recent +
+      RETENTION.daily +
+      RETENTION.weekly +
+      RETENTION.manual +
+      RETENTION.update,
 
     files: files.map(({ time, ...file }) => file),
   };

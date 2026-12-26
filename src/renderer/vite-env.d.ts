@@ -2106,6 +2106,7 @@ declare global {
           daily: number;
           weekly: number;
           manual: number;
+          update: number;
         };
 
         files: Array<{
@@ -2114,7 +2115,8 @@ declare global {
           size: number;
           createdAt: string;
 
-          reason: 'startup' | 'hourly' | 'shutdown' | 'manual' | 'unknown';
+          reason:
+            'startup' | 'hourly' | 'shutdown' | 'manual' | 'update' | 'unknown';
         }>;
       }>;
 
@@ -2130,13 +2132,20 @@ declare global {
             daily: number;
             weekly: number;
             manual: number;
+            update: number;
           };
           files: Array<{
             file: string;
             fullPath: string;
             size: number;
             createdAt: string;
-            reason: 'startup' | 'hourly' | 'shutdown' | 'manual' | 'unknown';
+            reason:
+              | 'startup'
+              | 'hourly'
+              | 'shutdown'
+              | 'manual'
+              | 'update'
+              | 'unknown';
           }>;
         };
       }>;
@@ -2155,13 +2164,20 @@ declare global {
             daily: number;
             weekly: number;
             manual: number;
+            update: number;
           };
           files: Array<{
             file: string;
             fullPath: string;
             size: number;
             createdAt: string;
-            reason: 'startup' | 'hourly' | 'shutdown' | 'manual' | 'unknown';
+            reason:
+              | 'startup'
+              | 'hourly'
+              | 'shutdown'
+              | 'manual'
+              | 'update'
+              | 'unknown';
           }>;
         };
       }>;

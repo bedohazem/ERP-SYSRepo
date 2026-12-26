@@ -219,6 +219,15 @@ function toggleSelectiveSection(
   return SELECTIVE_BACKUP_SECTIONS.filter((item) => next.has(item));
 }
 
+const BACKUP_REASON_LABELS = {
+  startup: 'عند تشغيل البرنامج',
+  hourly: 'نسخ دوري',
+  shutdown: 'عند إغلاق البرنامج',
+  manual: 'يدوي',
+  update: 'قبل تحديث البرنامج',
+  unknown: 'غير محدد',
+} as const;
+
 export default function SettingsPage() {
   const [settings, setSettings] =
     useState<BarcodePrintSettings>(defaultSettings);
@@ -303,6 +312,7 @@ export default function SettingsPage() {
       daily: number;
       weekly: number;
       manual: number;
+      update: number;
     };
 
     files: Array<{
@@ -311,7 +321,8 @@ export default function SettingsPage() {
       size: number;
       createdAt: string;
 
-      reason: 'startup' | 'hourly' | 'shutdown' | 'manual' | 'unknown';
+      reason:
+        'startup' | 'hourly' | 'shutdown' | 'manual' | 'update' | 'unknown';
     }>;
   } | null>(null);
 
@@ -1706,7 +1717,8 @@ export default function SettingsPage() {
                     الاحتفاظ: آخر {autoBackupInfo.retention.recent} نسخة حديثة،{' '}
                     {autoBackupInfo.retention.daily} يومية،{' '}
                     {autoBackupInfo.retention.weekly} أسبوعية، وآخر{' '}
-                    {autoBackupInfo.retention.manual} نسخ يدوية.
+                    {autoBackupInfo.retention.manual} نسخ يدوية و
+                    {autoBackupInfo.retention.update} قبل التحديثات.
                   </span>
                 )}
 
@@ -1750,7 +1762,7 @@ export default function SettingsPage() {
                               fontSize: '12px',
                             }}
                           >
-                            {file.reason}
+                            {BACKUP_REASON_LABELS[file.reason]}
                             {' • '}
                             {(file.size / 1024 / 1024).toFixed(2)}
                             {' MB • '}

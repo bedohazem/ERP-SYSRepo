@@ -8,7 +8,7 @@ import Database from 'better-sqlite3';
 import path from 'node:path';
 import { app } from 'electron';
 import { hashPassword } from '../security/password';
-import { runDatabaseMigrations } from './migrations/migrations';
+import { runMigrationsWithBackup } from './pre-update-backup';
 import { isTestAdminSeedAllowed } from '../test-runtime';
 import { getStoredTimestampBusinessDate } from '../../shared/business-time';
 
@@ -1426,7 +1426,7 @@ export function getDb(): Database.Database {
 
     `);
 
-    runDatabaseMigrations(db, [
+    runMigrationsWithBackup(db, [
       {
         version: 1,
         name: 'legacy-current-schema',

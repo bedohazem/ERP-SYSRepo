@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   nativeImage,
   Menu,
@@ -10,7 +11,8 @@ import {
   screen,
 } from 'electron';
 import path from 'node:path';
-import { getDb } from './database/db';
+import { closeDb, getDb } from './database/db';
+import { getPreUpdateBackupPath } from './database/pre-update-backup';
 import { registerAuthIpc } from './ipc/auth.ipc';
 import { registerProductsIpc } from './ipc/products.ipc';
 import { registerSettingsIpc } from './ipc/settings.ipc';
@@ -58,6 +60,39 @@ if (e2eSmokeEnabled && e2eUserDataDir) {
    * قاعدة بيانات المستخدم الحقيقية.
    */
   app.setPath('userData', e2eUserDataDir);
+}
+
+/** من غير الرسالة دي البرنامج بيفشل في الفتح من غير ما المستخدم يعرف السبب. */
+function openDatabaseOrExit(): boolean {
+  try {
+    getDb();
+
+    return true;
+  } catch (error) {
+    console.error('Failed to open database:', error);
+
+    closeDb();
+
+    if (!e2eSmokeEnabled) {
+      const backupPath = getPreUpdateBackupPath();
+
+      dialog.showErrorBox(
+        'تعذر فتح قاعدة البيانات',
+        [
+          error instanceof Error ? error.message : String(error),
+          backupPath
+            ? `بياناتك قبل التحديث محفوظة في:\n${backupPath}`
+            : 'لم يتم حذف أي بيانات.',
+          'لو المشكلة اتكررت تواصل مع الدعم.',
+        ].join('\n\n'),
+      );
+    }
+
+    // exit مش quit، عشان نسخة الإغلاق ما تفتحش القاعدة تاني.
+    app.exit(1);
+
+    return false;
+  }
 }
 
 function startAutoBackupScheduler() {
@@ -300,7 +335,9 @@ if (!hasSingleInstanceLock) {
   app.whenReady().then(() => {
     configureSessionPermissions(session.defaultSession, runtimeSecurityOptions);
 
-    getDb();
+    if (!openDatabaseOrExit()) {
+      return;
+    }
 
     ipcMain.handle('app:get-version', () => {
       return app.getVersion();

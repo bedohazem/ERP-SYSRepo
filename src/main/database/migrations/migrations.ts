@@ -38,6 +38,7 @@ function validateMigrationPlan(migrations: DatabaseMigration[]) {
 export function runDatabaseMigrations(
   database: Database.Database,
   migrations: DatabaseMigration[],
+  beforeUpgrade?: (fromVersion: number) => void,
 ): void {
   const ordered = validateMigrationPlan(migrations);
 
@@ -100,6 +101,10 @@ export function runDatabaseMigrations(
     throw new Error(
       `قاعدة البيانات إصدارها ${currentVersion} وهو أحدث من إصدار البرنامج ${latestVersion}`,
     );
+  }
+
+  if (currentVersion < latestVersion) {
+    beforeUpgrade?.(currentVersion);
   }
 
   for (const migration of ordered) {
