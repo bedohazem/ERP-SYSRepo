@@ -1429,7 +1429,7 @@ export default function InvoicesPage() {
     setCancelSaleRefundAccount('');
     setCancelSaleFee('0');
     setCancelSalePayments([]);
-    setCancelSaleReason(`إلغاء فاتورة بيع #${sale.id}`);
+    setCancelSaleReason('');
     setCancelSalePassword('');
     setCancelSaleAdminUsername('');
   }
@@ -1492,8 +1492,7 @@ export default function InvoicesPage() {
             ? cancelSaleRefundAccount
             : undefined,
         charge_transfer_fee: cancelSaleFee !== '0',
-        reason:
-          cancelSaleReason.trim() || `إلغاء فاتورة بيع #${cancelSaleTarget.id}`,
+        reason: cancelSaleReason.trim(),
         admin_username: cancelSaleAdminUsername || undefined,
 
         admin_password: cancelSalePassword,
@@ -5875,12 +5874,11 @@ export default function InvoicesPage() {
             ? `فاتورة #${cancelSaleTarget.id} — ${money(cancelSaleTarget.grand_total)}`
             : ''
         }
-        requireUsername={
-          !isAdmin && Boolean(cancelSaleTarget?.requires_admin_password)
-        }
+        requireUsername={!isAdmin}
         requirePassword={
+          !isAdmin ||
           Boolean(cancelSaleTarget?.requires_admin_password) ||
-          (isAdmin && Boolean(cancelSaleRefundAccount))
+          Boolean(cancelSaleRefundAccount)
         }
         reason={cancelSaleReason}
         username={cancelSaleAdminUsername}

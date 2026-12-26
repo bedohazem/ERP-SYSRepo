@@ -672,11 +672,7 @@ function normalizeSaleCancellationInput(input: unknown) {
   return {
     sale_id: requirePositiveInteger(payload.sale_id, 'رقم فاتورة البيع'),
 
-    reason: optionalTrimmedString(
-      payload.reason,
-      'سبب إلغاء فاتورة البيع',
-      500,
-    ),
+    reason: requireTrimmedString(payload.reason, 'سبب إلغاء فاتورة البيع', 500),
 
     refund_payment_method: optionalEnumValue(
       payload.refund_payment_method,
@@ -2074,7 +2070,12 @@ export function registerSalesIpc(): void {
         requireAdmin(actorId);
       }
 
-      if (access.requires_admin_password || input.refund_payment_method) {
+      // إلغاء الكاشير لفاتورته يحتاج موافقة مدير دائمًا، حتى لو لسه متسجلة.
+      if (
+        actor.role !== 'admin' ||
+        access.requires_admin_password ||
+        input.refund_payment_method
+      ) {
         const approval = requireAdminApprovalForActor(
           actor,
 

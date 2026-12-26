@@ -488,6 +488,7 @@ describe('transfer fees on corrections and customer refunds', () => {
       ]);
       const result = await invoke('sales:cancel', {
         sale_id: saleId,
+        reason: 'رجع البضاعة',
         charge_transfer_fee: true,
       });
       expect(result.transfer_fee).toBe(16);
@@ -506,7 +507,7 @@ describe('transfer fees on corrections and customer refunds', () => {
 
       const mistaken = sell(vodafone(1000));
       const before = expenses();
-      await invoke('sales:cancel', { sale_id: mistaken });
+      await invoke('sales:cancel', { sale_id: mistaken, reason: 'غلط' });
       expect(expenses()).toBe(before);
     });
 
