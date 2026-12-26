@@ -4,6 +4,15 @@ import { parseStoredUtcTimestamp } from '../../shared/business-time';
 import { getDb } from './db';
 import { readSystemClockMs } from './system-clock';
 import { getStoreDateKey } from '../../shared/business-time';
+import {
+  type ClockAnchor,
+  forgetKnownClockEvents,
+  keepClockAnchorAfterRestore,
+  readClockAnchor,
+  readUptimeMs,
+  saveClockAnchor,
+  traceClockSinceAnchor,
+} from './system-clock-anchor';
 
 /*
  * مزامنة Windows التلقائية بتحرك الساعة ثواني، وده طبيعي.
@@ -43,8 +52,17 @@ type ClockLock = {
 
 let clockLock: ClockLock | null = null;
 
+/**
+ * مراجعة الساعة مقابل آخر تشغيل للبرنامج.
+ * undefined = لسه ما اتراجعتش، null = الساعة سليمة أو المدير اعتمدها.
+ */
+let clockBeforeStart: ClockAnchor | 'unknown' | null | undefined;
+
 const RECOVERY_HINT =
-  'لو الوقت اتغير بالغلط رجّعه للصحيح وكمّل شغلك، ولو الوقت الحالي هو الصحيح أعد تشغيل البرنامج.';
+  'لو الوقت اتغير بالغلط رجّعه للصحيح وكمّل شغلك، ولو الوقت الحالي هو الصحيح أعد تشغيل البرنامج والمدير يعتمد التوقيت.';
+
+const CHANGED_BEFORE_START_MESSAGE =
+  'ساعة الجهاز اتغيرت بعد آخر استخدام للبرنامج. رجّع الوقت الصحيح وكمّل شغلك، أو خلّي المدير يعتمد الوقت الحالي من زر «اعتماد التوقيت».';
 
 const BEHIND_REFERENCE_MESSAGE =
   'ساعة الجهاز أقدم من آخر وقت مسجل في النظام. اضبط تاريخ ووقت الجهاز الصحيحين وكمّل شغلك.';
@@ -108,6 +126,44 @@ function reviewRuntimeClock(lockMessage: string) {
   }
 
   clockLock ??= { message: `${lockMessage} ${RECOVERY_HINT}` };
+}
+
+/**
+ * قفل البرنامج أو إعادة تشغيل الجهاز ما بيعتمدوش ساعة متغيرة.
+ * بيرجع null لو الساعة سليمة، ولو اتصلحت بيكمل لوحده.
+ */
+function findClockChangeBeforeStart(): { expectedMs: number | null } | null {
+  if (clockBeforeStart === undefined) {
+    clockBeforeStart = traceClockSinceAnchor(MAX_RUNTIME_DRIFT_MS);
+  }
+
+  if (clockBeforeStart === null) {
+    return null;
+  }
+
+  if (clockBeforeStart === 'unknown') {
+    return { expectedMs: null };
+  }
+
+  const expectedMs =
+    clockBeforeStart.wallMs + readUptimeMs() - clockBeforeStart.uptimeMs;
+
+  if (Math.abs(readSystemClockMs() - expectedMs) > MAX_RUNTIME_DRIFT_MS) {
+    return { expectedMs };
+  }
+
+  trustCurrentClock();
+
+  return null;
+}
+
+function trustCurrentClock() {
+  clockBeforeStart = null;
+  clockLock = null;
+
+  forgetKnownClockEvents();
+
+  resetSystemClockRuntimeAnchor();
 }
 
 export function markSystemClockChangedByWindows() {
@@ -237,7 +293,7 @@ export function confirmSystemClockReference() {
     return;
   }
 
-  saveSystemClockReference(readSystemClockMs());
+  saveClockAnchor(readSystemClockMs());
 }
 
 export function assertRuntimeSystemClockStable() {
@@ -255,13 +311,19 @@ export function assertRuntimeSystemClockStable() {
 }
 
 type OpenShiftClockApproval = {
-  shift_id: number;
-  business_date: string;
+  /** الساعة اتغيرت، أو مجرد وقت طويل عدى والشفت مفتوح. */
+  reason: 'clock_changed' | 'long_gap';
+  shift_id: number | null;
+  business_date: string | null;
+  /** الوقت المفروض دلوقتي، لو معروف. */
+  expected_epoch_ms: number | null;
   previous_reference_ms: number;
   current_epoch_ms: number;
 };
 
 export function readClockReference(): number | null {
+  readClockAnchor();
+
   const row = getDb()
     .prepare(
       `
@@ -290,6 +352,8 @@ export function readClockReference(): number | null {
 export function preserveSystemClockReference(
   previousReference: number | null,
 ): void {
+  keepClockAnchorAfterRestore();
+
   if (
     previousReference === null ||
     !Number.isFinite(previousReference) ||
@@ -310,7 +374,11 @@ export function getOpenShiftClockApproval(): OpenShiftClockApproval | null {
     return null;
   }
 
-  assertRuntimeSystemClockStable();
+  const change = findClockChangeBeforeStart();
+
+  if (!change) {
+    assertRuntimeSystemClockStable();
+  }
 
   const db = getDb();
   const now = readSystemClockMs();
@@ -339,12 +407,12 @@ export function getOpenShiftClockApproval(): OpenShiftClockApproval | null {
       }
     | undefined;
 
-  if (!shift) {
+  if (!shift && !change) {
     return null;
   }
 
   const saved = readClockReference();
-  const opened = parseStoredUtcTimestamp(shift.opened_at);
+  const opened = shift ? parseStoredUtcTimestamp(shift.opened_at) : null;
 
   const previous = saved ?? opened;
 
@@ -356,13 +424,15 @@ export function getOpenShiftClockApproval(): OpenShiftClockApproval | null {
     lockBehindReference(previous);
   }
 
-  if (now - previous <= MAX_OPEN_SHIFT_FORWARD_STEP_MS) {
+  if (!change && now - previous <= MAX_OPEN_SHIFT_FORWARD_STEP_MS) {
     return null;
   }
 
   return {
-    shift_id: shift.id,
-    business_date: shift.business_date,
+    reason: change ? 'clock_changed' : 'long_gap',
+    shift_id: shift?.id ?? null,
+    business_date: shift?.business_date ?? null,
+    expected_epoch_ms: change?.expectedMs ?? null,
     previous_reference_ms: previous,
     current_epoch_ms: now,
   };
@@ -371,19 +441,17 @@ export function getOpenShiftClockApproval(): OpenShiftClockApproval | null {
 export function approveOpenShiftClock(
   actorId: number,
   approvedBy: number,
-  expectedShiftId: number,
+  expectedShiftId: number | null,
   expectedReferenceMs: number,
   expectedEpochMs: number,
 ) {
-  assertRuntimeSystemClockStable();
-
   const db = getDb();
 
-  return db.transaction(() => {
+  const result = db.transaction(() => {
     const pending = getOpenShiftClockApproval();
 
     if (!pending) {
-      throw new Error('لا يوجد اعتماد توقيت مطلوب للشفت الحالي');
+      throw new Error('لا يوجد اعتماد توقيت مطلوب');
     }
 
     if (
@@ -417,6 +485,11 @@ export function approveOpenShiftClock(
       entity: 'cash_shift',
       entity_id: pending.shift_id,
       details: JSON.stringify({
+        reason: pending.reason,
+        expected_at:
+          pending.expected_epoch_ms === null
+            ? null
+            : new Date(pending.expected_epoch_ms).toISOString(),
         shift_id: pending.shift_id,
         business_date: pending.business_date,
         previous_reference_at: new Date(
@@ -426,10 +499,16 @@ export function approveOpenShiftClock(
       }),
     });
 
-    saveSystemClockReference(pending.current_epoch_ms);
+    // الاعتماد بيشمل كل تغيير حصل لحد دلوقتي.
+    forgetKnownClockEvents();
+    saveClockAnchor(pending.current_epoch_ms);
 
     return { ok: true };
   })();
+
+  trustCurrentClock();
+
+  return result;
 }
 
 export function assertSystemClockStable() {
@@ -437,13 +516,13 @@ export function assertSystemClockStable() {
     return;
   }
 
-  assertRuntimeSystemClockStable();
-
   const pending = getOpenShiftClockApproval();
 
   if (pending) {
     throw new Error(
-      'يلزم اعتماد المدير لتوقيت الجهاز قبل استكمال الشفت المفتوح',
+      pending.reason === 'clock_changed'
+        ? CHANGED_BEFORE_START_MESSAGE
+        : 'يلزم اعتماد المدير لتوقيت الجهاز قبل استكمال الشفت المفتوح',
     );
   }
 
@@ -498,6 +577,6 @@ export function assertSystemClockStable() {
    * تأكيد المدير أولًا.
    */
   if (forwardStepMs >= 0 && forwardStepMs <= MAX_REFERENCE_FORWARD_STEP_MS) {
-    saveSystemClockReference(nowMs);
+    saveClockAnchor(nowMs);
   }
 }

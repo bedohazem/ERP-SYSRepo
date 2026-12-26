@@ -3588,14 +3588,16 @@ declare global {
         requires_date_confirmation: boolean;
       }>;
       getOpenShiftClockApproval: () => Promise<{
-        shift_id: number;
-        business_date: string;
+        reason: 'clock_changed' | 'long_gap';
+        shift_id: number | null;
+        business_date: string | null;
+        expected_epoch_ms: number | null;
         previous_reference_ms: number;
         current_epoch_ms: number;
       } | null>;
 
       approveOpenShiftClock: (input: {
-        shift_id: number;
+        shift_id: number | null;
         previous_reference_ms: number;
         current_epoch_ms: number;
         admin_username?: string;

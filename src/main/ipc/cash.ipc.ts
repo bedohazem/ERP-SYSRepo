@@ -778,7 +778,11 @@ export function registerCashIpc(): void {
 
     const payload = requireObjectInput(input, 'بيانات اعتماد توقيت الشفت');
 
-    const shiftId = requirePositiveInteger(payload.shift_id, 'رقم الشفت');
+    // الاعتماد ممكن يتطلب قبل فتح أي شفت.
+    const shiftId =
+      payload.shift_id === null
+        ? null
+        : requirePositiveInteger(payload.shift_id, 'رقم الشفت');
 
     const previousReference = requirePositiveInteger(
       payload.previous_reference_ms,

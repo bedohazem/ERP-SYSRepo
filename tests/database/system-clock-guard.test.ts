@@ -9,7 +9,14 @@ describe('system clock guard', () => {
 
     vi.resetModules();
 
-    const { closeDb } = await import('../../src/main/database/db');
+    const { closeDb, getDb } = await import('../../src/main/database/db');
+
+    // القاعدة مشتركة بين الاختبارات، وكل واحد بيبدأ بوقت مختلف.
+    getDb()
+      .prepare(
+        "DELETE FROM app_settings WHERE key = 'system_clock_last_seen_uptime_ms'",
+      )
+      .run();
 
     closeDb();
   });

@@ -219,7 +219,8 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
   }, [user?.id]);
 
   useEffect(() => {
-    if (!user?.id || !openShift?.id) {
+    if (!user?.id) {
+      setClockApproval(null);
       return;
     }
 
@@ -311,7 +312,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
       setClockApproval(null);
       setClockApprovalOpen(false);
 
-      showToast('success', 'تم اعتماد التوقيت واستكمال الشفت');
+      showToast('success', 'تم اعتماد التوقيت');
 
       await refreshShift();
     } catch (err) {
@@ -841,7 +842,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
           )}
         </div>
 
-        {openShift && clockApproval ? (
+        {clockApproval ? (
           <button
             type="button"
             disabled={busy}
@@ -911,7 +912,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="اعتماد توقيت الشفت"
+            aria-label="اعتماد توقيت الجهاز"
             dir="rtl"
             style={{
               width: '460px',
@@ -927,7 +928,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
               boxSizing: 'border-box',
             }}
           >
-            <h3 style={{ margin: 0 }}>اعتماد توقيت الشفت المفتوح</h3>
+            <h3 style={{ margin: 0 }}>اعتماد توقيت الجهاز</h3>
 
             <div
               style={{
@@ -938,14 +939,19 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
                 lineHeight: 1.8,
               }}
             >
-              تم اكتشاف انقطاع زمني كبير. تأكد من صحة تاريخ ووقت الجهاز قبل
-              الاعتماد.
-              <br />
-              الشفت: #{clockApproval.shift_id}
-              <br />
-              يوم العمل: {clockApproval.business_date}
-              <br />
-              لن يتم تغيير يوم العمل المحفوظ.
+              {clockApproval.reason === 'clock_changed'
+                ? 'ساعة الجهاز اتغيرت بعد آخر استخدام للبرنامج. لو الوقت الحالي غلط رجّعه للصحيح من غير اعتماد.'
+                : 'تم اكتشاف انقطاع زمني كبير. تأكد من صحة تاريخ ووقت الجهاز قبل الاعتماد.'}
+              {clockApproval.shift_id !== null && (
+                <>
+                  <br />
+                  الشفت: #{clockApproval.shift_id}
+                  <br />
+                  يوم العمل: {clockApproval.business_date}
+                  <br />
+                  لن يتم تغيير يوم العمل المحفوظ.
+                </>
+              )}
             </div>
 
             <div style={{ color: mutedColor }}>
@@ -954,6 +960,15 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
                 {formatStoreDateTime(clockApproval.previous_reference_ms)}
               </bdi>
               <br />
+              {clockApproval.expected_epoch_ms !== null && (
+                <>
+                  الوقت المفروض دلوقتي:{' '}
+                  <bdi dir="ltr">
+                    {formatStoreDateTime(clockApproval.expected_epoch_ms)}
+                  </bdi>
+                  <br />
+                </>
+              )}
               الوقت المطلوب اعتماده:{' '}
               <bdi dir="ltr">
                 {formatStoreDateTime(clockApproval.current_epoch_ms)}
@@ -995,7 +1010,7 @@ export default function ShiftHeaderControl({ user, isLight, isMobile }: Props) {
               onClick={() => void submitClockApproval()}
               style={primaryButtonStyle}
             >
-              اعتماد التوقيت واستكمال الشفت
+              اعتماد التوقيت
             </button>
 
             <button
