@@ -1,5 +1,60 @@
 import { getDb } from '../database/db';
 import { verifyPassword } from '../security/password';
+import { logAction } from './activity-helper';
+
+const MAX_APPROVAL_FAILURES = 5;
+const APPROVAL_LOCK_MS = 60 * 1000;
+
+/*
+ * المحاولات محسوبة على المستخدم الحالي، فالخروج والدخول تاني
+ * مش بيصفّرها. الوقت Monotonic عشان تغيير ساعة الجهاز ما يفكش القفل.
+ */
+const approvalAttempts = new Map<
+  number,
+  { failures: number; lockedUntil: number }
+>();
+
+function assertApprovalNotLocked(actorId: number): void {
+  const lockedUntil = approvalAttempts.get(actorId)?.lockedUntil ?? 0;
+  const remaining = lockedUntil - performance.now();
+
+  if (remaining > 0) {
+    throw new Error(getApprovalLockMessage(remaining));
+  }
+}
+
+function getApprovalLockMessage(remainingMs: number): string {
+  return `محاولات كثيرة بكلمة مرور مدير غير صحيحة. حاول مرة أخرى بعد ${Math.ceil(remainingMs / 1000)} ثانية`;
+}
+
+/** يسجل المحاولة الغلط ويقفل الموافقات مؤقتًا بعد آخر محاولة مسموحة. */
+function rejectApproval(
+  actorId: number,
+  username: string,
+  message: string,
+): never {
+  const failures = (approvalAttempts.get(actorId)?.failures ?? 0) + 1;
+  const locked = failures >= MAX_APPROVAL_FAILURES;
+
+  approvalAttempts.set(actorId, {
+    failures: locked ? 0 : failures,
+    lockedUntil: locked ? performance.now() + APPROVAL_LOCK_MS : 0,
+  });
+
+  logAction({
+    actor_id: actorId,
+    action: 'admin_approval_failed',
+    entity: 'auth',
+    details: {
+      username,
+      reason: locked
+        ? `${message}، وتم إيقاف المحاولات ${APPROVAL_LOCK_MS / 1000} ثانية`
+        : message,
+    },
+  });
+
+  throw new Error(locked ? getApprovalLockMessage(APPROVAL_LOCK_MS) : message);
+}
 
 export function requireAdmin(actorId?: number | null): void {
   const cleanActorId = Number(actorId || 0);
@@ -53,6 +108,8 @@ export function requireAdminPassword(
     throw new Error('اكتب كلمة مرور المدير');
   }
 
+  assertApprovalNotLocked(cleanActorId);
+
   const db = getDb();
 
   const user = db
@@ -84,8 +141,14 @@ export function requireAdminPassword(
     | undefined;
 
   if (!user || !verifyPassword(cleanPassword, user.password)) {
-    throw new Error('كلمة مرور المدير غير صحيحة');
+    rejectApproval(
+      cleanActorId,
+      user?.username ?? '',
+      'كلمة مرور المدير غير صحيحة',
+    );
   }
+
+  approvalAttempts.delete(cleanActorId);
 
   return {
     id: Number(user.id),
@@ -97,6 +160,8 @@ export function requireAdminPassword(
 }
 
 export function requireAdminApproval(
+  actorId: number,
+
   username?: string | null,
 
   password?: string | null,
@@ -112,6 +177,8 @@ export function requireAdminApproval(
   if (!cleanPassword) {
     throw new Error('اكتب كلمة مرور المدير');
   }
+
+  assertApprovalNotLocked(actorId);
 
   const db = getDb();
 
@@ -148,8 +215,10 @@ export function requireAdminApproval(
    * هل Username المدير موجود.
    */
   if (!admin || !verifyPassword(cleanPassword, admin.password)) {
-    throw new Error('بيانات اعتماد المدير غير صحيحة');
+    rejectApproval(actorId, cleanUsername, 'بيانات اعتماد المدير غير صحيحة');
   }
+
+  approvalAttempts.delete(actorId);
 
   return {
     id: Number(admin.id),
@@ -182,5 +251,5 @@ export function requireAdminApprovalForActor(
    * Cashier يحتاج هوية مدير
    * مستقلة: Username + Password.
    */
-  return requireAdminApproval(adminUsername, adminPassword);
+  return requireAdminApproval(actor.id, adminUsername, adminPassword);
 }

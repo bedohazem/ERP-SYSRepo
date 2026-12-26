@@ -10,6 +10,7 @@ import {
 export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
   auth_login_succeeded: 'تسجيل دخول',
   auth_login_failed: 'محاولة دخول فاشلة',
+  admin_approval_failed: 'محاولة موافقة مدير فاشلة',
   auth_logout: 'تسجيل خروج',
 
   user_created: 'إضافة مستخدم',
