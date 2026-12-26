@@ -4,7 +4,11 @@ import { parseStoredUtcTimestamp } from '../../shared/business-time';
 import { getDb } from './db';
 import { getStoreDateKey } from '../../shared/business-time';
 
-const MAX_RUNTIME_DRIFT_MS = 10 * 1000;
+/*
+ * مزامنة Windows التلقائية بتحرك الساعة ثواني، وده طبيعي.
+ * نفس السماح المستخدم للرجوع عن آخر وقت مسجل.
+ */
+const MAX_RUNTIME_DRIFT_MS = 2 * 60 * 1000;
 
 const MAX_BACKWARD_MS = 2 * 60 * 1000;
 
@@ -24,11 +28,25 @@ let runtimeWallAnchorMs = Date.now();
 let runtimeMonotonicAnchorNs = process.hrtime.bigint();
 
 let suspendedAt: {
-  wallMs: number;
+  expectedWallMs: number;
   uptimeMs: number;
 } | null = null;
 
-let clockLockedMessage: string | null = null;
+type ClockLock = {
+  message: string;
+  /** آخر وقت مسجل، لو سبب الإيقاف إن الساعة أقدم منه. */
+  referenceMs?: number;
+  /** تعذر قياس الوقت الفعلي، فلا يمكن التأكد إن الساعة رجعت مظبوطة. */
+  unverifiable?: boolean;
+};
+
+let clockLock: ClockLock | null = null;
+
+const RECOVERY_HINT =
+  'لو الوقت اتغير بالغلط رجّعه للصحيح وكمّل شغلك، ولو الوقت الحالي هو الصحيح أعد تشغيل البرنامج.';
+
+const BEHIND_REFERENCE_MESSAGE =
+  'ساعة الجهاز أقدم من آخر وقت مسجل في النظام. اضبط تاريخ ووقت الجهاز الصحيحين وكمّل شغلك.';
 
 function isClockGuardBypassed() {
   return (
@@ -41,16 +59,52 @@ function elapsedRuntimeMs() {
   return Number(process.hrtime.bigint() - runtimeMonotonicAnchorNs) / 1_000_000;
 }
 
-function getRuntimeClockDriftMs() {
-  const expectedWallMs = runtimeWallAnchorMs + elapsedRuntimeMs();
-
-  return Date.now() - expectedWallMs;
+function getExpectedWallMs() {
+  return runtimeWallAnchorMs + elapsedRuntimeMs();
 }
 
-function lockClock(message: string) {
-  clockLockedMessage =
-    String(message || '').trim() ||
-    'تم إيقاف العمليات المالية بسبب مشكلة في ساعة الجهاز';
+function isBehindReference(referenceMs: number) {
+  return Date.now() + MAX_BACKWARD_MS < referenceMs;
+}
+
+function lockBehindReference(referenceMs: number): never {
+  clockLock = { message: BEHIND_REFERENCE_MESSAGE, referenceMs };
+
+  throw new Error(BEHIND_REFERENCE_MESSAGE);
+}
+
+/**
+ * يراجع الساعة مقابل الوقت الفعلي اللي عدى.
+ * القفل بيتفك لوحده لما الساعة ترجع مظبوطة.
+ */
+function reviewRuntimeClock(lockMessage: string) {
+  if (clockLock?.unverifiable) {
+    return;
+  }
+
+  if (clockLock?.referenceMs !== undefined) {
+    /*
+     * الساعة كانت متأخرة واتصلحت: القفزة للأمام هنا
+     * هي التصحيح نفسه، ونبدأ القياس من الوقت الجديد.
+     */
+    if (!isBehindReference(clockLock.referenceMs)) {
+      clockLock = null;
+
+      resetSystemClockRuntimeAnchor();
+    }
+
+    return;
+  }
+
+  if (Math.abs(Date.now() - getExpectedWallMs()) <= MAX_RUNTIME_DRIFT_MS) {
+    clockLock = null;
+
+    resetSystemClockRuntimeAnchor();
+
+    return;
+  }
+
+  clockLock ??= { message: `${lockMessage} ${RECOVERY_HINT}` };
 }
 
 export function markSystemClockChangedByWindows() {
@@ -70,8 +124,6 @@ export function markSystemClockChangedByWindows() {
     return;
   }
 
-  const runtimeDriftMs = getRuntimeClockDriftMs();
-
   /*
    * مجرد وصول WM_TIMECHANGE لا يعني
    * أن المستخدم غيّر الساعة فعليًا.
@@ -79,14 +131,8 @@ export function markSystemClockChangedByWindows() {
    * Windows قد يرسل الرسالة عند
    * Time Sync أو تغيير Time Zone.
    */
-  if (Math.abs(runtimeDriftMs) <= MAX_RUNTIME_DRIFT_MS) {
-    resetSystemClockRuntimeAnchor();
-
-    return;
-  }
-
-  lockClock(
-    'تم اكتشاف تغيير في تاريخ أو وقت الجهاز أثناء تشغيل البرنامج. اضبط التاريخ والوقت الصحيحين ثم أعد تشغيل البرنامج.',
+  reviewRuntimeClock(
+    'تم اكتشاف تغيير في تاريخ أو وقت الجهاز أثناء تشغيل البرنامج.',
   );
 }
 
@@ -112,7 +158,7 @@ export function markSystemSuspended() {
   markSystemClockChangedByWindows();
 
   suspendedAt = {
-    wallMs: Date.now(),
+    expectedWallMs: getExpectedWallMs(),
     uptimeMs: os.uptime() * 1000,
   };
 }
@@ -136,50 +182,29 @@ export function handleSystemResume() {
 
   suspendedAt = null;
 
-  const now = Date.now();
-
-  const currentUptimeMs = os.uptime() * 1000;
-
-  const wallElapsedMs = now - snapshot.wallMs;
-
-  const uptimeElapsedMs = currentUptimeMs - snapshot.uptimeMs;
-
   /*
-   * Existing hard locks must never be cleared
-   * by a suspend/resume event.
+   * Windows system uptime includes sleep/hibernate, so it
+   * tells what the wall clock should read after waking up.
    */
-  if (clockLockedMessage) {
-    return;
-  }
+  const uptimeElapsedMs = os.uptime() * 1000 - snapshot.uptimeMs;
 
-  if (now + MAX_BACKWARD_MS < snapshot.wallMs) {
-    lockClock(
-      'تم اكتشاف رجوع ساعة الجهاز للخلف أثناء تعليق الجهاز. اضبط وقت الجهاز الصحيح ثم أعد تشغيل البرنامج.',
-    );
-
-    return;
-  }
-
-  /*
-   * Windows system uptime includes sleep/hibernate.
-   * Compare real elapsed time with wall-clock elapsed
-   * time before resetting the runtime anchor.
-   */
-  const driftMs = wallElapsedMs - uptimeElapsedMs;
-
-  if (
-    !Number.isFinite(uptimeElapsedMs) ||
-    uptimeElapsedMs < 0 ||
-    Math.abs(driftMs) > MAX_RUNTIME_DRIFT_MS
-  ) {
-    lockClock(
-      'تم اكتشاف تغيير غير طبيعي في ساعة الجهاز أثناء تعليق الجهاز أو استيقاظه. اضبط التاريخ والوقت الصحيحين ثم أعد تشغيل البرنامج.',
-    );
+  if (!Number.isFinite(uptimeElapsedMs) || uptimeElapsedMs < 0) {
+    clockLock = {
+      message:
+        'تعذر التحقق من ساعة الجهاز بعد استيقاظه. اضبط التاريخ والوقت الصحيحين ثم أعد تشغيل البرنامج.',
+      unverifiable: true,
+    };
 
     return;
   }
 
-  resetSystemClockRuntimeAnchor();
+  runtimeWallAnchorMs = snapshot.expectedWallMs + uptimeElapsedMs;
+
+  runtimeMonotonicAnchorNs = process.hrtime.bigint();
+
+  reviewRuntimeClock(
+    'تم اكتشاف تغيير غير طبيعي في ساعة الجهاز أثناء تعليق الجهاز أو استيقاظه.',
+  );
 }
 
 function saveSystemClockReference(epochMs: number) {
@@ -217,18 +242,12 @@ export function assertRuntimeSystemClockStable() {
     return;
   }
 
-  if (clockLockedMessage) {
-    throw new Error(clockLockedMessage);
-  }
+  reviewRuntimeClock(
+    'تم اكتشاف تغيير غير طبيعي في ساعة أو تاريخ الجهاز أثناء تشغيل البرنامج.',
+  );
 
-  const runtimeDriftMs = getRuntimeClockDriftMs();
-
-  if (Math.abs(runtimeDriftMs) > MAX_RUNTIME_DRIFT_MS) {
-    lockClock(
-      'تم اكتشاف تغيير غير طبيعي في ساعة أو تاريخ الجهاز أثناء تشغيل البرنامج. اضبط تاريخ ووقت الجهاز الصحيحين ثم أعد تشغيل البرنامج.',
-    );
-
-    throw new Error(clockLockedMessage!);
+  if (clockLock) {
+    throw new Error(clockLock.message);
   }
 }
 
@@ -330,12 +349,8 @@ export function getOpenShiftClockApproval(): OpenShiftClockApproval | null {
     throw new Error('تعذر التحقق من المرجع الزمني للشفت المفتوح');
   }
 
-  if (now + MAX_BACKWARD_MS < previous) {
-    lockClock(
-      'ساعة الجهاز أقدم من آخر وقت مسجل في النظام. اضبط التاريخ والوقت ثم أعد تشغيل البرنامج.',
-    );
-
-    throw new Error(clockLockedMessage!);
+  if (isBehindReference(previous)) {
+    lockBehindReference(previous);
   }
 
   if (now - previous <= MAX_OPEN_SHIFT_FORWARD_STEP_MS) {
@@ -465,12 +480,8 @@ export function assertSystemClockStable() {
     return;
   }
 
-  if (nowMs + MAX_BACKWARD_MS < previousMs) {
-    lockClock(
-      'ساعة الجهاز أقدم من آخر وقت مسجل في النظام. اضبط تاريخ ووقت الجهاز الصحيحين ثم أعد تشغيل البرنامج.',
-    );
-
-    throw new Error(clockLockedMessage!);
+  if (isBehindReference(previousMs)) {
+    lockBehindReference(previousMs);
   }
 
   const forwardStepMs = nowMs - previousMs;

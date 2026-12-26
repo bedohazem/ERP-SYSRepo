@@ -34,6 +34,12 @@ describe('system clock guard', () => {
       shouldLock: false,
     },
     {
+      name: 'late clock synchronization',
+      sleepMs: 60 * 60 * 1000,
+      adjustmentMs: -90 * 1000,
+      shouldLock: false,
+    },
+    {
       name: 'forward jump during sleep',
       sleepMs: 2 * 60 * 60 * 1000,
       adjustmentMs: 60 * 60 * 1000,
@@ -90,6 +96,119 @@ describe('system clock guard', () => {
       expect(() => clock.assertRuntimeSystemClockStable()).not.toThrow();
     }
   });
+
+  async function loadGuard(start: number) {
+    delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
+
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+
+    vi.resetModules();
+
+    const clock = await import('../../src/main/database/system-clock-guard');
+
+    return { now, clock };
+  }
+
+  it.each([15_000, -15_000, 110_000, -110_000])(
+    'keeps selling after Windows syncs the clock by %i ms',
+    async (stepMs) => {
+      const start = Date.parse('2026-12-10T12:00:00Z');
+      const { now, clock } = await loadGuard(start);
+
+      now.mockReturnValue(start + stepMs);
+
+      expect(() => clock.assertRuntimeSystemClockStable()).not.toThrow();
+
+      clock.markSystemClockChangedByWindows();
+
+      expect(() => clock.assertRuntimeSystemClockStable()).not.toThrow();
+    },
+  );
+
+  it('unlocks by itself only once a jumped clock is put back', async () => {
+    const start = Date.parse('2026-12-10T12:00:00Z');
+    const { now, clock } = await loadGuard(start);
+
+    now.mockReturnValue(start + 60 * 60 * 1000);
+    clock.markSystemClockChangedByWindows();
+    expect(() => clock.assertRuntimeSystemClockStable()).toThrow();
+
+    // ترجيع ناقص لسه غلط.
+    now.mockReturnValue(start + 30 * 60 * 1000);
+    clock.markSystemClockChangedByWindows();
+    expect(() => clock.assertRuntimeSystemClockStable()).toThrow();
+
+    now.mockReturnValue(start + 1000);
+    expect(() => clock.assertRuntimeSystemClockStable()).not.toThrow();
+  });
+
+  it('measures the real time across sleep for a clock that jumped before it', async () => {
+    const start = Date.parse('2026-12-10T12:00:00Z');
+    const uptime = vi.spyOn(os, 'uptime').mockReturnValue(100_000);
+    const { now, clock } = await loadGuard(start);
+
+    now.mockReturnValue(start + 3_600_000);
+    clock.markSystemSuspended();
+    uptime.mockReturnValue(107_200);
+    now.mockReturnValue(start + 3_600_000 + 7_200_000);
+    clock.handleSystemResume();
+    expect(() => clock.assertRuntimeSystemClockStable()).toThrow();
+
+    now.mockReturnValue(start + 7_200_000);
+    expect(() => clock.assertRuntimeSystemClockStable()).not.toThrow();
+  });
+
+  it('stays locked when the time spent asleep cannot be measured', async () => {
+    const start = Date.parse('2026-12-10T12:00:00Z');
+    const uptime = vi.spyOn(os, 'uptime').mockReturnValue(100_000);
+    const { clock } = await loadGuard(start);
+
+    clock.markSystemSuspended();
+    uptime.mockReturnValue(50);
+    clock.handleSystemResume();
+
+    expect(() => clock.assertRuntimeSystemClockStable()).toThrow(
+      'أعد تشغيل البرنامج',
+    );
+  });
+
+  it('continues without a restart after a late clock is corrected', async () => {
+    const real = Date.parse('2026-12-10T12:00:00Z');
+    const { now, clock } = await loadGuard(real - 5 * 365 * 86_400_000);
+    const dbModule = await import('../../src/main/database/db');
+
+    const setReference = (value: number) =>
+      dbModule
+        .getDb()
+        .prepare(
+          `INSERT INTO app_settings (key, value)
+           VALUES ('system_clock_last_seen_epoch_ms', ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+        )
+        .run(String(value));
+
+    dbModule.getDb();
+    dbModule.resetDatabaseData();
+    setReference(real - 3_600_000);
+
+    expect(() => clock.assertSystemClockStable()).toThrow('أقدم من آخر وقت');
+
+    // تصحيح ناقص، ثم الوقت الصحيح.
+    now.mockReturnValue(real - 86_400_000);
+    clock.markSystemClockChangedByWindows();
+    expect(() => clock.assertSystemClockStable()).toThrow('أقدم من آخر وقت');
+
+    now.mockReturnValue(real);
+    clock.markSystemClockChangedByWindows();
+    expect(() => clock.assertSystemClockStable()).not.toThrow();
+    expect(clock.readClockReference()).toBe(real);
+
+    // الرجوع خطوة خطوة بيقف عند دقيقتين من آخر وقت مسجل.
+    now.mockReturnValue(real - 100_000);
+    expect(() => clock.assertSystemClockStable()).not.toThrow();
+    now.mockReturnValue(real - 200_000);
+    expect(() => clock.assertSystemClockStable()).toThrow('أقدم من آخر وقت');
+  }, 30_000);
 
   it('does not hide a clock jump immediately before suspend', async () => {
     delete process.env.ERP_SYSTEM_CLOCK_TEST_BYPASS;
