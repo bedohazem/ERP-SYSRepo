@@ -5195,7 +5195,9 @@ export default function InvoicesPage() {
                           ? 'إلغاء الفاتورة'
                           : item.action === 'sale_credit_limit_overridden'
                             ? 'تجاوز الحد الائتماني'
-                            : item.action;
+                            : item.action === 'sale_discount_limit_overridden'
+                              ? 'تجاوز حد خصم الكاشير'
+                              : item.action;
 
                   return (
                     <div

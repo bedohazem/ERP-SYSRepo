@@ -1,3 +1,4 @@
+import { SALES_DISCOUNT_LIMIT_KEY } from '../../shared/sales-discount-limit';
 import {
   isCustomFinancialAccountCode,
   type PendingFinancialAccount,
@@ -942,6 +943,7 @@ export function buildPromotionsBackupSection(): PromotionsBackupSectionV1 {
 export const SELECTIVE_STORE_SETTING_KEYS = [
   FINANCIAL_ACCOUNT_REGISTRY_BACKUP_KEY,
   PAYMENT_METHOD_SETTINGS_KEY,
+  SALES_DISCOUNT_LIMIT_KEY,
   'app_name',
   'app_logo_url',
   'app_theme',

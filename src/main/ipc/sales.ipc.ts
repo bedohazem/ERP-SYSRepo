@@ -43,6 +43,7 @@ import {
   CreditLimitExceededError,
   getSaleAuditTrail,
 } from '../database/repositories/sales.repo';
+import { DiscountLimitExceededError } from '../database/repositories/sales-discount-limit.repo';
 import { getAttributableOpenCashShift } from '../database/repositories/cash-shifts.repo';
 import {
   getVariantByBarcode,
@@ -316,6 +317,11 @@ function normalizeSaleWriteInput(input: unknown) {
       'طلب تجاوز الحد الائتماني',
     ),
 
+    discount_limit_override_requested: optionalBooleanValue(
+      payload.discount_limit_override_requested,
+      'طلب تجاوز حد الخصم',
+    ),
+
     admin_username: optionalStringValue(
       payload.admin_username,
       'اسم مستخدم المدير',
@@ -535,6 +541,23 @@ function normalizeSaleExchangeInput(input: unknown) {
     discount_type: exchangeDiscountType,
     discount_input: exchangeDiscountInput,
 
+    discount_limit_override_requested: optionalBooleanValue(
+      payload.discount_limit_override_requested,
+      'طلب تجاوز حد الخصم',
+    ),
+
+    admin_username: optionalStringValue(
+      payload.admin_username,
+      'اسم مستخدم المدير',
+      200,
+    ),
+
+    admin_password: optionalStringValue(
+      payload.admin_password,
+      'كلمة مرور المدير',
+      256,
+    ),
+
     items: rawItems.map((rawItem) => {
       const item = requireObjectInput(rawItem, 'بيانات صنف الاستبدال');
 
@@ -627,6 +650,8 @@ function getExchangeCorrectionInput(input: unknown) {
     transfer_fee: normalized.transfer_fee,
     discount_type: normalized.discount_type,
     discount_input: normalized.discount_input,
+    discount_limit_override_requested:
+      normalized.discount_limit_override_requested,
     items: normalized.items,
     admin_username: optionalStringValue(
       data.admin_username,
@@ -738,6 +763,35 @@ function normalizeSaleExchangeCancellationInput(input: unknown) {
       256,
     ),
   };
+}
+
+function discountLimitFailure(error: DiscountLimitExceededError) {
+  return {
+    success: false as const,
+    code: error.code,
+    message: error.message,
+    discount_limit: error.details,
+  };
+}
+
+/** موافقة المدير على خصم أكبر من حد الكاشير؛ المدير نفسه بدون حد. */
+function resolveDiscountLimitApproval(
+  actor: { id: number; role: string },
+  input: {
+    discount_limit_override_requested?: boolean;
+    admin_username?: string | null;
+    admin_password?: string | null;
+  },
+): number | null {
+  if (!input.discount_limit_override_requested || actor.role === 'admin') {
+    return null;
+  }
+
+  return requireAdminApprovalForActor(
+    actor,
+    input.admin_username,
+    input.admin_password,
+  ).id;
 }
 
 export function registerSalesIpc(): void {
@@ -953,6 +1007,8 @@ export function registerSalesIpc(): void {
     for (const payment of input.payments ?? [])
       assertEnabledPaymentMethod(payment.payment_method);
 
+    const discountApprovedBy = resolveDiscountLimitApproval(actor, input);
+
     const runCreate = (approvedBy: number | null) =>
       createSale({
         ...input,
@@ -964,12 +1020,27 @@ export function registerSalesIpc(): void {
          * جاي من الـRenderer.
          */
         credit_limit_override_approved_by: approvedBy,
+        discount_limit_override_approved_by: discountApprovedBy,
       });
 
     const buildAudit = (
       result: ReturnType<typeof createSale>,
     ): ActionLogInput[] => {
       const logs: ActionLogInput[] = [];
+
+      if (result.discount_limit_override_approved_by) {
+        logs.push({
+          actor_id: actor.id,
+          approved_by: result.discount_limit_override_approved_by,
+          action: 'sale_discount_limit_overridden',
+          entity: 'sales',
+          entity_id: result.saleId,
+          details: {
+            discount_value: input.discount_value,
+            grand_total: result.grand_total,
+          },
+        });
+      }
 
       if (result.credit_limit_override_approved_by) {
         logs.push({
@@ -1049,6 +1120,10 @@ export function registerSalesIpc(): void {
     try {
       result = runCreateWithAudit(null);
     } catch (error) {
+      if (error instanceof DiscountLimitExceededError) {
+        return discountLimitFailure(error);
+      }
+
       if (!(error instanceof CreditLimitExceededError)) {
         throw error;
       }
@@ -1230,6 +1305,11 @@ export function registerSalesIpc(): void {
         }
       }
 
+      const discountApprovedBy =
+        approvedBy ?? resolveDiscountLimitApproval(actor, input);
+
+      approvedBy ??= discountApprovedBy;
+
       const before = getSaleReceipt(saleId);
 
       const criticalResult = runCriticalActionWithAudit(
@@ -1246,6 +1326,7 @@ export function registerSalesIpc(): void {
              * Approved ID بنفسه.
              */
             credit_limit_override_approved_by: creditOverrideApprovedBy,
+            discount_limit_override_approved_by: discountApprovedBy,
           });
 
           const after = getSaleReceipt(saleId);
@@ -1258,6 +1339,21 @@ export function registerSalesIpc(): void {
 
         ({ result, after }) => {
           const logs: ActionLogInput[] = [];
+
+          if (result.discount_limit_override_approved_by) {
+            logs.push({
+              actor_id: actorId,
+              approved_by: result.discount_limit_override_approved_by,
+              action: 'sale_discount_limit_overridden',
+              entity: 'sales',
+              entity_id: saleId,
+              details: {
+                edited: true,
+                discount_value: input.discount_value,
+                grand_total: result.grand_total,
+              },
+            });
+          }
 
           if (result.credit_limit_override_approved_by) {
             logs.push({
@@ -1329,6 +1425,10 @@ export function registerSalesIpc(): void {
         ...criticalResult.result,
       };
     } catch (error) {
+      if (error instanceof DiscountLimitExceededError) {
+        return discountLimitFailure(error);
+      }
+
       if (error instanceof CreditLimitExceededError) {
         return {
           success: false,
@@ -1417,64 +1517,79 @@ export function registerSalesIpc(): void {
 
     const actorId = actor.id;
 
-    const result = runCriticalActionWithAudit(
-      () =>
-        createSaleExchange({
-          ...input,
+    const discountApprovedBy = resolveDiscountLimitApproval(actor, input);
 
-          user_id: actorId,
+    const runExchange = () =>
+      runCriticalActionWithAudit(
+        () =>
+          createSaleExchange({
+            ...input,
+
+            user_id: actorId,
+
+            discount_limit_override_approved_by: discountApprovedBy,
+          }),
+
+        (result) => ({
+          actor_id: actorId,
+
+          approved_by: result.discount_limit_override_approved_by,
+
+          action: 'sale_exchange_created',
+
+          entity: 'sale_exchanges',
+
+          entity_id: result.exchangeId,
+
+          details: {
+            items: getExchangeAuditItems(result.exchangeId),
+            discount_type: result.discount_type,
+            discount_input: result.discount_input,
+            loyalty_earned_points_adjustment:
+              result.loyalty_earned_points_adjustment,
+            loyalty_redeemed_points_adjustment:
+              result.loyalty_redeemed_points_adjustment,
+            loyalty_balance_adjustment: result.loyalty_balance_adjustment,
+            exchange_code: result.exchangeCode,
+
+            original_sale_id: result.original_sale_id,
+
+            promotion_group_id: result.promotion_group_id,
+
+            old_group_total: result.old_group_total,
+
+            new_group_total: result.new_group_total,
+
+            exchange_discount_value: result.exchange_discount_value,
+            exchange_discount_delta: result.exchange_discount_delta,
+            difference_amount: result.difference_amount,
+
+            amount_to_collect: result.amount_to_collect,
+
+            amount_to_refund: result.amount_to_refund,
+
+            transfer_fee: result.transfer_fee,
+
+            debt_reduction_amount: result.debt_reduction_amount,
+
+            payment_method: result.payment_method,
+
+            shift_id: result.shift_id,
+
+            items_count: input.items?.length || 0,
+          },
         }),
+      );
 
-      (result) => ({
-        actor_id: actorId,
+    try {
+      return runExchange();
+    } catch (error) {
+      if (error instanceof DiscountLimitExceededError) {
+        return discountLimitFailure(error);
+      }
 
-        action: 'sale_exchange_created',
-
-        entity: 'sale_exchanges',
-
-        entity_id: result.exchangeId,
-
-        details: {
-          items: getExchangeAuditItems(result.exchangeId),
-          discount_type: result.discount_type,
-          discount_input: result.discount_input,
-          loyalty_earned_points_adjustment:
-            result.loyalty_earned_points_adjustment,
-          loyalty_redeemed_points_adjustment:
-            result.loyalty_redeemed_points_adjustment,
-          loyalty_balance_adjustment: result.loyalty_balance_adjustment,
-          exchange_code: result.exchangeCode,
-
-          original_sale_id: result.original_sale_id,
-
-          promotion_group_id: result.promotion_group_id,
-
-          old_group_total: result.old_group_total,
-
-          new_group_total: result.new_group_total,
-
-          exchange_discount_value: result.exchange_discount_value,
-          exchange_discount_delta: result.exchange_discount_delta,
-          difference_amount: result.difference_amount,
-
-          amount_to_collect: result.amount_to_collect,
-
-          amount_to_refund: result.amount_to_refund,
-
-          transfer_fee: result.transfer_fee,
-
-          debt_reduction_amount: result.debt_reduction_amount,
-
-          payment_method: result.payment_method,
-
-          shift_id: result.shift_id,
-
-          items_count: input.items?.length || 0,
-        },
-      }),
-    );
-
-    return result;
+      throw error;
+    }
   });
 
   ipcMain.handle('sales:list-exchanges', (event, input) => {
@@ -1562,6 +1677,8 @@ export function registerSalesIpc(): void {
         transfer_fee: input.transfer_fee,
         discount_type: input.discount_type,
         discount_input: input.discount_input,
+        // المعاينة لا تُحفظ؛ موافقة المدير تُطلب عند تأكيد التعديل.
+        discount_limit_override_approved_by: actor.id,
         items: input.items,
       });
       // ERP_CORRECTION_PREVIEW_REDACT_BALANCES_V9
@@ -1599,7 +1716,7 @@ export function registerSalesIpc(): void {
             input.admin_username,
             input.admin_password,
           ).id
-        : null;
+        : resolveDiscountLimitApproval(actor, input);
 
       const result = runCriticalActionWithAudit(
         () => {
@@ -1608,6 +1725,7 @@ export function registerSalesIpc(): void {
           const updated = updateSaleExchange({
             ...input,
             actor_id: actor.id,
+            discount_limit_override_approved_by: approvedBy,
           });
 
           return {
@@ -1646,6 +1764,10 @@ export function registerSalesIpc(): void {
 
       return { ...result, success: true };
     } catch (error) {
+      if (error instanceof DiscountLimitExceededError) {
+        return discountLimitFailure(error);
+      }
+
       return {
         success: false,
         message:

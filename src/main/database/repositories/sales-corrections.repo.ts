@@ -4,6 +4,7 @@ import {
   assertPaymentMethodChange,
 } from './payment-method-settings.repo';
 import { getDb } from '../db';
+import { discountPercent } from '../../../shared/sales-discount-limit';
 
 import { cancelSaleReturn, createSaleReturn } from './sales.repo';
 
@@ -57,6 +58,7 @@ export type UpdateSaleExchangeInput = {
   transfer_fee?: number;
   discount_type?: CreateSaleExchangeInput['discount_type'];
   discount_input?: number;
+  discount_limit_override_approved_by?: number | null;
   items: CreateSaleExchangeInput['items'];
 };
 
@@ -455,6 +457,8 @@ export function updateSaleExchange(input: UpdateSaleExchangeInput) {
       | (ExistingOperation & {
           discount_type: CreateSaleExchangeInput['discount_type'];
           discount_input: number | null;
+          difference_amount: number;
+          exchange_discount_value: number | null;
         })
       | undefined;
 
@@ -491,6 +495,13 @@ export function updateSaleExchange(input: UpdateSaleExchangeInput) {
       previous_account: account,
       discount_type: input.discount_type ?? existing.discount_type ?? 'amount',
       discount_input: input.discount_input ?? existing.discount_input ?? 0,
+      discount_limit_override_approved_by:
+        input.discount_limit_override_approved_by,
+      previous_discount_percent: discountPercent(
+        Number(existing.exchange_discount_value || 0),
+        Math.max(0, Number(existing.difference_amount || 0)) +
+          Number(existing.exchange_discount_value || 0),
+      ),
       items: input.items,
     });
 

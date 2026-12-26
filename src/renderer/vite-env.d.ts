@@ -425,6 +425,12 @@ declare global {
       getPaymentMethodCatalog: () => Promise<
         import('../shared/payment-method-settings').PaymentMethodCatalog
       >;
+      getSalesDiscountLimit: () => Promise<
+        import('../shared/sales-discount-limit').SalesDiscountLimit
+      >;
+      saveSalesDiscountLimit: (
+        input: import('../shared/sales-discount-limit').SalesDiscountLimit,
+      ) => Promise<import('../shared/sales-discount-limit').SalesDiscountLimit>;
       getSessionSettings: () => Promise<SessionSettings>;
 
       saveSessionSettings: (input: SessionSettings) => Promise<SessionSettings>;
@@ -598,7 +604,9 @@ declare global {
       createSale: (input: any) => Promise<{
         success: boolean;
 
-        code?: 'CREDIT_LIMIT_EXCEEDED';
+        code?: 'CREDIT_LIMIT_EXCEEDED' | 'DISCOUNT_LIMIT_EXCEEDED';
+
+        discount_limit?: import('../shared/sales-discount-limit').DiscountLimitExceededDetails;
 
         message?: string;
 
@@ -798,7 +806,9 @@ declare global {
       updateSaleInvoice: (input: any) => Promise<{
         success: boolean;
         message?: string;
-        code?: 'CREDIT_LIMIT_EXCEEDED';
+        code?: 'CREDIT_LIMIT_EXCEEDED' | 'DISCOUNT_LIMIT_EXCEEDED';
+
+        discount_limit?: import('../shared/sales-discount-limit').DiscountLimitExceededDetails;
 
         credit?: {
           customer_id: number;
@@ -1479,6 +1489,9 @@ declare global {
 
         discount_type?: 'amount' | 'percent';
         discount_input?: number;
+        discount_limit_override_requested?: boolean;
+        admin_username?: string;
+        admin_password?: string;
 
         items: Array<{
           promotion_unit_id: number;
@@ -1486,6 +1499,8 @@ declare global {
         }>;
       }) => Promise<{
         success: boolean;
+        message?: string;
+        discount_limit?: import('../shared/sales-discount-limit').DiscountLimitExceededDetails;
 
         exchangeId: number;
         exchangeCode: string;
@@ -1649,6 +1664,7 @@ declare global {
         transfer_fee?: number;
         discount_type?: 'amount' | 'percent';
         discount_input?: number;
+        discount_limit_override_requested?: boolean;
         admin_username?: string;
         admin_password?: string;
         items: Array<{
@@ -1658,6 +1674,7 @@ declare global {
       }) => Promise<{
         success: boolean;
         message?: string;
+        discount_limit?: import('../shared/sales-discount-limit').DiscountLimitExceededDetails;
         exchangeId?: number;
         exchangeCode?: string;
         replaced_exchange_id?: number;

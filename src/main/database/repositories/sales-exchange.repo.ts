@@ -30,6 +30,7 @@ import {
   issueStockForCostReversal,
   receiveStockAtCost,
 } from '../inventory-cost';
+import { assertDiscountLimit } from './sales-discount-limit.repo';
 import { calculateExchangeDiscount } from '../../../shared/exchange-discount';
 import { roundCost, roundMoney } from '../../../shared/money';
 import { calculateActivePromotionsForSale } from './promotions.repo';
@@ -47,6 +48,9 @@ export type CreateSaleExchangeInput = {
   reason?: string | null;
   discount_type?: 'amount' | 'percent';
   discount_input?: number;
+  discount_limit_override_approved_by?: number | null;
+  /** نسبة خصم الاستبدال قبل تعديله. */
+  previous_discount_percent?: number;
 
   items: Array<{
     promotion_unit_id: number;
@@ -1233,6 +1237,13 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
       positiveDifference,
       units: exchangePayableUnits,
     });
+    const discountLimitOverridden = assertDiscountLimit({
+      isAdmin: isSaleExchangeAdmin(userId),
+      approvedBy: input.discount_limit_override_approved_by,
+      base: positiveDifference,
+      discount: exchangeDiscount.appliedDiscount,
+      previousPercent: input.previous_discount_percent,
+    });
     for (const unit of afterState) {
       unit.current_exchange_discount_value = Number(
         exchangeDiscount.allocatedByUnit.get(unit.id) || 0,
@@ -1986,6 +1997,9 @@ export function createSaleExchange(input: CreateSaleExchangeInput) {
       discount_input: discountInput,
       exchange_discount_value: exchangeDiscount.appliedDiscount,
       exchange_discount_delta: exchangeDiscount.discountDelta,
+      discount_limit_override_approved_by: discountLimitOverridden
+        ? input.discount_limit_override_approved_by
+        : null,
 
       amount_to_collect: cashCollectionAmount,
 

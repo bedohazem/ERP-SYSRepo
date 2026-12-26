@@ -1,3 +1,4 @@
+import SalesDiscountLimitPanel from './SalesDiscountLimitPanel';
 import PaymentMethodSettingsPanel from './PaymentMethodSettingsPanel';
 import { formatStoreExecutionTime } from '../../utils/store-time-display';
 import { useEffect, useState } from 'react';
@@ -165,6 +166,7 @@ type SettingsTab =
   | 'receiptPrint'
   | 'cashDrawer'
   | 'session'
+  | 'salesDiscount'
   | 'paymentMethods';
 
 function toggleSelectiveSection(
@@ -1350,6 +1352,13 @@ export default function SettingsPage() {
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab('salesDiscount')}
+          style={tabButtonStyle(activeTab === 'salesDiscount')}
+        >
+          حد خصم الكاشير
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab('session')}
           style={tabButtonStyle(activeTab === 'session')}
         >
@@ -1370,6 +1379,7 @@ export default function SettingsPage() {
         }}
       >
         {activeTab === 'paymentMethods' && <PaymentMethodSettingsPanel />}
+        {activeTab === 'salesDiscount' && <SalesDiscountLimitPanel />}
         {activeTab === 'session' && (
           <div
             className="glass-card settings-tab-panel settings-panel-session"

@@ -181,6 +181,9 @@ contextBridge.exposeInMainWorld('api', {
   getSessionSettings: () => invokeMain('settings:get-session'),
 
   saveSessionSettings: (input) => invokeMain('settings:save-session', input),
+  getSalesDiscountLimit: () => invokeMain('settings:get-sales-discount-limit'),
+  saveSalesDiscountLimit: (input) =>
+    invokeMain('settings:save-sales-discount-limit', input),
   getBarcodePrintSettings: () => invokeMain('settings:get-barcode-print'),
   saveBarcodePrintSettings: (input) =>
     invokeMain('settings:save-barcode-print', input),

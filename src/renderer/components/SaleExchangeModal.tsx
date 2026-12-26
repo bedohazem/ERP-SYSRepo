@@ -1,3 +1,7 @@
+import DiscountLimitApprovalModal, {
+  type AdminCredentials,
+} from './DiscountLimitApprovalModal';
+import type { DiscountLimitExceededDetails } from '../../shared/sales-discount-limit';
 import { isCustomFinancialAccountCode } from '../../shared/financial-account-registry';
 import { configuredPaymentOptions } from '../../shared/payment-method-settings';
 import { transferFeeOverride } from '../../shared/transfer-fee-rules';
@@ -297,6 +301,8 @@ export default function SaleExchangeModal({
     'amount',
   );
   const [discountInput, setDiscountInput] = useState('');
+  const [discountOverride, setDiscountOverride] =
+    useState<DiscountLimitExceededDetails | null>(null);
   const discountInputNumber = Number(discountInput || 0);
   const discountIsValid =
     Number.isFinite(discountInputNumber) &&
@@ -961,7 +967,7 @@ export default function SaleExchangeModal({
     setError('');
   }
 
-  async function submitExchange() {
+  async function submitExchange(approval?: AdminCredentials) {
     if (saving) {
       return;
     }
@@ -1017,6 +1023,8 @@ export default function SaleExchangeModal({
 
         discount_type: discountType,
         discount_input: discountInputNumber,
+        discount_limit_override_requested: Boolean(approval),
+        ...approval,
 
         items: drafts.map((draft) => ({
           promotion_unit_id: draft.promotion_unit_id,
@@ -1024,6 +1032,15 @@ export default function SaleExchangeModal({
           new_variant_id: Number(draft.new_variant.variant_id),
         })),
       });
+
+      if (!result.success) {
+        if (result.discount_limit) {
+          setDiscountOverride(result.discount_limit);
+          return;
+        }
+
+        throw new Error(result.message || 'تعذر حفظ الاستبدال');
+      }
 
       let settlement = 'بدون فرق مالي';
 
@@ -2181,6 +2198,18 @@ export default function SaleExchangeModal({
           </>
         )}
       </div>
+      {discountOverride && (
+        <DiscountLimitApprovalModal
+          details={discountOverride}
+          loading={saving}
+          error={error}
+          onClose={() => {
+            setDiscountOverride(null);
+            setError('');
+          }}
+          onApprove={(credentials) => void submitExchange(credentials)}
+        />
+      )}
     </div>
   );
 }

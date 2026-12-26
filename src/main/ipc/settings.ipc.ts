@@ -56,6 +56,7 @@ import {
   optionalBooleanValue,
   requireEnumValue,
   requireObjectInput,
+  requireNonNegativeNumber,
   requirePositiveInteger,
   requirePositiveMoney,
   optionalStringValue,
@@ -82,6 +83,10 @@ import {
   saveSessionSettings,
 } from '../database/repositories/session-settings.repo';
 
+import {
+  getSalesDiscountLimit,
+  saveSalesDiscountLimit,
+} from '../database/repositories/sales-discount-limit.repo';
 import { isSessionIdleMinutes } from '../../shared/session-settings';
 
 const APP_THEMES = ['dark', 'light'] as const;
@@ -699,6 +704,44 @@ export function registerSettingsIpc(): void {
       }),
     );
   });
+
+  ipcMain.handle('settings:get-sales-discount-limit', (event) => {
+    requireAuthenticatedUser(event);
+
+    return getSalesDiscountLimit();
+  });
+
+  ipcMain.handle(
+    'settings:save-sales-discount-limit',
+    (event, input: unknown) => {
+      const actorId = requireAuthenticatedAdmin(event);
+      const payload = requireObjectInput(input, 'حد خصم الكاشير');
+
+      if (typeof payload.enabled !== 'boolean') {
+        throw new Error('حالة حد خصم الكاشير غير صحيحة');
+      }
+
+      const limit = {
+        enabled: payload.enabled,
+        max_percent: requireNonNegativeNumber(
+          payload.max_percent,
+          'حد خصم الكاشير',
+        ),
+      };
+      const before = getSalesDiscountLimit();
+
+      return runCriticalActionWithAudit(
+        () => saveSalesDiscountLimit(limit),
+        (after) => ({
+          actor_id: actorId,
+          action: 'sales_discount_limit_updated',
+          entity: 'settings',
+          entity_id: null,
+          details: { before, after },
+        }),
+      );
+    },
+  );
 
   ipcMain.handle('settings:get-barcode-print', (event) => {
     requireAnyPermission(event, ['products.manage', 'purchases.manage']);

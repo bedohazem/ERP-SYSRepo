@@ -38,6 +38,7 @@ export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
   receipt_print_failed: 'فشل إرسال نسخة للطابعة',
   sale_updated: 'تعديل فاتورة بيع',
   sale_credit_limit_overridden: 'تجاوز الحد الائتماني للعميل بموافقة المدير',
+  sale_discount_limit_overridden: 'تجاوز حد خصم الكاشير بموافقة المدير',
   sale_held: 'تعليق فاتورة بيع',
 
   sale_hold_resumed: 'استكمال فاتورة معلقة',
@@ -193,6 +194,7 @@ export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
   admin_password_recovered: 'استعادة كلمة مرور المدير',
   auth_password_changed: 'تغيير كلمة مرور الحساب',
   auth_auto_locked: 'قفل الجلسة تلقائيًا',
+  sales_discount_limit_updated: 'تعديل حد خصم الكاشير',
   session_settings_updated: 'تعديل إعدادات الجلسة',
   financial_account_created: 'إنشاء حساب مالي',
   // ERP_FINANCE_LIFECYCLE_V23C

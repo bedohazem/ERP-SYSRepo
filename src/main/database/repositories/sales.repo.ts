@@ -4,6 +4,7 @@ import {
 } from './payment-method-settings.repo';
 import { isRegisteredCustomFinancialAccount } from './financial-accounts.repo';
 import { getDb } from '../db';
+import { discountPercent } from '../../../shared/sales-discount-limit';
 import {
   appendOperationDateFilters,
   operationAccountingDateSql,
@@ -36,6 +37,10 @@ import {
   resolveCustomerRefundFee,
 } from './customer-refund-fees.repo';
 import { getOrCreateSalespersonForUser } from './salespeople.repo';
+import {
+  assertDiscountLimit,
+  getUnitPriceReduction,
+} from './sales-discount-limit.repo';
 import { getRetainedOriginalNormalDiscount } from './sales-normal-discount.repo';
 
 function splitCostValueAcrossWholeUnits(
@@ -293,6 +298,7 @@ type CreateSaleInput = {
   remaining_amount?: number;
   payment_status?: string;
   credit_limit_override_approved_by?: number | null;
+  discount_limit_override_approved_by?: number | null;
   items: Array<{
     variant_id: number;
     product_name: string;
@@ -329,6 +335,10 @@ type CreateSaleInternalOptions = {
   due_date_override?: string | null;
 
   allowed_inactive_variant_ids?: ReadonlySet<number>;
+
+  /** خصم وأسعار الفاتورة قبل تعديلها، سبق قبولهم وقت الحفظ الأول. */
+  previous_discount_percent?: number;
+  previous_unit_prices?: Map<number, number>;
 };
 
 export type UpdateSaleInvoiceInput = Omit<
@@ -818,6 +828,18 @@ function createSaleInternal(
     const totalAfterNormalDiscount = roundMoney(
       Math.max(0, totalAfterPromotion - normalDiscount),
     );
+
+    const unitPriceReduction = getUnitPriceReduction(
+      input.items,
+      options.previous_unit_prices,
+    );
+    const discountLimitOverridden = assertDiscountLimit({
+      isAdmin: isSalesAdmin(input.user_id),
+      approvedBy: input.discount_limit_override_approved_by,
+      base: totalAfterPromotion + unitPriceReduction,
+      discount: normalDiscount + unitPriceReduction,
+      previousPercent: options.previous_discount_percent,
+    });
 
     let redeemPoints = 0;
     let loyaltyDiscountValue = 0;
@@ -1983,6 +2005,9 @@ function createSaleInternal(
       customer_balance_before: customerBalanceBefore,
 
       credit_limit_override_approved_by: creditLimitOverrideApprovedBy,
+      discount_limit_override_approved_by: discountLimitOverridden
+        ? input.discount_limit_override_approved_by
+        : null,
       shift_id: openShift?.id ?? null,
     };
   });
@@ -2254,7 +2279,8 @@ export function getSaleAuditTrail(saleIdInput: number) {
           'sale_created',
           'sale_updated',
           'sale_cancelled',
-          'sale_credit_limit_overridden'
+          'sale_credit_limit_overridden',
+          'sale_discount_limit_overridden'
         )
 
       ORDER BY
@@ -4781,6 +4807,7 @@ export function updateSaleInvoice(input: UpdateSaleInvoiceInput) {
         SELECT
           variant_id,
           quantity,
+          unit_price,
           unit_cost,
           cost_value
 
@@ -4792,6 +4819,7 @@ export function updateSaleInvoice(input: UpdateSaleInvoiceInput) {
       .all(saleId) as Array<{
       variant_id: number;
       quantity: number;
+      unit_price: number;
       unit_cost: number;
       cost_value: number | null;
     }>;
@@ -4961,6 +4989,20 @@ export function updateSaleInvoice(input: UpdateSaleInvoiceInput) {
     const preserveDueDate =
       oldRemainingAmount > 0 && oldCustomerId === nextCustomerId;
 
+    const previousUnitPrices = new Map<number, number>();
+
+    for (const item of oldItems) {
+      const variantId = Number(item.variant_id);
+
+      previousUnitPrices.set(
+        variantId,
+        Math.min(
+          Number(item.unit_price || 0),
+          previousUnitPrices.get(variantId) ?? Infinity,
+        ),
+      );
+    }
+
     const nextSaleInput: CreateSaleInput = {
       user_id: actorId,
       salesperson_id: requestedSalespersonId,
@@ -4999,6 +5041,9 @@ export function updateSaleInvoice(input: UpdateSaleInvoiceInput) {
       credit_limit_override_approved_by:
         input.credit_limit_override_approved_by ?? null,
 
+      discount_limit_override_approved_by:
+        input.discount_limit_override_approved_by ?? null,
+
       items: input.items,
     };
 
@@ -5014,6 +5059,12 @@ export function updateSaleInvoice(input: UpdateSaleInvoiceInput) {
       preserve_due_date: preserveDueDate,
 
       due_date_override: sale.due_date ?? null,
+
+      previous_discount_percent: discountPercent(
+        Number(sale.discount_value || 0),
+        Number(sale.sub_total || 0),
+      ),
+      previous_unit_prices: previousUnitPrices,
     });
 
     if (oldCustomerId && oldCustomerId !== nextCustomerId) {

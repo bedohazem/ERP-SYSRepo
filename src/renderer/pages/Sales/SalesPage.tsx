@@ -1,3 +1,10 @@
+import DiscountLimitApprovalModal, {
+  type AdminCredentials,
+} from '../../components/DiscountLimitApprovalModal';
+import type {
+  DiscountLimitExceededDetails,
+  SalesDiscountLimit,
+} from '../../../shared/sales-discount-limit';
 import { useFinancialAccountOptions } from '../../utils/use-payment-method-settings';
 import { isConfiguredPaymentMethodEnabled } from '../../../shared/payment-method-settings';
 import { usePaymentMethodSettings } from '../../utils/use-payment-method-settings';
@@ -182,7 +189,9 @@ type SaleReceipt = {
 type SaveSaleResult = {
   success?: boolean;
   message?: string;
-  code?: 'CREDIT_LIMIT_EXCEEDED';
+  code?: 'CREDIT_LIMIT_EXCEEDED' | 'DISCOUNT_LIMIT_EXCEEDED';
+
+  discount_limit?: DiscountLimitExceededDetails;
 
   credit?: CreditLimitExceededDetails;
   saleId?: number;
@@ -675,6 +684,7 @@ export default function SalesPage() {
     }
 
     setCreditOverride(null);
+    setDiscountApproved(false);
 
     setCreditOverrideAdminUsername('');
 
@@ -695,6 +705,14 @@ export default function SalesPage() {
   const [cashDrawerAutoOpen, setCashDrawerAutoOpen] = useState(true);
   const [barcodeMode, setBarcodeMode] = useState(true);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [discountLimit, setDiscountLimit] = useState<SalesDiscountLimit | null>(
+    null,
+  );
+  const [discountOverride, setDiscountOverride] =
+    useState<DiscountLimitExceededDetails | null>(null);
+  const [discountOverrideError, setDiscountOverrideError] = useState('');
+  // المدير وافق على الخصم، والحفظ وقف بعدها عند الحد الائتماني.
+  const [discountApproved, setDiscountApproved] = useState(false);
   const [creditOverride, setCreditOverride] =
     useState<CreditLimitExceededDetails | null>(null);
 
@@ -1572,6 +1590,7 @@ export default function SalesPage() {
         showHoldSaleModal ||
         showHeldSalesModal ||
         creditOverride ||
+        discountOverride ||
         receiptData
       ) {
         return;
@@ -1618,6 +1637,7 @@ export default function SalesPage() {
         showHoldSaleModal ||
         showHeldSalesModal ||
         creditOverride ||
+        discountOverride ||
         receiptData
       ) {
         return;
@@ -1640,6 +1660,7 @@ export default function SalesPage() {
     showHoldSaleModal,
     showHeldSalesModal,
     creditOverride,
+    discountOverride,
     receiptData,
   ]);
 
@@ -1650,6 +1671,7 @@ export default function SalesPage() {
       showHoldSaleModal ||
       showHeldSalesModal ||
       creditOverride ||
+      discountOverride ||
       receiptData
     ) {
       return;
@@ -1679,6 +1701,7 @@ export default function SalesPage() {
         showHoldSaleModal ||
         showHeldSalesModal ||
         creditOverride ||
+        discountOverride ||
         receiptData
       ) {
         return;
@@ -1715,6 +1738,7 @@ export default function SalesPage() {
     showHoldSaleModal,
     showHeldSalesModal,
     creditOverride,
+    discountOverride,
     receiptData,
     barcodeMode,
   ]);
@@ -2580,7 +2604,19 @@ export default function SalesPage() {
     }
   }
 
-  async function saveSale(creditOverrideRequested = false) {
+  useEffect(() => {
+    if (!showPaymentModal || user?.role === 'admin') return;
+
+    void window.api
+      .getSalesDiscountLimit()
+      .then(setDiscountLimit)
+      .catch(() => setDiscountLimit(null));
+  }, [showPaymentModal, user?.role]);
+
+  async function saveSale(
+    creditOverrideRequested = false,
+    discountApproval?: AdminCredentials,
+  ) {
     if (saving) return;
     if (
       !editingSaleId &&
@@ -2680,6 +2716,7 @@ export default function SalesPage() {
     }
 
     setSaving(true);
+    setDiscountOverrideError('');
 
     try {
       const latestVariants = await window.api.getCatalogVariantSnapshots(
@@ -2812,38 +2849,61 @@ export default function SalesPage() {
 
             sale_id: editingSaleId,
             reason: editReason.trim(),
+            discount_limit_override_requested:
+              Boolean(discountApproval) ||
+              (creditOverrideRequested && discountApproved) ||
+              undefined,
             credit_limit_override_requested: creditOverrideRequested
               ? true
               : undefined,
 
             admin_username: creditOverrideRequested
               ? creditOverrideAdminUsername.trim() || undefined
-              : editAdminUsername || undefined,
+              : discountApproval?.admin_username ||
+                editAdminUsername ||
+                undefined,
 
             admin_password: creditOverrideRequested
               ? creditOverrideAdminPassword || undefined
-              : editAdminPassword || undefined,
+              : discountApproval?.admin_password ||
+                editAdminPassword ||
+                undefined,
           })
         : await window.api.createSale({
             ...salePayload,
 
             user_id: user.id,
 
+            discount_limit_override_requested:
+              Boolean(discountApproval) ||
+              (creditOverrideRequested && discountApproved) ||
+              undefined,
             credit_limit_override_requested: creditOverrideRequested
               ? true
               : undefined,
 
             admin_username: creditOverrideRequested
               ? creditOverrideAdminUsername.trim() || undefined
-              : undefined,
+              : discountApproval?.admin_username,
 
             admin_password: creditOverrideRequested
               ? creditOverrideAdminPassword || undefined
-              : undefined,
+              : discountApproval?.admin_password,
           });
 
       if (!result.success) {
+        if (
+          result.code === 'DISCOUNT_LIMIT_EXCEEDED' &&
+          result.discount_limit
+        ) {
+          setDiscountOverride(result.discount_limit);
+
+          return;
+        }
+
         if (result.code === 'CREDIT_LIMIT_EXCEEDED' && result.credit) {
+          setDiscountOverride(null);
+          setDiscountApproved(Boolean(discountApproval));
           setCreditOverride(result.credit);
 
           setCreditOverrideAdminUsername('');
@@ -2860,6 +2920,8 @@ export default function SalesPage() {
       }
 
       setCreditOverride(null);
+      setDiscountOverride(null);
+      setDiscountApproved(false);
 
       setCreditOverrideAdminUsername('');
 
@@ -2981,6 +3043,7 @@ export default function SalesPage() {
         error instanceof Error && error.message
           ? error.message
           : 'حدث خطأ أثناء حفظ الفاتورة';
+      if (discountApproval) setDiscountOverrideError(message);
       showMessage('error', message);
     } finally {
       setSaving(false);
@@ -3066,6 +3129,7 @@ export default function SalesPage() {
         showHoldSaleModal ||
         showHeldSalesModal ||
         creditOverride ||
+        discountOverride ||
         receiptData
       ) {
         return;
@@ -3095,6 +3159,7 @@ export default function SalesPage() {
     showHoldSaleModal,
     showHeldSalesModal,
     creditOverride,
+    discountOverride,
     receiptData,
   ]);
 
@@ -3116,6 +3181,9 @@ export default function SalesPage() {
 
         return;
       }
+
+      // نافذة موافقة الخصم بتتعامل مع مفاتيحها بنفسها.
+      if (discountOverride) return;
 
       if (creditOverride) {
         if (e.key === 'Escape') {
@@ -3258,6 +3326,7 @@ export default function SalesPage() {
     pendingDeleteHeldSaleId,
     pendingResumeHeldSaleId,
     creditOverride,
+    discountOverride,
   ]);
 
   useEffect(() => {
@@ -6220,6 +6289,19 @@ export default function SalesPage() {
         </div>
       )}
 
+      {discountOverride && (
+        <DiscountLimitApprovalModal
+          details={discountOverride}
+          loading={saving}
+          error={discountOverrideError}
+          onClose={() => {
+            setDiscountOverride(null);
+            setDiscountOverrideError('');
+          }}
+          onApprove={(credentials) => void saveSale(false, credentials)}
+        />
+      )}
+
       {creditOverride && (
         <div
           className="theme-modal-overlay sales-extra-overlay"
@@ -6662,6 +6744,12 @@ export default function SalesPage() {
                     }
                     style={paymentInputStyle}
                   />
+
+                  {discountLimit?.enabled && user?.role !== 'admin' && (
+                    <small style={{ color: '#94a3b8' }}>
+                      لحد {discountLimit.max_percent}% من غير موافقة مدير
+                    </small>
+                  )}
 
                   <div
                     style={{

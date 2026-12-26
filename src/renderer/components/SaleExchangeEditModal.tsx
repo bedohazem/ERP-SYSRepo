@@ -1,3 +1,7 @@
+import DiscountLimitApprovalModal, {
+  type AdminCredentials,
+} from './DiscountLimitApprovalModal';
+import type { DiscountLimitExceededDetails } from '../../shared/sales-discount-limit';
 import { configuredPaymentOptions } from '../../shared/payment-method-settings';
 import {
   transferFeeOverride,
@@ -179,6 +183,8 @@ export default function SaleExchangeEditModal({
     'amount',
   );
   const [discountInput, setDiscountInput] = useState('0');
+  const [discountOverride, setDiscountOverride] =
+    useState<DiscountLimitExceededDetails | null>(null);
   const [adminUsername, setAdminUsername] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [promotionGroup, setPromotionGroup] = useState<any>(null);
@@ -416,7 +422,7 @@ export default function SaleExchangeEditModal({
     }
   }
 
-  async function save() {
+  async function save(approval?: AdminCredentials) {
     if (working || !target) return;
     try {
       const payload = buildPayload();
@@ -439,7 +445,13 @@ export default function SaleExchangeEditModal({
         ...payload,
         admin_username: adminUsername || undefined,
         admin_password: adminPassword || undefined,
+        discount_limit_override_requested: Boolean(approval),
+        ...approval,
       });
+      if (updated.discount_limit) {
+        setDiscountOverride(updated.discount_limit);
+        return;
+      }
       if (!updated.success)
         throw Error(updated.message || 'تعذر تعديل الاستبدال');
       onSaved(
@@ -448,7 +460,7 @@ export default function SaleExchangeEditModal({
       );
     } catch (cause) {
       setError(errorMessage(cause));
-      setPreview(null);
+      if (!approval) setPreview(null);
     } finally {
       setWorking(false);
     }
@@ -952,6 +964,18 @@ export default function SaleExchangeEditModal({
           </div>
         )}
       </div>
+      {discountOverride && (
+        <DiscountLimitApprovalModal
+          details={discountOverride}
+          loading={working}
+          error={error}
+          onClose={() => {
+            setDiscountOverride(null);
+            setError('');
+          }}
+          onApprove={(credentials) => void save(credentials)}
+        />
+      )}
     </div>
   );
 }
